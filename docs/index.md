@@ -23,7 +23,7 @@ an assistant that edits it for you, without ever leaving Protégé.
 **Protégé MCP** is a plugin for [Protégé Desktop](https://protege.stanford.edu/) that runs a local
 **MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) server** inside Protégé. It exposes
 the **live, active ontology** — the one you have open in the editor — to any MCP-compatible AI client,
-so the client can *explore it and make edits for you* through **117 structured tools**, **15 guided
+so the client can *explore it and make edits for you* through **112 structured tools**, **15 guided
 prompts**, and **4 on-demand workflow guide resources**.
 
 Two ways to use it:
@@ -69,16 +69,15 @@ Everything an AI client does flows through Protégé's own model manager, so:
   `compile_bridge_module`), and run **SPARQL 1.1** over the active ontology and its imports — all through tools.
 - **Reuse, ground, and materialize with evidence.** Batch-ground terms (`search_entities` `queries[]`,
   `get_entity_context` `entities[]` with full OWL 2 DL & SWRL logical renderings, `fol_style`, and inferred
-  visual edges), govern SSSOM mappings with reasoner-backed conflict checks and `mint_and_map` triage,
-  export incremental `grounding_signals` and release `reindex-delta.json` artifacts, inspect OLS4 or
-  experimental OntoPortal terms through BioPortal, AgroPortal, IndustryPortal, MatPortal, or custom
-  compatible endpoints, validate SWRL rules against an exact reasoner profile, preview bounded inferences,
-  and run cancellable owner-scoped jobs where the live plugin supports them.
+  visual edges), govern SSSOM 1.0 mappings with reasoner-backed conflict checks and isolated triage,
+  inspect OLS4 or experimental OntoPortal terms through BioPortal, AgroPortal, IndustryPortal, MatPortal,
+  or custom compatible endpoints, validate SWRL rules against an exact reasoner profile, preview bounded
+  inferences, and run cancellable owner-scoped jobs where the live plugin supports them.
 - **Govern your project.** Audit modelling patterns (`SubClassOf`, `EquivalentClasses`, `twin_patterns[]`,
   `variable_filler_patterns`, `composite_class_profiles`), **11 built-in structural checks + 28 deterministic
   quality smells** via `validate_ontology(include_quality_smells=true)` and `run_project_qc` (see
   [QC checks & smells](tools/qc-checks.html)), and **project-governance policy** (`plugin_version: ">=0.9.0"`,
-  `general`, `obo`, `iof`, and `iof-202401` presets; OWL 2 profile conformance, IRI policy, required annotations,
+  ontology-agnostic scaffolding; OWL 2 profile conformance, IRI policy, required annotations,
   module ownership / import layering, structured `policy_effects`, and `validation.structural.disabled` /
   `severity_overrides` parity), scaffold ABox fixtures and positive/negative test suites
   (`scaffold_abox_fixture`, `add_test_suite`, `add_conflict_suite`), audit full TBox coverage
@@ -89,7 +88,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
   automatically before a project gate or change-set commit can pass.
 - **Exchange a portable project identity.** Validate RO-Crate metadata and compute a W3C RDFC-1.0
   identity for the asserted root RDF dataset, while keeping dependency checksums in an import lock.
-- **Author and export bidirectional ontology templates.** Export, inspect, and preview **OTTR** (Lutra-conformant expander with bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF library), **ROBOT**, and **Pattern IR** templates (`export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template` + `extract_ontology_patterns` prompt) through the same isolated preflight gates and atomic Undo commits, both in Protégé and via the headless CLI.
+- **Author and export bidirectional ontology templates.** Export, inspect, and preview **stOTTR** (Lutra-conformant expander with bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF library) and **ROBOT** templates (`export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template` + `extract_ontology_patterns` prompt) through the same isolated preflight gates and atomic Undo commits, both in Protégé and via the headless CLI.
 - **Inspect Protégé UI context and navigate with one click.** Read active/open/last-working tabs, visible panels (`Asserted`/`Inferred`), current & recent selections, and breadcrumb trails with `get_ui_context`, click automatically linkified entity mentions in Ontology Assistant transcripts to jump straight to them in Protégé, edit `.protege-mcp/project.yaml` in the Project Policy Editor, and respond to inline write confirmations and `ask_user_choice` prompts.
 - **No API key stored by Protégé.** The Ontology Assistant reuses your existing CLI login; nothing is
   kept in the plugin.
@@ -110,12 +109,12 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, and policy-gated releases. |
-| [Tools](tools/) | All 117 tools by category. |
+| [Tools](tools/) | All 112 tools by category. |
 | [QC checks & smells](tools/qc-checks.html) | Complete catalog of every QC stage, 11 built-in structural checks, 28 modeling quality smells, severities, and `project.yaml` gating. |
 | [Prompts](prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, semantic diffs, and the 57-tool stdio MCP server without Protégé. |
+| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, semantic diffs, and the 56-tool stdio MCP server without Protégé. |
 | [Ontology CI](ci.html) | Gate your own ontology repository's PRs with the reusable, fork-safe workflow: full project QC with parallel suites, JSON/JUnit/SARIF/Markdown evidence, a dry-run release preview, and semantic diff annotations. |
-| [Project policy & QC](project-policy.html) | Policy discovery and validation, `general`/`obo`/`iof`/`iof-202401` presets, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
+| [Project policy & QC](project-policy.html) | Policy discovery and validation, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
 | [Commercial platforms](commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
 | [Contributing](contributing.html) | Build from source, run the tests, project layout, and how to add a tool. |

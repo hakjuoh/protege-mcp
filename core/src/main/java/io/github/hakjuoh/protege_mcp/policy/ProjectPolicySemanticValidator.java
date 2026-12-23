@@ -407,19 +407,12 @@ final class ProjectPolicySemanticValidator {
                 if (suitePath != null) {
                     Path resolved = resolveAsset(suitePath, projectRoot, allowExternal, true,
                             prefix + ".path", issues);
-                    if (resolved != null) {
-                        boolean expectedType = "robot-sparql-dir".equals(suiteConv)
-                                ? requireDirectory(resolved, prefix + ".path", issues)
-                                : requireRegularFile(resolved, prefix + ".path", issues);
-                        if (expectedType) {
-                            cqSuitePaths.add(resolved);
-                        }
+                    if (resolved != null && requireDirectory(resolved, prefix + ".path", issues)) {
+                        cqSuitePaths.add(resolved);
                     }
-                } else if (JsonMaps.rawStrings(validation.get("required_stages")).contains("cqs")
-                        && ("robot-sparql-dir".equals(suiteConv) || "sidecar-manifest".equals(suiteConv))) {
+                } else if (JsonMaps.rawStrings(validation.get("required_stages")).contains("cqs")) {
                     issues.add(error("cq_path_required", prefix + ".path",
-                            "Convention '" + suiteConv + "' reads competency questions from a file path; set "
-                                    + prefix + ".path or use the ontology-annotations convention."));
+                            "Competency question suite requires a directory path in " + prefix + ".path."));
                 }
                 idx++;
             }
@@ -432,23 +425,14 @@ final class ProjectPolicySemanticValidator {
             if (cqPath != null) {
                 Path resolved = resolveAsset(cqPath, projectRoot, allowExternal, true,
                         "validation.competency_questions.path", issues);
-                if (resolved != null) {
-                    boolean expectedType = "robot-sparql-dir".equals(convention)
-                            ? requireDirectory(resolved, "validation.competency_questions.path", issues)
-                            : requireRegularFile(resolved, "validation.competency_questions.path", issues);
-                    if (expectedType) {
-                        assets.put("cqs", List.of(resolved));
-                    }
+                if (resolved != null
+                        && requireDirectory(resolved, "validation.competency_questions.path", issues)) {
+                    assets.put("cqs", List.of(resolved));
                 }
-            } else if (JsonMaps.rawStrings(validation.get("required_stages")).contains("cqs")
-                    && ("robot-sparql-dir".equals(convention) || "sidecar-manifest".equals(convention))) {
-                // Validator/executor parity: the QC executor requires exactly one resolved CQ path for
-                // the file-based conventions; only ontology-annotations reads CQs from the ontology
-                // itself. Without this check the policy validates but project QC always errors.
+            } else if (JsonMaps.rawStrings(validation.get("required_stages")).contains("cqs")) {
                 issues.add(error("cq_path_required", "validation.competency_questions.path",
-                        "Convention '" + convention + "' reads competency questions from a file path; set "
-                                + "validation.competency_questions.path or use the ontology-annotations "
-                                + "convention."));
+                        "Convention 'robot-sparql-dir' reads competency questions from a directory; set "
+                                + "validation.competency_questions.path."));
             }
         }
     }
@@ -656,22 +640,12 @@ final class ProjectPolicySemanticValidator {
                 && Files.isRegularFile(resolvedMapping)) {
             assets.put("mapping_store", List.of(resolvedMapping));
         }
-        Path resolvedCandidates = validateDedicatedSidecar(rawString(mappings, "candidates_path"),
+        validateDedicatedSidecar(rawString(mappings, "candidates_path"),
                 projectRoot, policyPath, assets, "mappings.candidates_path",
                 "mapping_candidates_path_collision",
                 "Candidate mapping store must be a dedicated sidecar separate from the "
                         + "canonical mapping store and other declared project assets.",
                 true, resolvedMapping == null ? List.of() : List.of(resolvedMapping), issues);
-        Map<String, Object> externalTerms = JsonMaps.object(policy, "external_terms");
-        List<Path> mappingSidecars = new ArrayList<>();
-        if (resolvedMapping != null) mappingSidecars.add(resolvedMapping);
-        if (resolvedCandidates != null) mappingSidecars.add(resolvedCandidates);
-        validateDedicatedSidecar(rawString(externalTerms, "receipts_path"),
-                projectRoot, policyPath, assets, "external_terms.receipts_path",
-                "external_reuse_path_collision",
-                "External-reuse receipts path must be a dedicated sidecar and cannot reuse "
-                        + "the policy or another declared project asset path.",
-                true, mappingSidecars, issues);
         Map<String, Object> prefixes = JsonMaps.object(policy, "prefixes");
         validateTermReferenceList(JsonMaps.rawStrings(mappings.get("allowed_predicates")),
                 prefixes, "mappings.allowed_predicates", issues);
@@ -721,8 +695,6 @@ final class ProjectPolicySemanticValidator {
         validateTestSuites(policy, projectRoot, assets, issues);
         validateConflictSuites(policy, projectRoot, assets, issues);
         validateDuplicateSuiteIds(policy, issues);
-        validateEntailmentCache(policy, policyPath, projectRoot, assets, issues);
-        validateGroundingSignals(policy, policyPath, projectRoot, assets, issues);
     }
 
     private static void validateDuplicateSuiteIds(Map<String, Object> policy, List<PolicyIssue> issues) {
@@ -866,40 +838,6 @@ final class ProjectPolicySemanticValidator {
         if (!shaclPaths.isEmpty()) {
             assets.put("conflict_shacl", new ArrayList<>(new LinkedHashSet<>(shaclPaths)));
         }
-    }
-
-    private static void validateEntailmentCache(Map<String, Object> policy, Path policyPath,
-            Path projectRoot, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
-        Map<String, Object> validation = JsonMaps.object(policy, "validation");
-        Map<String, Object> cache = JsonMaps.object(validation, "entailment_cache");
-        if (cache.isEmpty()) {
-            return;
-        }
-        boolean enabled = JsonMaps.optBool(cache, "enabled", false);
-        String keyEnv = rawString(cache, "key_env");
-        String credentialId = rawString(cache, "credential_id");
-        if (enabled && (keyEnv == null || keyEnv.isBlank())
-                && (credentialId == null || credentialId.isBlank())) {
-            issues.add(error("entailment_cache_key_ref_required",
-                    "validation.entailment_cache",
-                    "Enabled entailment_cache requires either key_env or credential_id; "
-                            + "raw key material must never be stored in project.yaml."));
-        }
-        validateDedicatedSidecar(rawString(cache, "path"), projectRoot, policyPath, assets,
-                "validation.entailment_cache.path", "entailment_cache_path_collision",
-                "Entailment cache path must be dedicated and cannot reuse the policy or "
-                        + "another declared project asset path.",
-                false, List.of(), issues);
-    }
-
-    private static void validateGroundingSignals(Map<String, Object> policy, Path policyPath,
-            Path projectRoot, Map<String, List<Path>> assets, List<PolicyIssue> issues) {
-        Map<String, Object> signals = JsonMaps.object(policy, "grounding_signals");
-        validateDedicatedSidecar(rawString(signals, "path"), projectRoot, policyPath, assets,
-                "grounding_signals.path", "grounding_signals_path_collision",
-                "Grounding signals path must be a dedicated sidecar and cannot reuse "
-                        + "the policy or another declared project asset path.",
-                true, List.of(), issues);
     }
 
     private static Path validateDedicatedSidecar(String configuredPath, Path projectRoot,

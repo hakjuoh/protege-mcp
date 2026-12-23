@@ -13,7 +13,6 @@ import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.GroundingSignalToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
@@ -110,10 +109,12 @@ public final class HeadlessToolCatalog {
                 "Describe the project-confined headless stdio surface, effective capabilities, "
                         + "message bounds, supported tools, and live Prot\u00e9g\u00e9 tools that are unavailable.",
                 objectSchema(Map.of(), List.of()), Set.of()));
-        definitions.add(definition("validate_project_policy",
-                "Validate the fixed project policy supplied when this stdio server started. Returns "
-                        + "structured schema, semantic, and project-containment findings and writes nothing.",
-                objectSchema(Map.of(), List.of())));
+        definitions.add(definition("get_project_policy",
+                "Return and validate the fixed project policy supplied when this stdio server started. "
+                        + "Returns structured schema, semantic, and project-containment findings and writes nothing.",
+                objectSchema(Map.of(
+                        "require_policy", bool("When true, report an error if no policy is loaded (default false).")),
+                        List.of())));
         definitions.add(reasonerDefinition("get_reasoner_capabilities"));
         definitions.add(reasonerDefinition("validate_rules"));
         definitions.add(reasonerDefinition("materialize_inferences"));
@@ -190,13 +191,6 @@ public final class HeadlessToolCatalog {
                 objectSchema(Map.of(
                         "dry_run", bool("When true (default), report the target without writing."),
                         "output", path("Optional project-relative output file.")), List.of())));
-        definitions.add(new Definition(
-                GroundingSignalToolSchemas.TOOL_NAME,
-                GroundingSignalToolSchemas.description(),
-                GroundingSignalToolSchemas.input(false),
-                GroundingSignalToolSchemas.output(),
-                ToolContractSchemas.errorSchema(),
-                ToolCapabilityCatalog.required(GroundingSignalToolSchemas.TOOL_NAME)));
         for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
             definitions.add(parityDefinition(parityTool));
         }

@@ -24,8 +24,6 @@ import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
-import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord;
-import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.server.McpAccessException;
@@ -805,15 +803,10 @@ public final class ChangeSetTools {
         int after = historyDepth(mm);
         ModelRevision newRevision = ctx.revisions().current(mm, entry.importLockDigest,
                 entry.policyDigest).revision();
-        String changeSetDigest = GroundingSignalStore.computeChangeSetDigest(
-                bound.stream().map(Object::toString).toList());
-        recordChangeSetMintSignals(currentPolicy, bound, changeSetDigest,
-                newRevision == null ? null : newRevision.semanticFingerprint());
         if (entry.recipe != null) {
             entry.recipe.afterCommit(mm, entry);
         }
         Map<String, Object> details = new LinkedHashMap<>();
-        details.put("change_set_digest", changeSetDigest);
         details.put("undo_logged", before >= 0 && after == before + 1);
         details.put("undo_depth_before", before < 0 ? null : before);
         details.put("undo_depth_after", after < 0 ? null : after);
@@ -829,58 +822,6 @@ public final class ChangeSetTools {
                     + "→" + after + "); a single Undo may not fully revert it.");
         }
         return new CommitResult(true, null, newRevision, details);
-    }
-
-    private static void recordChangeSetMintSignals(ProjectPolicy policy,
-            List<OWLOntologyChange> bound, String changeSetDigest, String ontologyRevision) {
-        if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null
-                || bound.isEmpty()) {
-            return;
-        }
-        try {
-            Map<String, String> labels = new LinkedHashMap<>();
-            Map<String, Set<String>> parents = new LinkedHashMap<>();
-            Set<String> declaredClasses = new java.util.LinkedHashSet<>();
-            for (OWLOntologyChange ch : bound) {
-                if (!(ch instanceof AddAxiom add)) {
-                    continue;
-                }
-                OWLAxiom ax = add.getAxiom();
-                if (ax instanceof OWLDeclarationAxiom decl && decl.getEntity().isOWLClass()) {
-                    declaredClasses.add(decl.getEntity().asOWLClass().getIRI().toString());
-                } else if (ax instanceof OWLAnnotationAssertionAxiom ann
-                        && ann.getSubject() instanceof IRI subjectIri
-                        && ann.getProperty().isLabel()
-                        && ann.getValue() instanceof OWLLiteral lit) {
-                    labels.putIfAbsent(subjectIri.toString(), lit.getLiteral());
-                } else if (ax instanceof OWLSubClassOfAxiom sub
-                        && !sub.getSubClass().isAnonymous()
-                        && !sub.getSuperClass().isAnonymous()) {
-                    parents.computeIfAbsent(
-                            sub.getSubClass().asOWLClass().getIRI().toString(),
-                            ignored -> new java.util.TreeSet<>())
-                            .add(sub.getSuperClass().asOWLClass().getIRI().toString());
-                }
-            }
-            if (declaredClasses.isEmpty()) {
-                return;
-            }
-            List<GroundingSignalRecord> signals = new ArrayList<>(declaredClasses.size());
-            for (String iri : declaredClasses) {
-                signals.add(new GroundingSignalRecord(
-                        1, "term_minted", "mint",
-                        null, null, null,
-                        iri, labels.get(iri),
-                        List.copyOf(parents.getOrDefault(iri, Set.of())),
-                        null, null, changeSetDigest, ontologyRevision,
-                        null, null, null, null, Map.of("tool", "commit_change_set")));
-            }
-            Path root = policy.projectRoot().toRealPath();
-            Path store = GroundingSignalStore.resolveStorePath(policy, root);
-            GroundingSignalStore.append(root, store, signals);
-        } catch (java.io.IOException | RuntimeException ignored) {
-            // Post-commit grounding signal recording is best-effort.
-        }
     }
 
     /**

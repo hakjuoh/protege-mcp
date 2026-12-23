@@ -338,15 +338,8 @@ final class ProjectQcTools {
                         string(canonicalization, "hash"), string(canonicalization, "scope"),
                         integer(canonicalization.get("timeout_ms"), 120_000));
 
-        var reuseVerification = io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger
-                .verify(policy);
         List<Map<String, Object>> projectChecks = new ArrayList<>(
                 io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService.moduleChecks(policy, limit));
-        Map<String, Object> reuseFailure = io.github.hakjuoh.protege_mcp.external
-                .ExternalReuseLedger.ledgerFailureRow(reuseVerification, limit, true);
-        if (reuseFailure != null) {
-            projectChecks.add(reuseFailure);
-        }
 
         Map<String, Object> cqsBlock = object(validation, "competency_questions");
         String cqTier = "provisional".equalsIgnoreCase(string(cqsBlock, "tier"))
@@ -363,8 +356,7 @@ final class ProjectQcTools {
                 requiredAnnotations, true, governanceRules(root), disabled, severity, true, configuredReasoner,
                 string(root, "root_ontology"), interopConfig,
                 Collections.unmodifiableList(projectChecks),
-                stringMap(object(root, "prefixes")),
-                reuseVerification.verifiedIris())
+                stringMap(object(root, "prefixes")))
                 .withPipelineOptions(effectiveMode, cqTier, obfuscate, policy);
     }
 
@@ -534,12 +526,6 @@ final class ProjectQcTools {
     }
 
     static List<CompetencyQuestion> loadPolicyCqs(ProjectPolicy policy) {
-        Map<String, Object> cqPolicy = object(object(policy.effective(), "validation"),
-                "competency_questions");
-        String convention = string(cqPolicy, "convention");
-        if (Cq.CONV_ANNOTATIONS.equals(convention)) {
-            return null; // QcSuite phase 1 reads ontology annotations from the captured live revision.
-        }
         try {
             return ValidationAssetLoader.loadQuestions(policy, policy.assets(), null).stream()
                     .map(CqRunner::plugin).toList();

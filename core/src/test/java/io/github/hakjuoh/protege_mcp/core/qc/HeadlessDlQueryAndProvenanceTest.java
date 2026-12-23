@@ -92,33 +92,6 @@ class HeadlessDlQueryAndProvenanceTest {
         assertThrows(ValidationAssetLoader.AssetException.class, () ->
                 ValidationAssetLoader.loadQuestions(
                         ValidationAssetLoader.ROBOT, List.of(rqDir), ont));
-
-        // Sidecar manifest JSON provenance round-trip too.
-        Path manifest = temp.resolve("pizza-cqs.json");
-        Files.writeString(manifest, """
-                {
-                  "version": 1,
-                  "questions": [
-                    {
-                      "id": "CQ-MANIFEST-DL",
-                      "text": "Are Carnivore and Herbivore disjoint?",
-                      "query_lang": "dl",
-                      "query": "Carnivore and Herbivore",
-                      "include_inferred": true,
-                      "expected": {"kind": "empty"},
-                      "source_doc": "requirements/v2.pdf",
-                      "stakeholder": "Domain Ontology WG",
-                      "related_entities": ["https://example.org/pizza#Carnivore", "https://example.org/pizza#Herbivore"]
-                    }
-                  ]
-                }
-                """);
-        List<CompetencyQuestionService.Question> fromManifest = ValidationAssetLoader.loadQuestions(
-                ValidationAssetLoader.MANIFEST, List.of(manifest), ont);
-        assertEquals(1, fromManifest.size());
-        assertEquals("requirements/v2.pdf", fromManifest.get(0).sourceDoc());
-        assertEquals("Domain Ontology WG", fromManifest.get(0).stakeholder());
-        assertEquals(2, fromManifest.get(0).relatedEntities().size());
     }
 
     @Test

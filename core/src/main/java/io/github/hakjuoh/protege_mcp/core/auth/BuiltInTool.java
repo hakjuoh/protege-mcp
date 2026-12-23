@@ -135,12 +135,8 @@ public enum BuiltInTool {
     // ---- PROJECT_POLICY_AND_QC ----
     GET_PROJECT_POLICY("get_project_policy", ToolFamily.PROJECT_POLICY_AND_QC, true,
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
-    VALIDATE_PROJECT_POLICY("validate_project_policy", ToolFamily.PROJECT_POLICY_AND_QC, true,
-            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
     RUN_PROJECT_QC("run_project_qc", ToolFamily.PROJECT_POLICY_AND_QC, true,
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ),
-    WRITE_PROJECT_POLICY_TEMPLATE("write_project_policy_template", ToolFamily.PROJECT_POLICY_AND_QC, true,
-            Capability.ONTOLOGY_ADMIN, Capability.FILESYSTEM_PROJECT_WRITE),
     WRITE_PROJECT_POLICY("write_project_policy", ToolFamily.PROJECT_POLICY_AND_QC, true,
             Capability.ONTOLOGY_ADMIN, Capability.FILESYSTEM_PROJECT_WRITE),
     RUN_RELEASE_GATE("run_release_gate", ToolFamily.PROJECT_POLICY_AND_QC, true,
@@ -193,10 +189,6 @@ public enum BuiltInTool {
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.NETWORK_ACCESS),
     INSPECT_EXTERNAL_TERM("inspect_external_term", ToolFamily.EXTERNAL_TERMS, true,
             Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.NETWORK_ACCESS),
-    PROPOSE_TERM_REUSE("propose_term_reuse", ToolFamily.EXTERNAL_TERMS, true,
-            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.NETWORK_ACCESS),
-    ACCEPT_REUSE_PROPOSAL("accept_reuse_proposal", ToolFamily.EXTERNAL_TERMS, true,
-            Capability.ONTOLOGY_CURATE, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
 
     // ---- JOBS_AND_RELEASE ----
     START_JOB("start_job", ToolFamily.JOBS_AND_RELEASE, true,
@@ -210,8 +202,6 @@ public enum BuiltInTool {
             Capability.ONTOLOGY_RELEASE, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
     EXPORT_AUDIT_LOG("export_audit_log", ToolFamily.JOBS_AND_RELEASE, true,
             Capability.SERVER_ADMIN, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
-    EXPORT_GROUNDING_SIGNALS("export_grounding_signals", ToolFamily.JOBS_AND_RELEASE, true,
-            Capability.ONTOLOGY_READ, Capability.FILESYSTEM_PROJECT_READ, Capability.FILESYSTEM_PROJECT_WRITE),
 
     // ---- INTERACTION_AND_SURFACE ----
     ASK_USER_CHOICE("ask_user_choice", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),

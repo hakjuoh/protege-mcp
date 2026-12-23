@@ -52,7 +52,6 @@ public final class ToolCatalog {
             JobTools::register,
             ReleaseTools::register,
             AuditTools::register,
-            GroundingSignalTools::register,
             AskUserChoiceTools::register,
             UiContextTools::register,
             CoverageAuditTools::register,

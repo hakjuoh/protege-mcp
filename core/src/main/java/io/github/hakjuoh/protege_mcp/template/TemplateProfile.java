@@ -5,8 +5,7 @@ import java.util.Locale;
 /** Supported built-in ontology template profiles. */
 public enum TemplateProfile {
     ROBOT_1_9("robot-1.9", "ROBOT Template 1.9 tabular profile"),
-    OTTR_1_0("ottr-1.0", "Reasonable Ontology Templates (OTTR) 1.0 profile"),
-    PATTERN_IR("pattern_ir", "Canonical YAML/JSON Pattern IR profile"),
+    OTTR_1_0("ottr-1.0", "Reasonable Ontology Templates (OTTR) 1.0 stOTTR profile"),
     AUTO("auto", "Auto-detect from file format and header structure");
 
     private final String id;
@@ -36,12 +35,8 @@ public enum TemplateProfile {
         if ("ottr".equals(normalized) || "ottr-1.0".equals(normalized) || "stottr".equals(normalized)) {
             return OTTR_1_0;
         }
-        if ("pattern_ir".equals(normalized) || "pattern-ir".equals(normalized)
-                || "odp".equals(normalized) || "yaml".equals(normalized) || "json".equals(normalized)) {
-            return PATTERN_IR;
-        }
         throw new IllegalArgumentException("Unknown template profile '" + value
-                + "'. Supported profiles are 'robot' (or 'robot-1.9'), 'ottr' (or 'ottr-1.0'), 'pattern_ir', and 'auto'.");
+                + "'. Supported profiles are 'robot' (or 'robot-1.9'), 'ottr' (or 'ottr-1.0'), and 'auto'.");
     }
 
     /** Resolve an explicit profile or detect the profile from a source filename. */
@@ -53,9 +48,6 @@ public enum TemplateProfile {
         String lower = sourcePath == null ? "" : sourcePath.trim().toLowerCase(Locale.ROOT);
         if (lower.endsWith(".stottr") || lower.endsWith(".ottr")) {
             return OTTR_1_0;
-        }
-        if (lower.endsWith(".yaml") || lower.endsWith(".yml") || lower.endsWith(".json")) {
-            return PATTERN_IR;
         }
         return ROBOT_1_9;
     }

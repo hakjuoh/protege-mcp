@@ -412,7 +412,7 @@ final class ImportLockCaptureCodec {
                     "Cannot resolve the default lock path: the project policy is "
                             + "invalid ("
                             + policyErrorCodes(policy)
-                            + " — see validate_project_policy). Fix "
+                            + " — see get_project_policy). Fix "
                             + "the policy or pass an explicit path.");
         }
         if (policyPaths.size() == 1) return policyPaths.get(0);

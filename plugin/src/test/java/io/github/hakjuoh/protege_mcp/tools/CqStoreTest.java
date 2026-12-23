@@ -65,16 +65,6 @@ class CqStoreTest {
         conformance(new RobotSparqlDirStore(), ctx(dir));
     }
 
-    @Test
-    void manifestConforms(@TempDir File dir) throws Exception {
-        conformance(new SidecarManifestStore(), ctx(dir));
-    }
-
-    @Test
-    void annotationsConforms(@TempDir File dir) throws Exception {
-        conformance(new OntologyAnnotationsStore(), ctx(dir));
-    }
-
     /** The shared round-trip every store must satisfy — the normalised model survives store I/O. */
     private void conformance(CqStore store, CqContext c) {
         assertFalse(store.detect(c), store.conventionId() + " detects nothing before any write");
@@ -166,60 +156,6 @@ class CqStoreTest {
         assertEquals(1, lr.skipped.size(), "the empty-query .rq is skipped, not fatal");
     }
 
-    @Test
-    void manifestSkipsMalformedEntry(@TempDir File dir) throws Exception {
-        CqContext c = ctx(dir);
-        File manifest = new File(dir, "cq-cqs.json");
-        Files.write(manifest.toPath(), ("{\"version\":1,\"questions\":["
-                + "{\"id\":\"ok\",\"query\":\"SELECT ?s WHERE {?s a ?t}\"},"
-                + "{\"id\":\"bad\"}]}").getBytes(StandardCharsets.UTF_8));   // 'bad' has no query
-        CqStore.LoadResult lr = new SidecarManifestStore().load(c);
-        assertEquals(1, lr.ok.size());
-        assertEquals(1, lr.skipped.size());
-    }
-
-    @Test
-    void manifestRefusesNewerMajorVersionOnLoad(@TempDir File dir) throws Exception {
-        CqContext c = ctx(dir);
-        File manifest = new File(dir, "cq-cqs.json");
-        Files.write(manifest.toPath(),
-                "{\"version\":2,\"questions\":[]}".getBytes(StandardCharsets.UTF_8));
-        CqStore.LoadResult lr = new SidecarManifestStore().load(c);
-        assertTrue(lr.ok.isEmpty());
-        assertEquals(1, lr.skipped.size(), "a newer major version is refused, not silently truncated");
-    }
-
-    @Test
-    void manifestPreservesUnknownKeysOnRoundTrip(@TempDir File dir) throws Exception {
-        CqContext c = ctx(dir);
-        File manifest = new File(dir, "cq-cqs.json");
-        Files.write(manifest.toPath(), ("{\"version\":1,\"projectNote\":\"keep me\",\"questions\":["
-                + "{\"id\":\"CQ-9\",\"query\":\"SELECT ?s WHERE {?s a ?t}\",\"custom\":42}]}")
-                .getBytes(StandardCharsets.UTF_8));
-        // Upsert a NEW question; unknown top-level + unknown per-question keys must survive.
-        new SidecarManifestStore().upsert(c, cq("CQ-10", Expectation.nonEmpty()));
-        String json = new String(Files.readAllBytes(manifest.toPath()), StandardCharsets.UTF_8);
-        assertTrue(json.contains("projectNote"), "unknown top-level key preserved");
-        assertTrue(json.contains("keep me"));
-        assertTrue(json.contains("custom"), "unknown per-question key preserved");
-    }
-
-    @Test
-    void annotationsSkipsNonJsonAnnotation(@TempDir File dir) throws Exception {
-        OWLModelManager mm = saved(dir);
-        CqContext c = CqContext.of(mm);
-        OntologyAnnotationsStore store = new OntologyAnnotationsStore();
-        store.upsert(c, cq("Good", Expectation.nonEmpty()));
-        // A second CQ annotation whose literal is not JSON.
-        OWLDataFactory df = m.getOWLDataFactory();
-        m.applyChange(new org.semanticweb.owlapi.model.AddOntologyAnnotation(o,
-                df.getOWLAnnotation(df.getOWLAnnotationProperty(IRI.create(Cq.ANNOTATION_IRI)),
-                        df.getOWLLiteral("not json"))));
-        CqStore.LoadResult lr = store.load(c);
-        assertEquals(1, lr.ok.size());
-        assertEquals(1, lr.skipped.size());
-    }
-
     // ================================================================== selection precedence
 
     @Test
@@ -229,35 +165,12 @@ class CqStoreTest {
     }
 
     @Test
-    void selectFallsBackToAnnotationsWhenUnsaved() throws Exception {
-        // Never-saved ontology → no document folder → the file conventions cannot resolve a path.
+    void selectRefusedWhenUnsaved() throws Exception {
         OWLOntologyManager mm2 = OWLManager.createOWLOntologyManager();
         OWLOntology onto = mm2.createOntology(IRI.create("http://example.org/unsaved"));
         CqContext c = CqContext.of(FakeModelManager.over(onto));
-        assertEquals(Cq.CONV_ANNOTATIONS, CqStores.selectForWrite(c, null).conventionId());
-    }
-
-    @Test
-    void explicitConventionWins(@TempDir File dir) throws Exception {
-        CqContext c = ctx(dir);
-        assertEquals(Cq.CONV_MANIFEST,
-                CqStores.selectForWrite(c, Cq.CONV_MANIFEST).conventionId());
-    }
-
-    @Test
-    void multipleDetectedRequiresExplicitConvention(@TempDir File dir) throws Exception {
-        CqContext c = ctx(dir);
-        new RobotSparqlDirStore().upsert(c, cq("CQ-1", Expectation.nonEmpty()));
-        new SidecarManifestStore().upsert(c, cq("CQ-2", Expectation.nonEmpty()));
         assertThrows(ToolArgException.class, () -> CqStores.selectForWrite(c, null),
-                "two present conventions must force an explicit choice");
-    }
-
-    @Test
-    void explicitFileConventionRefusedWhenUnsaved() throws Exception {
-        OWLOntologyManager mm2 = OWLManager.createOWLOntologyManager();
-        OWLOntology onto = mm2.createOntology(IRI.create("http://example.org/unsaved"));
-        CqContext c = CqContext.of(FakeModelManager.over(onto));
+                "robot-sparql-dir needs a saved document");
         assertThrows(ToolArgException.class, () -> CqStores.selectForWrite(c, Cq.CONV_ROBOT),
                 "a file convention needs a saved document");
     }
@@ -303,15 +216,13 @@ class CqStoreTest {
     }
 
     @Test
-    void provenanceFieldsAndDlQueryLangRoundTripAcrossAllThreeStores(@TempDir File dir)
+    void provenanceFieldsAndDlQueryLangRoundTripInRobotStore(@TempDir File dir)
             throws Exception {
         OWLModelManager mm = saved(dir);
         CqContext c = CqContext.of(mm);
 
-        for (CqStore store : List.of(
-                new RobotSparqlDirStore(),
-                new SidecarManifestStore(),
-                new OntologyAnnotationsStore())) {
+        CqStore store = new RobotSparqlDirStore();
+        {
             CompetencyQuestion dl = new CompetencyQuestion();
             dl.id = "CQ-DL-" + store.conventionId();
             dl.text = "Finds subclasses of Animal";
@@ -349,8 +260,8 @@ class CqStoreTest {
         assertFalse(rq.contains("source_doc:"));
         assertFalse(rq.contains("stakeholder:"));
         assertFalse(rq.contains("query_lang:"));
-        new SidecarManifestStore().upsert(c, legacy);
-        CompetencyQuestion loaded = new SidecarManifestStore().load(c).ok.get(0);
+        new RobotSparqlDirStore().upsert(c, legacy);
+        CompetencyQuestion loaded = new RobotSparqlDirStore().load(c).ok.get(0);
         assertEquals(null, loaded.sourceDoc);
         assertEquals(null, loaded.stakeholder);
         assertTrue(loaded.relatedEntities.isEmpty());

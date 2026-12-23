@@ -157,18 +157,6 @@ final class ProjectPolicyDefaults {
                 suite.putIfAbsent("private_data", true);
             }
         }
-        Map<String, Object> entailmentCache = mutableObject(validation, "entailment_cache");
-        if (!entailmentCache.isEmpty()) {
-            entailmentCache.putIfAbsent("enabled", false);
-            entailmentCache.putIfAbsent("path", ".protege-mcp/cache/entailments");
-            entailmentCache.putIfAbsent("max_entries", 16);
-            entailmentCache.putIfAbsent("max_total_bytes", 134_217_728);
-        }
-
-        Map<String, Object> groundingSignals = mutableObject(out, "grounding_signals");
-        if (!groundingSignals.isEmpty()) {
-            groundingSignals.putIfAbsent("path", ".protege-mcp/grounding-signals.jsonl");
-        }
 
         Map<String, Object> mappings = ensureObject(out, "mappings");
         mappings.putIfAbsent("path", ".protege-mcp/mappings.sssom.tsv");

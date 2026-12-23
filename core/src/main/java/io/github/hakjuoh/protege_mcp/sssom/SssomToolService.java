@@ -121,27 +121,6 @@ public final class SssomToolService {
             String mappingId, SssomValidationPolicy policy, SssomEntityIndex entities,
             SssomMappingStore.MutationGuard guard) throws IOException {
         SssomMappingStore.Mutation mutation = store.remove(expectedRevision, mappingId, policy, entities, guard);
-        if (mutation.committed() && store.projectRoot() != null) {
-            try {
-                Path root = store.projectRoot();
-                Path policyPath = root.resolve(".protege-mcp/project.yaml");
-                io.github.hakjuoh.protege_mcp.policy.ProjectPolicy loadedPolicy =
-                        java.nio.file.Files.isRegularFile(policyPath)
-                                ? io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
-                                        policyPath, null, null, null, true)
-                                : null;
-                Path signalPath = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore
-                        .resolveStorePath(loadedPolicy, root);
-                io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.append(root, signalPath,
-                        List.of(new io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord(
-                                1, "mapping_removed", "remove",
-                                null, null, null, null, null, List.of(),
-                                mutation.mappingRevision(), null, null, null, null, null, null,
-                                null, Map.of("mapping_id", mappingId, "action", "remove_mapping"))));
-            } catch (IOException | RuntimeException ignored) {
-                // Best-effort compensating signal.
-            }
-        }
         return mutationJson(mutation);
     }
 

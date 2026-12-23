@@ -84,7 +84,6 @@ public enum ToolProfile {
                         BuiltInTool.REMOVE_COMPETENCY_QUESTION),
                 EnumSet.of(
                         BuiltInTool.GET_PROJECT_POLICY,
-                        BuiltInTool.VALIDATE_PROJECT_POLICY,
                         BuiltInTool.RUN_PROJECT_QC,
                         BuiltInTool.RUN_RELEASE_GATE,
                         BuiltInTool.INSPECT_IMPORTS,
@@ -110,8 +109,7 @@ public enum ToolProfile {
                         BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.LIST_RULES,
                         BuiltInTool.SEARCH_EXTERNAL_TERMS,
-                        BuiltInTool.INSPECT_EXTERNAL_TERM,
-                        BuiltInTool.PROPOSE_TERM_REUSE));
+                        BuiltInTool.INSPECT_EXTERNAL_TERM));
     }
 
     private static Set<BuiltInTool> authoringTools() {
@@ -144,7 +142,6 @@ public enum ToolProfile {
                         BuiltInTool.GET_JOB,
                         BuiltInTool.CANCEL_JOB,
                         BuiltInTool.LIST_JOBS,
-                        BuiltInTool.EXPORT_GROUNDING_SIGNALS,
                         BuiltInTool.ASK_USER_CHOICE,
                         BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.GET_HEADLESS_CAPABILITIES));

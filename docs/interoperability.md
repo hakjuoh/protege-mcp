@@ -165,10 +165,9 @@ The complete required graph and version rules are defined by the
 Use these tools:
 
 1. [`get_project_policy`](../tools/policy-release.html#get_project_policy) shows the discovered policy,
-   effective defaults, resolved crate/root-artifact paths, and validation messages.
-2. [`validate_project_policy`](../tools/policy-release.html#validate_project_policy) requires a policy and
-   validates its RO-Crate metadata without running ontology QC.
-3. [`run_project_qc`](../tools/policy-release.html#run_project_qc) runs the required `interoperability`
+   effective defaults, resolved crate/root-artifact paths, and validation messages. Pass
+   `require_policy=true` to require a valid policy and validate its RO-Crate metadata without running ontology QC.
+2. [`run_project_qc`](../tools/policy-release.html#run_project_qc) runs the required `interoperability`
    stage on the same isolated snapshot as the other stages.
 
 A successful project-QC result includes:

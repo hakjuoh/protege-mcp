@@ -33,7 +33,7 @@ class HeadlessToolServiceTest {
 
     @Test
     void fixedProjectSupportsPolicyQcLockAndReleasePreviews() throws Exception {
-        Map<String, Object> validated = execute("validate_project_policy", Map.of());
+        Map<String, Object> validated = execute("get_project_policy", Map.of());
         assertEquals(true, validated.get("valid"));
         assertEquals("deny", validated.get("network"));
 

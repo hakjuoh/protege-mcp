@@ -692,9 +692,7 @@
               "properties": {
                 "convention": {
                   "enum": [
-                    "robot-sparql-dir",
-                    "sidecar-manifest",
-                    "ontology-annotations"
+                    "robot-sparql-dir"
                   ]
                 },
                 "path": {
@@ -747,9 +745,7 @@
                       },
                       "convention": {
                         "enum": [
-                          "robot-sparql-dir",
-                          "sidecar-manifest",
-                          "ontology-annotations"
+                          "robot-sparql-dir"
                         ]
                       },
                       "path": {
@@ -819,9 +815,7 @@
                   },
                   "cq_convention": {
                     "enum": [
-                      "robot-sparql-dir",
-                      "sidecar-manifest",
-                      "ontology-annotations"
+                      "robot-sparql-dir"
                     ]
                   },
                   "cq_path": {
@@ -909,48 +903,6 @@
                   }
                 }
               }
-            }
-          }
-        },
-        "entailment_cache": {
-          "type": "object",
-          "description": "Optional local cache settings for materialized entailments used during validation.",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "description": "Whether persistent entailment caching is enabled.",
-              "default": false
-            },
-            "path": {
-              "description": "Project-relative directory storing cached entailments.",
-              "$ref": "#/$defs/safeRelativePath",
-              "default": ".protege-mcp/cache/entailments"
-            },
-            "key_env": {
-              "type": "string",
-              "description": "Environment variable name supplying the cache integrity key.",
-              "minLength": 2,
-              "maxLength": 64,
-              "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
-            },
-            "credential_id": {
-              "description": "Owner-local credential alias used for cache signing.",
-              "$ref": "#/$defs/credentialId"
-            },
-            "max_entries": {
-              "type": "integer",
-              "description": "Maximum number of cached entailment snapshots retained.",
-              "minimum": 1,
-              "maximum": 128,
-              "default": 16
-            },
-            "max_total_bytes": {
-              "type": "integer",
-              "description": "Maximum total disk usage in bytes for cached entailments.",
-              "minimum": 65536,
-              "maximum": 536870912,
-              "default": 134217728
             }
           }
         },
@@ -1136,13 +1088,9 @@
     },
     "external_terms": {
       "type": "object",
-      "description": "Configuration for external ontology term search and reuse governance.",
+      "description": "Configuration for external ontology term search.",
       "additionalProperties": false,
       "properties": {
-        "receipts_path": {
-          "description": "Project-relative path storing external term lookup receipts.",
-          "$ref": "#/$defs/safeRelativePath"
-        },
         "providers": {
           "type": "array",
           "description": "Bounded list of external terminology provider profiles and origin aliases.",
@@ -1603,21 +1551,6 @@
         "timeout_ms": 120000
       }
     },
-    "grounding_signals": {
-      "type": "object",
-      "description": "Export settings for structured grounding-signal records.",
-      "additionalProperties": false,
-      "properties": {
-        "path": {
-          "description": "Project-relative JSONL path for exported grounding signals.",
-          "$ref": "#/$defs/safeRelativePath",
-          "default": ".protege-mcp/grounding-signals.jsonl"
-        }
-      },
-      "default": {
-        "path": ".protege-mcp/grounding-signals.jsonl"
-      }
-    },
     "release": {
       "type": "object",
       "description": "Release packaging format, destination, and pre-release integrity checks.",
@@ -1651,16 +1584,6 @@
         "include_mappings": {
           "type": "boolean",
           "description": "When true, bundles the project SSSOM mapping set into the release.",
-          "default": false
-        },
-        "include_grounding_signals": {
-          "type": "boolean",
-          "description": "When true, bundles exported grounding signals into the release.",
-          "default": false
-        },
-        "emit_reindex_delta": {
-          "type": "boolean",
-          "description": "When true, emits a semantic reindex delta manifest alongside the release.",
           "default": false
         }
       }

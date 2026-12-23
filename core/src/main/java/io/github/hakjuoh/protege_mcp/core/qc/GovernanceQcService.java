@@ -54,16 +54,6 @@ public final class GovernanceQcService {
             List<String> requiredAnnotations, boolean checkOwnership,
             PolicyGovernanceService.Rules policyRules, LocalDate today,
             List<Map<String, Object>> projectChecks, int limit, Presentation presentation) {
-        return evaluate(active, closure, iriPattern, requiredNamespaces, requiredAnnotations,
-                checkOwnership, policyRules, today, projectChecks, Set.of(), limit, presentation);
-    }
-
-    public static Result evaluate(OWLOntology active, Set<OWLOntology> closure,
-            Pattern iriPattern, List<String> requiredNamespaces,
-            List<String> requiredAnnotations, boolean checkOwnership,
-            PolicyGovernanceService.Rules policyRules, LocalDate today,
-            List<Map<String, Object>> projectChecks, Set<String> evidencedExternalIris,
-            int limit, Presentation presentation) {
         if (active == null || closure == null || requiredNamespaces == null
                 || requiredAnnotations == null || today == null || projectChecks == null
                 || presentation == null) {
@@ -72,10 +62,9 @@ public final class GovernanceQcService {
         if (!closure.contains(active)) {
             throw new IllegalArgumentException("closure must contain the active ontology");
         }
-        Set<String> evidenced = evidencedExternalIris == null ? Set.of() : evidencedExternalIris;
         Set<String> identities = new LinkedHashSet<>();
         List<Map<String, Object>> checks = intrinsicChecks(active, closure, iriPattern,
-                requiredNamespaces, requiredAnnotations, checkOwnership, evidenced, limit,
+                requiredNamespaces, requiredAnnotations, checkOwnership, limit,
                 presentation, identities);
         checks.addAll(PolicyGovernanceService.checks(active, closure,
                 policyRules == null ? PolicyGovernanceService.Rules.empty() : policyRules,
@@ -111,23 +100,22 @@ public final class GovernanceQcService {
 
     private static List<Map<String, Object>> intrinsicChecks(OWLOntology active,
             Set<OWLOntology> closure, Pattern iriPattern, List<String> requiredNamespaces,
-            List<String> requiredAnnotations, boolean checkOwnership,
-            Set<String> evidencedExternalIris, int limit,
+            List<String> requiredAnnotations, boolean checkOwnership, int limit,
             Presentation presentation, Set<String> gatingIdentities) {
         return evaluateIntrinsicChecks(active, Set.of(active), closure, iriPattern,
-                requiredNamespaces, requiredAnnotations, checkOwnership, evidencedExternalIris,
+                requiredNamespaces, requiredAnnotations, checkOwnership,
                 Set.of(), limit, presentation, null, gatingIdentities);
     }
 
     /**
      * Evaluate the intrinsic governance checks ({@code iri_policy}, {@code required_annotations},
      * {@code import_layering}) over {@code scope} using {@code presentation}. Shared by both
-     * {@code validate_governance} and {@code run_project_qc} / {@code run_qc_suite}.
+     * {@code validate_governance} and {@code run_project_qc}.
      */
     public static List<Map<String, Object>> evaluateIntrinsicChecks(OWLOntology active,
             Set<OWLOntology> scope, Set<OWLOntology> closure, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
-            boolean checkOwnership, Set<String> evidencedExternalIris, Set<String> entityTypes,
+            boolean checkOwnership, Set<String> entityTypes,
             int limit, Presentation presentation, List<String> notesOut,
             Set<String> gatingIdentities) {
         OwnedSignature signature = OwnedSignature.of(scope, closure);
@@ -135,7 +123,7 @@ public final class GovernanceQcService {
         List<GovFinding> findings = new ArrayList<>();
         if (iriPattern != null || !requiredNamespaces.isEmpty()) {
             findings.add(iriPolicy(signature, iriPattern, requiredNamespaces,
-                    evidencedExternalIris, types, presentation));
+                    types, presentation));
         }
         if (!requiredAnnotations.isEmpty()) {
             findings.add(requiredAnnotations(scope, signature, requiredAnnotations, types,
@@ -155,7 +143,7 @@ public final class GovernanceQcService {
     }
 
     private static GovFinding iriPolicy(OwnedSignature signature, Pattern iriPattern,
-            List<String> requiredNamespaces, Set<String> evidencedExternalIris,
+            List<String> requiredNamespaces,
             Set<String> entityTypes, Presentation presentation) {
         StringBuilder rule = new StringBuilder("Owned entity IRIs must ");
         if (!requiredNamespaces.isEmpty()) {
@@ -167,27 +155,18 @@ public final class GovernanceQcService {
         }
         GovFinding finding = new GovFinding(presentation, "iri_policy", "warn",
                 rule.toString(),
-                "Mint the term in the project namespace (create_terms/create_entity with 'namespace'), "
-                        + "reuse via external_terms (accept_reuse_proposal action='reuse_iri'), "
+                "Mint the term in the project namespace (create_terms/create_entity with 'namespace') "
                         + "or rename_entities to a conforming IRI.");
         Set<OWLEntity> targets = new LinkedHashSet<>(signature.labelable);
         targets.addAll(signature.definable);
-        int exemptedReused = 0;
         for (OWLEntity entity : GovernanceSummary.filterByEntityTypes(targets, entityTypes)) {
             String iri = entity.getIRI().toString();
-            if (evidencedExternalIris != null && evidencedExternalIris.contains(iri)) {
-                exemptedReused++;
-                continue;
-            }
             boolean namespaceOk = requiredNamespaces.isEmpty()
                     || startsWithAny(iri, requiredNamespaces);
             boolean patternOk = iriPattern == null || iriPattern.matcher(iri).matches();
             if (!namespaceOk || !patternOk) {
                 finding.entities.add(entity);
             }
-        }
-        if (exemptedReused > 0) {
-            finding.evidencedReusedTerms = exemptedReused;
         }
         return finding;
     }
@@ -344,7 +323,6 @@ public final class GovernanceQcService {
         private final Set<OWLAxiom> axioms = new LinkedHashSet<>();
         private final List<String> details = new ArrayList<>();
         private final List<Map<String, Object>> byAnnotation = new ArrayList<>();
-        private int evidencedReusedTerms;
 
         GovFinding(Presentation presentation, String id, String severity, String title,
                 String suggestion) {
@@ -383,9 +361,6 @@ public final class GovernanceQcService {
             out.put("count", count());
             out.put("identity_digest", QcFindingIdentity.digest(identities));
             out.put("suggestion", suggestion);
-            if (evidencedReusedTerms > 0) {
-                out.put("evidenced_reused_terms", evidencedReusedTerms);
-            }
             if (!entities.isEmpty()) {
                 out.put("by_entity_type", GovernanceSummary.countByEntityType(entities));
             }

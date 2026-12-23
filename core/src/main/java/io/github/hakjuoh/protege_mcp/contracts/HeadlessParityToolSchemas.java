@@ -107,17 +107,16 @@ public final class HeadlessParityToolSchemas {
                             + "snapshot, compute asserted impact, and run policy/default preflight "
                             + "QC without mutating session state or disk artifacts.";
             case "list_competency_questions" ->
-                    "List every competency question found across project stores (robot-sparql-dir *.rq "
-                            + "files, sidecar-manifest JSON) and ontology annotations, with optional "
-                            + "filters and coverage checks.";
+                    "List every competency question found in the project's ROBOT-compatible SPARQL "
+                            + "directory (robot-sparql-dir *.rq files), with optional filters and coverage checks.";
             case "add_competency_question" ->
-                    "Add or update (by id) a competency question in robot-sparql-dir or "
-                            + "sidecar-manifest under the project root (supports Scoping/draft CQs "
+                    "Add or update (by id) a competency question as a ROBOT-compatible .rq file in "
+                            + "robot-sparql-dir under the project root (supports Scoping/draft CQs "
                             + "without an executable query).";
             case "remove_competency_question" ->
-                    "Remove a competency question by id from robot-sparql-dir or sidecar-manifest.";
+                    "Remove a competency question by id from robot-sparql-dir.";
             case "run_competency_questions" ->
-                    "Execute configured or ontology-embedded competency questions over asserted, "
+                    "Execute configured competency questions from robot-sparql-dir over asserted, "
                             + "entailed, or both graphs with optional report obfuscation.";
             default -> throw new IllegalArgumentException("Unknown parity tool: " + name);
         };
@@ -322,20 +321,20 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("stakeholder", str("Optional stakeholder or requesting role.")),
                     Map.entry("related_entities", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Optional list of related entity IRIs or labels.")),
-                    Map.entry("convention", enumStr("Target store: robot-sparql-dir | sidecar-manifest.",
-                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations")))),
+                    Map.entry("convention", enumStr("Target store: robot-sparql-dir.",
+                            List.of("robot-sparql-dir")))),
                     List.of());
             case "remove_competency_question" -> object(Map.of(
                     "id", str("The competency question id to remove."),
-                    "convention", enumStr("Optional store to disambiguate.",
-                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations"))),
+                    "convention", enumStr("Optional store convention (robot-sparql-dir).",
+                            List.of("robot-sparql-dir"))),
                     List.of("id"));
             case "run_competency_questions" -> object(Map.ofEntries(
                     Map.entry("ids", Map.of("type", "array", "items", Map.of("type", "string"),
                             "maxItems", 1000,
                             "description", "Optional subset of competency question ids to run.")),
-                    Map.entry("convention", enumStr("Optional CQ source convention.",
-                            List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations"))),
+                    Map.entry("convention", enumStr("Optional CQ source convention (robot-sparql-dir).",
+                            List.of("robot-sparql-dir"))),
                     Map.entry("tags", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Filter to CQs containing all of these tags.")),
                     Map.entry("tier", enumStr("Filter by tier: release or provisional.",

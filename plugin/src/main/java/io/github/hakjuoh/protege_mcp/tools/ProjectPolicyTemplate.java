@@ -1,31 +1,16 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
-import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
-import io.github.hakjuoh.protege_mcp.policy.PolicyPresetRegistry;
 import io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange;
 import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
- * Pure generator for a commented, schema-valid <em>starter</em> {@code .protege-mcp/project.yaml}.
- *
- * <p>This is a one-shot scaffold: it emits YAML whose REQUIRED blocks (version, project_id,
- * root_ontology, interoperability) are populated from the live ontology and whose OPTIONAL blocks are
- * either populated with safe, asset-free defaults (filesystem/audit/network/imports/reasoning/validation) or
- * commented out with guidance (prefixes, modules, annotations, iri_policy, lifecycle, the
- * asset-referencing validation stages, and release). The writing tool supplies the active ontology's
- * existing project-relative document path as {@code root_artifact}, creates a matching RO-Crate
- * metadata file when needed, and chooses a uniquely installed reasoner (or omits that optional stage),
- * so the emitted policy validates immediately.
- *
- * <p>No Protégé types here: the caller captures the ontology IRI/document on the model thread and this
- * class renders off it.
+ * Pure generator for a commented, ontology-agnostic, schema-valid starter
+ * {@code .protege-mcp/project.yaml}.
  */
 final class ProjectPolicyTemplate {
 
@@ -47,24 +32,6 @@ final class ProjectPolicyTemplate {
             this(yaml, projectId, rootOntology, rootArtifact, metadataPath, reasoner,
                     rootOntologyPlaceholder, profile, pluginVersion, List.of());
         }
-    }
-
-    /** Resolve {@code raw} against {@link PolicyPresetRegistry}; null defaults to {@code general}. */
-    static String normalizeProfile(String raw) {
-        return normalizeProfile(raw, null);
-    }
-
-    static String normalizeProfile(String raw, Path projectRoot) {
-        if (raw == null || raw.isBlank()) {
-            return GENERAL;
-        }
-        String value = raw.trim().toLowerCase(Locale.ROOT);
-        PolicyPresetRegistry.RegistrySnapshot registry = PolicyPresetRegistry.load(projectRoot);
-        return registry.find(value).map(PolicyPreset::id).orElse(null);
-    }
-
-    static List<String> availableProfiles(Path projectRoot) {
-        return PolicyPresetRegistry.load(projectRoot).availableIds();
     }
 
     /**
@@ -114,43 +81,24 @@ final class ProjectPolicyTemplate {
         return cleaned;
     }
 
-    static Template render(String profile, String projectId, String rootOntologyIri) {
-        return render(profile, projectId, rootOntologyIri, (Path) null);
+    static Template render(String projectId, String rootOntologyIri) {
+        return render(projectId, rootOntologyIri, "ontology.ttl", "HermiT");
     }
 
-    static Template render(String profile, String projectId, String rootOntologyIri,
-            Path projectRoot) {
-        PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
-        String defaultArtifact = preset != null ? preset.defaultRootArtifact() : "ontology.ttl";
-        String defaultReasoner = preset != null && preset.defaultReasoner() != null
-                ? preset.defaultReasoner() : "HermiT";
-        return render(profile, projectId, rootOntologyIri, defaultArtifact, defaultReasoner,
-                projectRoot);
-    }
-
-    static Template render(String profile, String projectId, String rootOntologyIri,
+    static Template render(String projectId, String rootOntologyIri,
             String rootArtifact, String reasoner) {
-        return render(profile, projectId, rootOntologyIri, rootArtifact, reasoner, null);
-    }
-
-    static Template render(String profile, String projectId, String rootOntologyIri,
-            String rootArtifact, String reasoner, Path projectRoot) {
         String version = PolicyVersionRange.currentRange();
-        PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
         boolean placeholder = rootOntologyIri == null;
         String rootOntology = placeholder ? PLACEHOLDER_IRI : rootOntologyIri;
-        String owlProfile = preset != null ? preset.owlProfile() : "DL";
         String yaml = header(version)
                 + required(version, yamlScalar(projectId), yamlScalar(rootOntology), rootArtifact,
-                        reasoner, owlProfile)
+                        reasoner, "DL")
                 + workspaceBlock(yamlScalar(rootOntology), rootArtifact, placeholder)
-                + validationBlock(reasoner != null, preset)
-                + presetActiveBlocks(profile, preset)
-                + v2Blocks()
-                + optionalBlocks(profile, preset, rootOntology);
-        List<String> notes = preset == null ? List.of() : preset.guidanceNotes();
+                + validationBlock(reasoner != null)
+                + governanceBlocks()
+                + optionalBlocks(rootOntology);
         return new Template(yaml, projectId, rootOntology, rootArtifact,
-                "ro-crate-metadata.json", reasoner, placeholder, profile, version, notes);
+                "ro-crate-metadata.json", reasoner, placeholder, GENERAL, version, List.of());
     }
 
     /** Review guidance for optional capabilities after the generated policy validates. */
@@ -179,15 +127,8 @@ final class ProjectPolicyTemplate {
         hint.add("Runtime audit streams stay owner-only outside the project. Add "
                 + "'.protege-mcp/audit-export*.jsonl' to VCS ignore rules unless an explicitly exported "
                 + "review artifact is meant to be committed.");
-        hint.add("Run validate_project_policy (then run_project_qc) to confirm the completed policy is "
-                + "valid before you commit it.");
-        if (t.guidanceNotes() != null) {
-            for (String note : t.guidanceNotes()) {
-                if (note != null && !note.isBlank()) {
-                    hint.add(note);
-                }
-            }
-        }
+        hint.add("Run get_project_policy(require_policy=true) and run_project_qc to confirm the "
+                + "completed policy is valid before you commit it.");
         return hint;
     }
 
@@ -197,7 +138,7 @@ final class ProjectPolicyTemplate {
         return ("""
                 # Protégé MCP project policy (plugin %VERSION%)
                 # Discovered at <project>/.protege-mcp/project.yaml by walking up from the active ontology.
-                # Unknown fields are rejected; validate with validate_project_policy after updates.
+                # Unknown fields are rejected; validate with get_project_policy(require_policy=true) after updates.
 
                 """)
                 .replace("%VERSION%", version);
@@ -211,7 +152,7 @@ final class ProjectPolicyTemplate {
                 # A stable identifier for this ontology project (any non-empty string).
                 project_id: %PROJECT_ID%
 
-                # Release/interoperability entry point retained as the interoperability entry point. It seeds whole-project operations
+                # Release/interoperability entry point. It seeds whole-project operations
                 # but does not restrict which project or external ontology can be active in Protégé.
                 root_ontology: %ROOT_ONTOLOGY%
 
@@ -221,7 +162,7 @@ final class ProjectPolicyTemplate {
                 project_root: .
 
                 # Standard interoperability contract (required). root_artifact is the active ontology
-                # document and the template writer creates RO-Crate metadata for it when missing.
+                # document and the policy writer creates RO-Crate metadata for it when missing.
                 # RO-Crate 1.1 is the broad-compatibility default.
                 interoperability:
                   profile: %PROFILE_IRI%
@@ -296,7 +237,7 @@ final class ProjectPolicyTemplate {
     private static String reasonerBlock(String reasoner, String owlProfile) {
         if (reasoner == null) {
             return """
-                    # No uniquely selectable reasoner was available when this template was generated.
+                    # No uniquely selectable reasoner was available when this starter was generated.
                     # Add a reasoning block and the reasoner validation stage after installing one.
 
                     """;
@@ -315,7 +256,7 @@ final class ProjectPolicyTemplate {
                 .replace("%OWL_PROFILE%", owlProfile);
     }
 
-    private static String v2Blocks() {
+    private static String governanceBlocks() {
         return """
                 # External-term feature policy. Network endpoints and credential bindings are owner-local;
                 # the project names only a reviewed provider profile and origin alias.
@@ -360,33 +301,22 @@ final class ProjectPolicyTemplate {
                 """;
     }
 
-    private static String validationBlock(boolean includeReasoner, PolicyPreset preset) {
-        String failOn = "warning";
-        if (preset != null && preset.validationDefaults().get("fail_on") instanceof String f
-                && ("error".equals(f) || "warning".equals(f) || "warn".equals(f))) {
-            failOn = f;
-        }
-        boolean hasRecommendedInvariants = preset != null && !preset.recommendedInvariants().isEmpty();
+    private static String validationBlock(boolean includeReasoner) {
         String stages = includeReasoner
                 ? "interoperability, reasoner, profile, governance, structural"
                 : "interoperability, profile, governance, structural";
-        if (hasRecommendedInvariants) {
-            stages += ", invariants";
-        }
-        String invariantsBlock = hasRecommendedInvariants
-                ? "  invariants:\n    paths: [quality/invariants/*.rq]"
-                : "  # invariants:\n  #   paths: [quality/invariants/*.rq]";
         return ("""
                 # QC stages that must run and the severity that fails the gate. Add invariants, cqs, or
                 # shacl to required_stages only after you configure (and create files for) the matching
                 # commented sub-blocks.
                 validation:
                   required_stages: [%REQUIRED_STAGES%]
-                  fail_on: %FAIL_ON%
+                  fail_on: warning
                   structural:
                     disabled: []
                     severity_overrides: {}
-                %INVARIANTS_BLOCK%
+                  # invariants:
+                  #   paths: [quality/invariants/*.rq]
                   # shacl:
                   #   paths: [quality/shapes.ttl]
                   # competency_questions:
@@ -397,141 +327,19 @@ final class ProjectPolicyTemplate {
                   # conflict_suites:
                   #   suites: []
 
-                """).replace("%REQUIRED_STAGES%", stages)
-                .replace("%FAIL_ON%", failOn)
-                .replace("%INVARIANTS_BLOCK%", invariantsBlock);
+                """).replace("%REQUIRED_STAGES%", stages);
     }
 
-    private static String optionalBlocks(String profile, PolicyPreset preset, String rootOntology) {
+    private static String optionalBlocks(String rootOntology) {
         String banner = """
                 # ---------------------------------------------------------------------------------------
                 # OPTIONAL blocks — uncomment and edit the ones you need, create any files they name, and
                 # add their stage to validation.required_stages where noted. They are commented so the
-                # template validates as soon as the root_artifact and RO-Crate metadata exist.
+                # starter validates as soon as the root_artifact and RO-Crate metadata exist.
                 # ---------------------------------------------------------------------------------------
 
                 """;
-        if (preset != null && preset.optionalYamlComments() != null
-                && !preset.optionalYamlComments().isBlank()) {
-            return banner + preset.optionalYamlComments().replace("%ROOT_ONTOLOGY%", rootOntology);
-        }
-        if (preset != null && !GENERAL.equals(preset.id())) {
-            return banner + presetOptional(preset, rootOntology);
-        }
         return banner + generalOptional(rootOntology);
-    }
-
-    private static String presetActiveBlocks(String profile, PolicyPreset preset) {
-        if (preset == null || GENERAL.equals(profile)
-                || (preset.optionalYamlComments() != null && !preset.optionalYamlComments().isBlank())) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        if (!preset.prefixes().isEmpty()) {
-            sb.append("prefixes:\n");
-            for (Map.Entry<String, String> entry : preset.prefixes().entrySet()) {
-                sb.append("  ").append(entry.getKey()).append(": ")
-                        .append(yamlScalar(entry.getValue())).append("\n");
-            }
-            sb.append("\n");
-        }
-        if (!preset.annotations().isEmpty()) {
-            Object labels = preset.annotations().get("labels");
-            Object defs = preset.annotations().get("definitions");
-            Object langs = preset.annotations().get("required_languages");
-            boolean hasLabels = labels instanceof List<?> list && !list.isEmpty();
-            boolean hasDefs = defs instanceof List<?> list && !list.isEmpty();
-            if (hasLabels || hasDefs) {
-                sb.append("annotations:\n");
-                if (hasLabels) {
-                    sb.append("  labels:\n");
-                    sb.append("    properties: [").append(joinYamlScalars((List<?>) labels)).append("]\n");
-                    if (langs instanceof List<?> langList && !langList.isEmpty()) {
-                        sb.append("    required_languages: [").append(joinYamlScalars(langList)).append("]\n");
-                    }
-                    sb.append("    one_preferred_per_language: true\n");
-                }
-                if (hasDefs) {
-                    sb.append("  definitions:\n");
-                    sb.append("    properties: [").append(joinYamlScalars((List<?>) defs)).append("]\n");
-                    sb.append("    required: true\n");
-                    if (langs instanceof List<?> langList && !langList.isEmpty()) {
-                        sb.append("    required_languages: [").append(joinYamlScalars(langList)).append("]\n");
-                    }
-                }
-                sb.append("\n");
-            }
-        }
-        return sb.toString();
-    }
-
-    private static String presetOptional(PolicyPreset preset, String rootOntology) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("# modules:\n");
-        sb.append("#   - ontology_iri: ").append(yamlScalar(rootOntology)).append("\n");
-        sb.append("#     path: ").append(yamlScalar(preset.defaultRootArtifact())).append("\n\n");
-        if (!preset.lifecycle().isEmpty()) {
-            sb.append("# Lifecycle / maturity policy.\n# lifecycle:\n");
-            Object statusProp = preset.lifecycle().get("status_property");
-            if (statusProp != null) {
-                sb.append("#   status_property: ").append(yamlScalar(String.valueOf(statusProp))).append("\n");
-                Object allowed = preset.lifecycle().get("allowed_values");
-                if (allowed instanceof List<?> list && !list.isEmpty()) {
-                    sb.append("#   allowed_values:\n");
-                    for (Object v : list) {
-                        sb.append("#     - ").append(yamlScalar(String.valueOf(v))).append("\n");
-                    }
-                } else {
-                    sb.append("#   allowed_values: [provisional, released]\n");
-                }
-            }
-            Object repBy = preset.lifecycle().get("replaced_by_property");
-            if (repBy != null) {
-                sb.append("#   replaced_by_properties: [").append(yamlScalar(String.valueOf(repBy))).append("]\n");
-            }
-            sb.append("\n");
-        }
-        if (!preset.recommendedInvariants().isEmpty()) {
-            sb.append("# Recommended SPARQL invariants from preset (scaffolded as quality/invariants/*.rq):\n");
-            for (PolicyPreset.RecommendedInvariant inv : preset.recommendedInvariants()) {
-                sb.append("#   - ").append(inv.id()).append(": ").append(inv.description()).append("\n");
-            }
-            sb.append("\n");
-        }
-        return sb.toString();
-    }
-
-    static Map<String, String> recommendedInvariantFiles(PolicyPreset preset) {
-        Map<String, String> files = new LinkedHashMap<>();
-        if (preset == null || preset.recommendedInvariants().isEmpty()) {
-            return files;
-        }
-        for (PolicyPreset.RecommendedInvariant inv : preset.recommendedInvariants()) {
-            if (inv == null || inv.id() == null || inv.id().isBlank()
-                    || inv.query() == null || inv.query().isBlank()) {
-                continue;
-            }
-            String relPath = "quality/invariants/" + inv.id().trim() + ".rq";
-            StringBuilder rq = new StringBuilder();
-            rq.append("# id: ").append(inv.id().trim()).append("\n");
-            if (inv.description() != null && !inv.description().isBlank()) {
-                rq.append("# message: ").append(inv.description().trim()).append("\n");
-            }
-            rq.append("# severity: warning\n\n");
-            rq.append(inv.query().trim()).append("\n");
-            files.put(relPath, rq.toString());
-        }
-        return files;
-    }
-
-    private static String joinYamlScalars(List<?> items) {
-        List<String> rendered = new ArrayList<>();
-        for (Object item : items) {
-            if (item != null) {
-                rendered.add(yamlScalar(item.toString()));
-            }
-        }
-        return String.join(", ", rendered);
     }
 
     private static String generalOptional(String rootOntology) {
@@ -595,11 +403,6 @@ final class ProjectPolicyTemplate {
 
     // ------------------------------------------------------------------ YAML scalar safety
 
-    /**
-     * Render a scalar as a safe YAML plain scalar, single-quoting only when a plain scalar would
-     * misparse. IRIs (whose {@code :} is never followed by a space) and slugs stay unquoted, matching
-     * the shipped example style; a user-supplied project_id with YAML indicators is quoted.
-     */
     static String yamlScalar(String value) {
         if (value == null || value.isEmpty()) {
             return "''";

@@ -1,0 +1,8 @@
+# id: CQ-1
+# text: Does Zone 101 transitively contain Sensor A as a subsystem?
+# query_lang: sparql
+# include_inferred: true
+# expected: nonEmpty
+
+PREFIX ex: <https://example.org/eval/cq4oe#>
+ASK { ex:zone101 ex:hasSubsystem ex:sensorA }

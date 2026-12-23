@@ -28,12 +28,12 @@ public final class UntypedOutputTools {
             "set_reasoner", "sparql_query", "sparql_schema", "sparql_validate",
             "validate_ontology", "validate_governance", "add_competency_question",
             "list_competency_questions", "remove_competency_question", "run_competency_questions",
-            "shacl_validate", "get_project_policy", "validate_project_policy",
-            "run_project_qc", "write_project_policy_template", "run_release_gate",
+            "shacl_validate", "get_project_policy",
+            "run_project_qc", "run_release_gate",
             "prepare_release", "export_audit_log");
 
     private static final Set<String> HEADLESS = Set.of(
-            "get_headless_capabilities", "validate_project_policy", "run_project_qc",
+            "get_headless_capabilities", "get_project_policy", "run_project_qc",
             "verify_import_lock", "write_import_lock", "run_release_gate", "prepare_release",
             "export_audit_log");
 

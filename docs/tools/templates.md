@@ -8,17 +8,15 @@ nav_order: 9
 # Ontology templates
 {: .no_toc }
 
-Export, convert, inspect, verify, and preview ontology templates bidirectionally across pluggable formats: **OTTR** (`.stottr`/`.ottr` and tabular instances), **ROBOT Templates** (`.tsv`/`.csv`), and canonical **Pattern IR** (`.yaml`/`.json`).
+Export, convert, inspect, verify, and preview ontology templates bidirectionally across standard formats: **stOTTR** (`.stottr`/`.ottr`) and **ROBOT Templates** (`.tsv`/`.csv`).
 
 All three template tools (`export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`) are exposed identically across both the live Protégé MCP server and the headless `stdio` server.
 
-The **OTTR** codec expands [stOTTR](https://spec.ottr.xyz/stOTTR/0.1/) text (and two-header tabular instances) with [Lutra](https://gitlab.com/ottr/lutra/lutra)-conformant semantics, including bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard templates (`o-rdf:*`, `o-rdfs:*`, `o-owl-dec:*`, `rstr:*`, `ax:*`), external `libraries[]`, `@@` template annotations, `@base` relative IRI resolution, and bare signature verification. Expanded RDF is parsed through the OWL API's W3C RDF-to-OWL mapping using read-only vocabulary declarations from the target ontology (so imported object/data properties resolve cleanly without re-declaring them), then converted into normalized OWL 2 change operations. Expansion results are verified against Lutra on a differential test corpus (`conformance/ottr-lutra`).
+The **OTTR** codec expands [stOTTR](https://spec.ottr.xyz/stOTTR/0.1/) text with [Lutra](https://gitlab.com/ottr/lutra/lutra)-conformant semantics, including bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard templates (`o-rdf:*`, `o-rdfs:*`, `o-owl-dec:*`, `rstr:*`, `ax:*`), external `libraries[]`, `@@` template annotations, `@base` relative IRI resolution, and bare signature verification. Expanded RDF is parsed through the OWL API's W3C RDF-to-OWL mapping using read-only vocabulary declarations from the target ontology (so imported object/data properties resolve cleanly without re-declaring them), then converted into normalized OWL 2 change operations. Expansion results are verified against Lutra on a differential test corpus (`conformance/ottr-lutra`).
 
 **Supported OTTR features.** Template definitions, bare signatures, `@@` template annotations, instances (definitions may share a file with instances or be loaded via `libraries[]`), nested template calls, optional (`?`), non-blank (`!`) and default (`= value`) parameters, `none`/`ottr:none`, labelled and anonymous blank nodes (fresh per expansion), list terms (expanded to RDF collections), the `cross`, `zipMin` and `zipMax` expansion modes with `++` list expanders, `@base` relative IRI resolution, typed literals with lexical validation, long strings, and static type checking against the standard OTTR type hierarchy. Common OTTR error codes: `malformed_stottr_syntax`, `unresolved_prefix`, `unresolved_ottr_template`, `unknown_ottr_template`, `unknown_ottr_type`, `ottr_type_mismatch`, `ottr_nonblank_mismatch`, `invalid_ottr_arity`, `invalid_literal_lexical`, `unbound_ottr_variable`, `ottr_expansion_limit_exceeded`.
 
 The **ROBOT** codec supports the deterministic bidirectional subset (`COMPILER_VERSION=0.9.0`): `ID`, `LABEL`, `TYPE`, `CLASS_TYPE`, `SC`, `C`, `EC`, `DC`, `A`, `AT`, `AL`, `AI`, `>A`, `>AT`, `>AL`, `>AI`, `P`, `PD`, `SP`, `EP`, `DP`, `IP`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `I`, `TI`, `T`, `SI`, `DI`, `AP`, `IGNORE`, and `SPLIT`. Features requiring non-deterministic label-based lookup (such as `PROPERTY_TYPE`) fail closed with source-located diagnostics.
-
-The **Pattern IR** codec (`pattern_ir`) is the canonical, format-agnostic intermediate representation (`schema_version: 1`) used for LLM pattern synthesis, cross-format conversion (`ROBOT <-> Pattern IR <-> OTTR`), ontology instance extraction, and direct parameterized instantiation (`preview_ontology_template` with `pattern` + `bindings`).
 
 Change sets created via `preview_ontology_template` are managed by `ChangeSetStore` under `KIND_TEMPLATE`, preflighted through isolated reasoner and validation gates, include entity reuse and lexical similarity analysis (`reused_entities`, `minted_entities`, `existing_similar_entities`, `review_required`), and commit atomically into Protégé's undo stack via `commit_change_set`.
 
@@ -32,24 +30,24 @@ Change sets created via `preview_ontology_template` are managed by `ChangeSetSto
 
 ## `export_ontology_template`
 
-Deterministically emit an ontology template in a requested format (`ottr`, `robot`, or `pattern_ir`) from a canonical Pattern IR (`pattern`), or convert an existing template (`source` or `content`) between formats. Optionally extracts matching instance rows from the active ontology (`extract_instances_from`) and verifies OWL round-trip fidelity (`verify_against_ontology`).
+Deterministically emit an ontology template in a requested format (`ottr` or `robot`) from a structured pattern specification (`pattern`), or convert an existing template (`source` or `content`) between stOTTR and ROBOT formats. Optionally extracts matching instance rows from the active ontology (`extract_instances_from`) and verifies OWL round-trip fidelity (`verify_against_ontology`).
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `format` | string | conditional | — | Single target format codec ID (`"ottr"`, `"robot"`, or `"pattern_ir"`). Provide either `format` or `targets` (not both). If a user has not specified a format, ask which format(s) they want before exporting. |
-| `targets` | array | conditional | — | Batch list of target formats (`[{format, output?, instances_output?, options?}]`, up to 8) exported in one call with shared instance extraction; use only when multiple formats are explicitly requested. |
-| `pattern` | object | conditional | — | Inline canonical Pattern IR bundle (`id`, `prefixes`, `parameters`, `entities`, `axioms`, `disjoint_groups`, `instances`). Use `{{param}}` for parameter placeholders and `{{@role}}` for entity slot IRIs; each axiom object requires `axiom_type` (e.g. `subclass_of` with `sub`/`super`, `equivalent_classes` with `classes`). Provide exactly one of `pattern`, `source`, or `content`. |
+| `format` | string | conditional | — | Single target format codec ID (`"ottr"` or `"robot"`). Provide either `format` or `targets` (not both). If a user has not specified a format, ask which format(s) they want before exporting. |
+| `targets` | array | conditional | — | Batch list of target formats (`[{format, output?, instances_output?, options?}]`, up to 8) exported in one call with shared instance extraction; use only when both formats are explicitly requested. |
+| `pattern` | object | conditional | — | Inline structured pattern definition (`id`, `prefixes`, `parameters`, `entities`, `axioms`, `disjoint_groups`, `instances`). Use `{{param}}` for parameter placeholders and `{{@role}}` for entity slot IRIs; each axiom object requires `axiom_type` (e.g. `subclass_of` with `sub`/`super`, `equivalent_classes` with `classes`). Provide exactly one of `pattern`, `source`, or `content`. |
 | `source` | string | conditional | — | Project-confined path to an existing template file to convert. |
 | `content` | string | conditional | — | Inline template text to convert. |
-| `from_format` | string | no | `"auto"` | Source format hint when converting `source` or `content`. |
-| `libraries` | array | no | `[]` | Optional external template libraries (project-confined file paths or `{name, content}` inline objects). |
+| `from_format` | string | no | `"auto"` | Source format hint when converting `source` or `content` (`"auto"`, `"ottr"`, or `"robot"`). |
+| `libraries` | array | no | `[]` | Optional external stOTTR template libraries (project-confined file paths or `{name, content}` inline objects). |
 | `extract_instances_from` | object | no | — | Extract matching binding rows from the active ontology (`{entities?, root_class?, include_imports?}`) using structural OWL matching across `SubClassOf`, `EquivalentClasses`, `DisjointClasses`, nested class expressions, and annotations. |
-| `options` | object | no | `{}` | Format-specific emitter options (`ottr_library_mode`: `"standard_library"` \| `"self_contained"`, `split_instances`: boolean, `instance_format`: `"stottr"` \| `"tabular"`, `delimiter`: `"tsv"` \| `"csv"`, `serialization`: `"yaml"` \| `"json"`). |
+| `options` | object | no | `{}` | Format-specific emitter options (`ottr_library_mode`: `"standard_library"` \| `"self_contained"`, `split_instances`: boolean, `delimiter`: `"tsv"` \| `"csv"`). |
 | `verify_against_ontology` | boolean | no | auto | Re-compile the emitted template and diff resulting OWL axioms against the active ontology. Defaults to `true` when `extract_instances_from` is supplied. |
 | `output` | string | no | — | Optional project-confined file path to write the emitted template (requires `project:write`; creates missing subdirectories under project root; refuses to overwrite unless `overwrite=true`). |
-| `instances_output` | string | no | — | Optional project-confined file path to write split instance data (`split_instances=true`). |
+| `instances_output` | string | no | — | Optional project-confined file path to write split stOTTR instance data (`split_instances=true`). |
 | `overwrite` | boolean | no | `false` | When `true`, atomically replaces existing project-confined destination files instead of failing with `output_exists`. In batch `targets[]` mode, all destinations are pre-validated before any file is written so `output_exists` guarantees `effects_prevented=true`. |
 | `policy_path` | string | no | discovered policy | Live Protégé only: explicitly select an authorized project policy. |
 
@@ -57,7 +55,7 @@ Deterministically emit an ontology template in a requested format (`ottr`, `robo
 
 - `exported`, `format`, `template_digest`, `instances_digest`: Export status, target codec ID (`"multi"` for batch `targets[]`), and SHA-256 digests of emitted template and split instances.
 - `exported_count`, `failed_count`: Present in batch `targets[]` mode; counts succeeded and failed target formats (when at least one target succeeds and another is rejected for format capability limits, top-level `exported` is `true` with `review_required: true`).
-- `template_text`, `instances_text`: Emitted template text and optional split instance text (OTTR `.stottr`/TSV, ROBOT TSV/CSV, or Pattern IR YAML/JSON).
+- `template_text`, `instances_text`: Emitted template text and optional split instance text (stOTTR `.stottr` or ROBOT TSV/CSV).
 - `written_paths`: Project-confined output paths written when `output` or `instances_output` are provided.
 - `capabilities`: Target codec capability flags.
 - `extraction_summary`: Summary of candidate/matched/unmatched/partial ontology entities and `coverage_ratio` when `extract_instances_from` is supplied.
@@ -70,17 +68,16 @@ Deterministically emit an ontology template in a requested format (`ottr`, `robo
 
 ## `inspect_ontology_template`
 
-Inspect, parse, diagnose, extract a canonical Pattern IR from, and optionally verify round-trip OWL fidelity of a ROBOT, OTTR (`.stottr`/`.ottr` or tabular with `libraries`), or Pattern IR template.
+Inspect, parse, diagnose, and optionally verify round-trip OWL fidelity of a ROBOT (`.tsv`/`.csv`) or stOTTR (`.stottr`/`.ottr`, with optional `libraries`) template.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `source` | string | conditional | — | Project-confined path to a template file. Provide exactly one of `source`, `content`, or `pattern`. |
+| `source` | string | conditional | — | Project-confined path to a template file. Provide exactly one of `source` or `content`. |
 | `content` | string | conditional | — | Inline template text (no `project.yaml` required). |
-| `pattern` | object | conditional | — | Inline canonical Pattern IR object. |
-| `format` | string | no | `"auto"` | Format codec ID: `"auto"`, `"robot"`, `"ottr"`, or `"pattern_ir"`. |
-| `libraries` | array | no | `[]` | Optional external template libraries (project-confined file paths or `{name, content}` inline objects). |
+| `format` | string | no | `"auto"` | Format codec ID: `"auto"`, `"robot"`, or `"ottr"`. |
+| `libraries` | array | no | `[]` | Optional external stOTTR template libraries (project-confined file paths or `{name, content}` inline objects). |
 | `verify_against_ontology` | boolean | no | `false` | Compile the template and diff resulting OWL axioms against the active ontology. |
 | `policy_path` | string | no | discovered policy | Live Protégé only: explicitly select an authorized project policy. |
 
@@ -88,8 +85,8 @@ Inspect, parse, diagnose, extract a canonical Pattern IR from, and optionally ve
 
 - `source`, `format`, `template_digest`, `library_digests`: Source identity, resolved codec ID, SHA-256 content digest, and library digests.
 - `valid`: Whether the template parsed without syntax or directive errors.
-- `row_count`, `column_count`, `columns`: Tabular dimension metrics and parsed column directives (populated for ROBOT TSV/CSV and tabular OTTR; empty for textual stOTTR and Pattern IR).
-- `templates`: Parsed template/pattern signatures (`name`, `iri`, `kind`, `description`, `parameter_count`, `parameters` with `name`/`type`/`required`/`optional`/`non_blank`/`multi_valued`/`default`, and `instance_count`) for OTTR and Pattern IR templates.
+- `row_count`, `column_count`, `columns`: Tabular dimension metrics and parsed column directives (populated for ROBOT TSV/CSV; empty for stOTTR).
+- `templates`: Parsed stOTTR template signatures (`name`, `iri`, `kind`, `description`, `parameter_count`, `parameters` with `name`/`type`/`required`/`optional`/`non_blank`/`multi_valued`/`default`, and `instance_count`).
 - `entity_count`, `axiom_count`, `axiom_type_counts`: Generated entity and axiom counts by type.
 - `prefix_map`: Effective prefixes used for CURIE resolution.
 - `capabilities`: Codec capability flags.
@@ -100,17 +97,16 @@ Inspect, parse, diagnose, extract a canonical Pattern IR from, and optionally ve
 
 ## `preview_ontology_template`
 
-Compile and preflight a ROBOT, OTTR, or Pattern IR template (file `source`, inline `content`, or structured `pattern` + `bindings`, with optional `libraries`) through isolated reasoner and validation gates, caching a reviewable `KIND_TEMPLATE` change set.
+Compile and preflight a ROBOT or stOTTR template (file `source` or inline `content`, with optional `libraries` and `bindings`) through isolated reasoner and validation gates, caching a reviewable `KIND_TEMPLATE` change set.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `source` | string | conditional | — | Project-confined path to a template file. Provide exactly one of `source`, `content`, or `pattern`. |
+| `source` | string | conditional | — | Project-confined path to a template file. Provide exactly one of `source` or `content`. |
 | `content` | string | conditional | — | Inline template text (no `project.yaml` required). |
-| `pattern` | object | conditional | — | Inline canonical Pattern IR object. |
-| `bindings` | object | no | `{}` | Single-instance parameter bindings (`{"param": "value"}`) when instantiating a parameterized Pattern IR or a definition-only OTTR template. |
-| `format` | string | no | `"auto"` | Format codec ID: `"auto"`, `"robot"`, `"ottr"`, or `"pattern_ir"`. |
+| `bindings` | object | no | `{}` | Single-instance parameter bindings (`{"param": "value"}`) when instantiating a definition-only stOTTR template. |
+| `format` | string | no | `"auto"` | Format codec ID: `"auto"`, `"robot"`, or `"ottr"`. |
 | `libraries` | array | no | `[]` | Optional external template libraries (project-confined file paths or `{name, content}` inline objects). |
 | `ontology` | string | no | active | Optional target loaded ontology IRI or label. |
 | `policy_path` | string | no | discovered policy | Live Protégé only: explicitly select an authorized project policy. |
@@ -173,7 +169,7 @@ Compile and preflight a ROBOT, OTTR, or Pattern IR template (file `source`, inli
 ## Bidirectional pattern extraction & authoring workflow
 
 1. **Gather structural evidence** with `get_ontology_context`, `summarize_ontology(include_patterns=true)`, and `get_entity_context(entities=[...], include_logical_renderings=true)`.
-2. **Synthesize Pattern IR & export** deterministically to OTTR, ROBOT, or Pattern IR with round-trip verification:
+2. **Synthesize pattern & export** deterministically to stOTTR or ROBOT with round-trip verification:
    ```json
    {
      "tool": "export_ontology_template",
@@ -199,7 +195,7 @@ Protégé MCP's built-in template compiler targets **deterministic TBox ontology
 ### Additional Static Diagnostics
 - **`unsupported_directive`**: Emitted for ROBOT directives requiring non-deterministic lookup outside the built-in subset (such as `PROPERTY_TYPE`).
 - **`duplicate_directive_column`**: Emitted when multiple `TYPE` or `CLASS_TYPE` columns appear in one ROBOT header.
-- **`duplicate_ottr_parameter`** / **`unused_ottr_parameter`** / **`missing_tabular_ottr_template`**: Catch duplicate parameter names (error), unreferenced template parameters (warning), or blank template IRIs in tabular OTTR.
+- **`duplicate_ottr_parameter`** / **`unused_ottr_parameter`**: Catch duplicate parameter names (error) or unreferenced template parameters (warning) in stOTTR templates.
 - **`unused_template_column`**: Warning when a non-`IGNORE` ROBOT data column has blank cells across every row.
 - **`single_entity_pattern`** / **`no_matched_entities`**: Warning emitted on `export_ontology_template` (with `review_required: true`) when extraction or round-trip verification matches only 1 entity (accompanied by `single_entity_verified: true` and any `unverified_siblings` sharing its asserted parents) or 0 entities.
 - **`abox_etl_recommended`**: Warning emitted when a template carries bulk instance assertions (`>= 200` ABox axioms, or `>= 50` individuals dominating TBox axioms), advising an external ETL pipeline before ontology import.

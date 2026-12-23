@@ -24,10 +24,14 @@ public final class TemplateToolSchemas {
         List<String> required = new ArrayList<>();
 
         properties.put("source", path(
-                "Optional project-confined template source file path (mutually exclusive with 'content' and 'pattern')."));
+                "export_ontology_template".equals(name)
+                        ? "Optional project-confined template source file path (mutually exclusive with 'content' and 'pattern')."
+                        : "Optional project-confined template source file path (mutually exclusive with 'content')."));
         properties.put("content", Map.of("type", "string", "minLength", 1, "maxLength", 1_048_576,
-                "description", "Optional inline template text (stOTTR, ROBOT TSV/CSV, or YAML/JSON Pattern IR)."));
-        properties.put("pattern", patternInputSchema());
+                "description", "Optional inline template text (stOTTR or ROBOT TSV/CSV)."));
+        if ("export_ontology_template".equals(name)) {
+            properties.put("pattern", patternInputSchema());
+        }
         properties.put("libraries", Map.of(
                 "type", "array", "maxItems", 64,
                 "items", libraryInputItemSchema(),
@@ -40,7 +44,7 @@ public final class TemplateToolSchemas {
         switch (name) {
             case "export_ontology_template" -> {
                 properties.put("format", Map.of("type", "string", "minLength", 1, "maxLength", 64,
-                        "description", "Single target template format codec identifier: 'ottr' (stOTTR, full OWL expressivity and nested expressions), 'robot' (ROBOT TSV/CSV, spreadsheet-friendly tabular authoring), or 'pattern_ir' (canonical YAML/JSON). Mutually exclusive with 'targets'. If the user has not specified a format, ask them which format(s) they want before exporting."));
+                        "description", "Single target template format codec identifier: 'ottr' (stOTTR, full OWL expressivity and nested expressions) or 'robot' (ROBOT TSV/CSV, spreadsheet-friendly tabular authoring). Mutually exclusive with 'targets'. If the user has not specified a format, ask them which format(s) they want before exporting."));
                 properties.put("targets", Map.of(
                         "type", "array", "minItems", 1, "maxItems", 8,
                         "items", exportTargetInputSchema(),
@@ -182,24 +186,23 @@ public final class TemplateToolSchemas {
     public static String description(String name) {
         return switch (name) {
             case "export_ontology_template" ->
-                    "Deterministically export a canonical Pattern IR (or convert an existing template) "
-                            + "into a requested target format ('format': 'ottr', 'robot', or 'pattern_ir') or multiple "
+                    "Deterministically export a structured pattern specification (or convert an existing template) "
+                            + "into a requested standard target format ('format': 'ottr' or 'robot') or both "
                             + "explicitly requested formats in one batch ('targets': [{format, output?, instances_output?, options?}]). "
                             + "When the user has not specified a target format, ask which supported format(s) they prefer "
                             + "(via ask_user_choice when available, otherwise in chat) instead of writing all formats by default. "
                             + "Optionally extracts exact binding rows from matching active-ontology entities once (supporting SubClassOf, EquivalentClasses, DisjointClasses, and nested class expressions), "
                             + "verifies round-trip OWL fidelity, and writes project-confined files atomically after pre-validating all destinations (creating missing subdirectories; pass overwrite=true to replace existing files).";
             case "inspect_ontology_template" ->
-                    "Inspect a project-confined or inline ontology template (OTTR with optional external libraries, "
-                            + "ROBOT TSV/CSV, Pattern IR, or pluggable codecs) without modifying the ontology. "
-                            + "Returns parsed structure — including OTTR/Pattern IR template signatures and parameter "
-                            + "definitions ('templates'), tabular ROBOT/tabOTTR columns ('columns'), prefixes, "
+                    "Inspect a project-confined or inline ontology template (stOTTR with optional external libraries "
+                            + "or ROBOT TSV/CSV) without modifying the ontology. "
+                            + "Returns parsed structure — including stOTTR template signatures and parameter "
+                            + "definitions ('templates'), tabular ROBOT columns ('columns'), prefixes, "
                             + "diagnostics, capabilities, and optional round-trip verification against the active ontology's asserted axioms.";
             case "preview_ontology_template" ->
-                    "Compile and preview a project-confined or inline ontology template (OTTR with optional external "
-                            + "libraries, ROBOT TSV/CSV, Pattern IR with bindings, or pluggable codecs) into an "
-                            + "immutable ChangeSet with entity reuse/similarity checks and isolated preflight gates "
-                            + "(reasoner, QC, SHACL). Commit atomically via commit_change_set.";
+                    "Compile and preview a project-confined or inline ontology template (stOTTR with optional external "
+                            + "libraries or ROBOT TSV/CSV) into an immutable ChangeSet with entity reuse/similarity checks "
+                            + "and isolated preflight gates (reasoner, QC, SHACL). Commit atomically via commit_change_set.";
             default -> throw new IllegalArgumentException("Unknown template tool " + name);
         };
     }
@@ -243,7 +246,7 @@ public final class TemplateToolSchemas {
     private static Map<String, Object> exportTargetInputSchema() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("format", Map.of("type", "string", "minLength", 1, "maxLength", 64,
-                "description", "Target template format codec identifier (e.g. 'ottr', 'robot', 'pattern_ir')."));
+                "description", "Target template format codec identifier ('ottr' or 'robot')."));
         props.put("output", path("Optional project-confined output path for this target format."));
         props.put("instances_output", path("Optional project-confined output path for split instance data."));
         props.put("options", emitOptionsSchema());
@@ -284,12 +287,8 @@ public final class TemplateToolSchemas {
                 "OTTR emission mode (default 'standard_library')."));
         props.put("split_instances", Map.of("type", "boolean",
                 "description", "When true (default), separate stOTTR template definitions from instances for strict Lutra compliance."));
-        props.put("instance_format", boundedEnum(List.of("stottr", "tabular"),
-                "Instance output format for OTTR (default 'stottr')."));
         props.put("delimiter", boundedEnum(List.of("tsv", "csv"),
                 "Delimiter for ROBOT tabular export (default 'tsv')."));
-        props.put("serialization", boundedEnum(List.of("yaml", "json"),
-                "Serialization for pattern_ir export (default 'yaml')."));
         return object(props, List.of());
     }
 

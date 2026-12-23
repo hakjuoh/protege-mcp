@@ -99,7 +99,7 @@ public final class TemplateTools {
         }
 
         try {
-            ResolvedInput resolved = resolveInput(args, rules, exchange, writesFile);
+            ResolvedInput resolved = resolveInput(args, rules, exchange, writesFile, true);
             Path root = resolved.projectRoot();
             String fromFormatArg = Tools.optString(args, "from_format");
 
@@ -197,7 +197,7 @@ public final class TemplateTools {
                 Tools.optString(args, "policy_path"));
 
         try {
-            ResolvedInput resolved = resolveInput(args, rules, exchange, false);
+            ResolvedInput resolved = resolveInput(args, rules, exchange, false, false);
             String formatArg = Tools.optString(args, "format");
             boolean verify = Tools.optBool(args, "verify_against_ontology", false);
 
@@ -228,7 +228,7 @@ public final class TemplateTools {
         String formatArg = Tools.optString(args, "format");
 
         try {
-            ResolvedInput resolved = resolveInput(args, rules, exchange, false);
+            ResolvedInput resolved = resolveInput(args, rules, exchange, false, false);
             TemplateFormatCodec codec = TemplateFormatRegistry.defaults().resolve(formatArg, resolved.input());
 
             record CompiledWithReuse(TemplateCompiler.Result compiled, EntityReuseAnalyzer.Report reuse) {}
@@ -285,8 +285,6 @@ public final class TemplateTools {
             if (!resolved.isFileSource()) {
                 if (args.get("content") instanceof String rawContent) {
                     replayArguments.put("raw_content", rawContent);
-                } else if (args.get("pattern") instanceof Map<?, ?> rawPattern) {
-                    replayArguments.put("raw_pattern", rawPattern);
                 }
             }
             if (args.get("libraries") instanceof List<?> rawLibs && !rawLibs.isEmpty()) {
@@ -369,14 +367,23 @@ public final class TemplateTools {
             Map<String, Object> args,
             DirectAccessPolicy.Rules rules,
             McpSyncServerExchange exchange,
-            boolean requireProjectRoot) throws IOException {
+            boolean requireProjectRoot,
+            boolean allowPattern) throws IOException {
         String sourceArg = Tools.optString(args, "source");
         String contentArg = Tools.optString(args, "content");
-        Object patternObj = args.get("pattern");
+        Object patternObj = allowPattern ? args.get("pattern") : null;
+        if (!allowPattern && args.get("pattern") != null) {
+            throw new ToolArgException("invalid_argument",
+                    "'pattern' is only supported by export_ontology_template; provide 'source' or 'content' in stOTTR or ROBOT TSV/CSV format.",
+                    false);
+        }
         int provided = (sourceArg != null ? 1 : 0) + (contentArg != null ? 1 : 0) + (patternObj != null ? 1 : 0);
         if (provided != 1) {
             throw new ToolArgException("invalid_argument",
-                    "Provide exactly one of 'source', 'content', or 'pattern'.", false);
+                    allowPattern
+                            ? "Provide exactly one of 'source', 'content', or 'pattern'."
+                            : "Provide exactly one of 'source' or 'content'.",
+                    false);
         }
 
         List<Object> rawLibs = args.get("libraries") instanceof List<?> l ? new ArrayList<>(l) : List.of();
@@ -707,10 +714,6 @@ public final class TemplateTools {
                         root, sourcePath, TemplateLimits.MAX_SOURCE_BYTES);
                 recompileInput = new TemplateSourceInput(
                         sourceLabel, captured.bytes(), null, null, libraries, bindings, targetOntology);
-            } else if (source.plannerArguments.get("raw_pattern") instanceof Map<?, ?> rawPattern) {
-                PatternBundle bundle = PatternBundle.fromMap((Map<String, Object>) rawPattern);
-                recompileInput = TemplateSourceInput.fromBundle(
-                        sourceLabel == null ? "<inline>" : sourceLabel, bundle, bindings, targetOntology);
             } else if (source.plannerArguments.get("raw_content") instanceof String rawContent) {
                 recompileInput = new TemplateSourceInput(
                         sourceLabel == null ? "<inline>" : sourceLabel,

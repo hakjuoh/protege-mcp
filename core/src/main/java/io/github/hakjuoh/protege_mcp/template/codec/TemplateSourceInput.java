@@ -8,7 +8,6 @@ import java.util.Map;
 
 import io.github.hakjuoh.protege_mcp.template.TemplateSource;
 import io.github.hakjuoh.protege_mcp.template.ir.PatternBundle;
-import io.github.hakjuoh.protege_mcp.template.ir.PatternBundleSerializer;
 
 /** Unified input payload accepted by every {@link TemplateFormatCodec}. */
 public record TemplateSourceInput(
@@ -27,7 +26,7 @@ public record TemplateSourceInput(
             if (bytes != null) {
                 digest = TemplateSource.sha256Hex(bytes);
             } else if (inlineBundle != null) {
-                digest = PatternBundleSerializer.canonicalDigest(inlineBundle);
+                digest = inlineBundle.canonicalDigest();
             } else {
                 digest = TemplateSource.sha256Hex(new byte[0]);
             }

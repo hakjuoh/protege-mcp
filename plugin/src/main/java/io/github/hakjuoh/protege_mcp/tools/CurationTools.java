@@ -69,32 +69,10 @@ public final class CurationTools {
                     Tools.reqString(replay, "entity"),
                     Tools.optString(replay, "new_parent"),
                     Tools.optBool(replay, "keep_other_parents", false),
-                    Tools.optBool(replay, "strict", false)),
-            (mm, entry) -> {
-                if (entry.plannerArguments == null) return;
-                String clsIri = Tools.optString(entry.plannerArguments, "entity_iri");
-                String supIri = Tools.optString(entry.plannerArguments, "new_parent_iri");
-                if (clsIri != null) {
-                    RefactorTools.emitCompensatingSignal(mm, "parent_reassigned", clsIri,
-                            supIri != null
-                                    ? Map.of("action", "move_class", "superseded_by", supIri)
-                                    : Map.of("action", "move_class"));
-                }
-            });
+                    Tools.optBool(replay, "strict", false)));
 
     static final ChangeSetRecipe DEPRECATE_ENTITY_RECIPE = ChangeSetRecipe.of(
-            CurationDeprecateMoveTools::planDeprecate,
-            (mm, entry) -> {
-                if (entry.plannerArguments == null) return;
-                String targetIri = Tools.optString(entry.plannerArguments, "entity_iri");
-                String replacedBy = Tools.optString(entry.plannerArguments, "replaced_by_iri");
-                if (targetIri != null) {
-                    RefactorTools.emitCompensatingSignal(mm, "term_deprecated", targetIri,
-                            replacedBy != null
-                                    ? Map.of("action", "deprecate_entity", "superseded_by", replacedBy)
-                                    : Map.of("action", "deprecate_entity"));
-                }
-            });
+            CurationDeprecateMoveTools::planDeprecate);
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("create_terms",

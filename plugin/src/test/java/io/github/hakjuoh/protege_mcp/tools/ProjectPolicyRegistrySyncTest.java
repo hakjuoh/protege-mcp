@@ -31,8 +31,7 @@ class ProjectPolicyRegistrySyncTest {
         Path external = Files.writeString(externalDirectory.resolve("external.owl"), "");
         Path policyPath = directory.resolve(".protege-mcp/project.yaml");
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(policyPath,
-                ontology, "https://example.org/root", List.of(), null,
-                ProjectPolicyTemplate.GENERAL, null);
+                ontology, "https://example.org/root", List.of(), null, null);
         Files.createDirectories(policyPath.getParent());
         Files.write(policyPath, scaffold.policyBytes());
         Files.write(scaffold.metadataPath(), scaffold.metadataBytes());
@@ -447,8 +446,7 @@ class ProjectPolicyRegistrySyncTest {
             String ontologyIri) throws Exception {
         Path policyPath = directory.resolve(".protege-mcp/project.yaml");
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(policyPath,
-                ontology, ontologyIri, List.of(), null,
-                ProjectPolicyTemplate.GENERAL, null);
+                ontology, ontologyIri, List.of(), null, null);
         Files.createDirectories(policyPath.getParent());
         Files.write(policyPath, scaffold.policyBytes());
         Files.write(scaffold.metadataPath(), scaffold.metadataBytes());

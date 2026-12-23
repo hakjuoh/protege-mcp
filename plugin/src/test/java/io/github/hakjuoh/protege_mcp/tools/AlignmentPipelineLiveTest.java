@@ -175,19 +175,6 @@ class AlignmentPipelineLiveTest {
         assertFalse(qcText.contains("0.04219"));
         // Conflict suites must not mutate the live ontology
         assertEquals(afterMintAxioms, ont.getAxiomCount());
-
-        // 4. export_grounding_signals
-        CallToolResult sigRes = tools.get("export_grounding_signals").callHandler()
-                .apply(ToolTestExchange.localAdmin(), new CallToolRequest("export_grounding_signals", Map.of(
-                        "dry_run", true)));
-        assertFalse(Boolean.TRUE.equals(sigRes.isError()), () -> String.valueOf(sigRes.content()));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> sigJson = (Map<String, Object>) sigRes.structuredContent();
-        assertTrue(((Number) sigJson.get("record_count")).intValue() >= 3);
-        String jsonl = (String) sigJson.get("jsonl");
-        assertTrue(jsonl.contains("term_minted"));
-        assertTrue(jsonl.contains("mapping_triage_accepted"));
-        assertTrue(jsonl.contains("mapping_triage_rejected"));
     }
 
     private static void copyTree(Path src, Path dst) throws Exception {

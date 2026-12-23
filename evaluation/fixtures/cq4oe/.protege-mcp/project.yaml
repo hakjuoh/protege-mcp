@@ -52,8 +52,8 @@ validation:
   required_stages: [interoperability, reasoner, profile, governance, structural, cqs]
   fail_on: error
   competency_questions:
-    convention: sidecar-manifest
-    path: cqs/cqs.json
+    convention: robot-sparql-dir
+    path: cqs
 
 release:
   format: turtle

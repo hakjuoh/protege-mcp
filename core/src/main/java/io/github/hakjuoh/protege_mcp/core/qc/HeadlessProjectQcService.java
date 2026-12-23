@@ -25,7 +25,6 @@ import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService.Question;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService.Invariant;
 import io.github.hakjuoh.protege_mcp.core.workspace.ProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
-import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.reasoner.RuleValidationService;
 
@@ -37,14 +36,13 @@ public final class HeadlessProjectQcService {
             "invariants", "cqs", "shacl", "provider_evidence", "test_suites", "conflict_suites");
     private static final long DEFAULT_TIMEOUT_MS = 120_000L;
 
-    public record Options(GraphMode graphMode, boolean obfuscate,
-            EntailmentCacheKeyProvider keyProvider, int parallel) {
-        public Options(GraphMode graphMode, boolean obfuscate, EntailmentCacheKeyProvider keyProvider) {
-            this(graphMode, obfuscate, keyProvider, 1);
+    public record Options(GraphMode graphMode, boolean obfuscate, int parallel) {
+        public Options(GraphMode graphMode, boolean obfuscate) {
+            this(graphMode, obfuscate, 1);
         }
 
         public static Options defaults() {
-            return new Options(GraphMode.AUTO, false, EntailmentCacheKeyProvider.fromEnvironment(), 1);
+            return new Options(GraphMode.AUTO, false, 1);
         }
     }
 
@@ -150,65 +148,13 @@ public final class HeadlessProjectQcService {
             }
         }
 
-        EntailmentCacheConfig cacheConfig = EntailmentCacheConfig.fromPolicy(policy);
-        EncryptedEntailmentCache cache = new EncryptedEntailmentCache(
-                policy.projectRoot(), cacheConfig, options.keyProvider());
-        String cacheKey = null;
-        boolean cacheHit = false;
-        String cacheError = null;
-        if (cache.isEnabled() && needInferences && queries != null) {
-            String reasonerSig = reasonerName(reasonerFactory) + "|"
-                    + config.profile + "|" + config.timeoutMs;
-            cacheKey = EncryptedEntailmentCache.computeCacheKey(
-                    snapshot.closureFingerprint(), policy.digest(), reasonerSig);
-            try {
-                var hit = cache.get(cacheKey);
-                if (hit.isPresent()) {
-                    queries = queries.withPrebuiltInferences(hit.get(), null);
-                    cacheHit = true;
-                }
-            } catch (IOException e) {
-                cacheError = e instanceof EntailmentCacheException ece
-                        ? ece.code() + ": " + ece.getMessage()
-                        : e.getMessage();
-            }
-        }
-
         HeadlessQcStageService.ReasoningOutcome reasoning = null;
-        if (cacheError != null) {
-            reasoning = new HeadlessQcStageService.ReasoningOutcome(
-                    QcStageExecution.error("reasoner", cacheError,
-                            Map.of("error_code", "cache_integrity_error")),
-                    queries);
-        } else if (cacheHit && !needDl) {
-            Map<String, Object> cachedDetails = new LinkedHashMap<>();
-            cachedDetails.put("consistent", true);
-            cachedDetails.put("cache_hit", true);
-            cachedDetails.put("reasoner", reasonerName(reasonerFactory));
-            reasoning = new HeadlessQcStageService.ReasoningOutcome(
-                    new QcStageExecution("reasoner", QcStageVerdict.PASS, null, cachedDetails),
-                    queries);
-        } else if (config.stages.contains("reasoner") || (needInferences && !cacheHit) || needDl) {
-            boolean materialize = needInferences && !cacheHit && queries != null;
+        if (config.stages.contains("reasoner") || needInferences || needDl) {
+            boolean materialize = needInferences && queries != null;
             reasoning = HeadlessQcStageService.reason(root, reasonerFactory,
                     config.requiredReasoner, config.timeoutMs, limit,
                     materialize ? queries : null, materialize);
             if (materialize) queries = reasoning.querySnapshot();
-            if (materialize && cache.isEnabled() && cacheKey != null
-                    && queries != null && queries.inferredAvailable()
-                    && reasoning.execution().verdict() == QcStageVerdict.PASS) {
-                try {
-                    cache.put(cacheKey, queries.inferredTurtle());
-                } catch (IOException e) {
-                    String err = e instanceof EntailmentCacheException ece
-                            ? ece.code() + ": " + ece.getMessage()
-                            : e.getMessage();
-                    reasoning = new HeadlessQcStageService.ReasoningOutcome(
-                            QcStageExecution.error("reasoner", err,
-                                    Map.of("error_code", "cache_integrity_error")),
-                            queries);
-                }
-            }
         }
         QcStageExecution swrlError = null;
         if (reasoning != null && reasoning.execution().details() != null
@@ -242,12 +188,6 @@ public final class HeadlessProjectQcService {
                         snapshot.capturedAssets().getOrDefault("modules", List.of()), limit));
         projectChecks.addAll(ModuleGovernanceService.importChecks(
                 imports.cycles(), imports.conflicts(), limit));
-        ExternalReuseLedger.Verification reuseVerification = ExternalReuseLedger.verify(policy);
-        Map<String, Object> reuseFailure = ExternalReuseLedger.ledgerFailureRow(
-                reuseVerification, limit, true);
-        if (reuseFailure != null) {
-            projectChecks.add(reuseFailure);
-        }
 
         final QuerySnapshot finalQueries = queries;
         for (String stage : ALL_STAGES) {
@@ -267,8 +207,7 @@ public final class HeadlessProjectQcService {
                 case "governance" -> executions.add(safe(stage, () ->
                         GovernanceQcService.evaluate(root, closure, config.iriPattern,
                                 config.requiredNamespaces, config.requiredAnnotations, true,
-                                config.governanceRules, today, projectChecks,
-                                reuseVerification.verifiedIris(), limit,
+                                config.governanceRules, today, projectChecks, limit,
                                 GovernanceQcService.Presentation.canonical()).execution()));
                 case "structural" -> executions.add(safe(stage, () ->
                         StructuralQcService.evaluate(root, closure, config.disabledStructural,
@@ -330,9 +269,6 @@ public final class HeadlessProjectQcService {
                 .ifPresent(execution -> finalOutput.put("rule_validation", execution.details()));
         if (effectiveGraphMode != GraphMode.AUTO) {
             finalOutput.put("graph_mode", effectiveGraphMode.id());
-        }
-        if (cache.isEnabled()) {
-            finalOutput.put("cache_hit", cacheHit);
         }
         PolicyGovernanceConfig.StructuralSettings structural =
                 PolicyGovernanceConfig.structuralSettings(policy);

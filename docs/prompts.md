@@ -150,7 +150,7 @@ Turns a plain-language requirement into a stored, executable competency question
 
 **Workflow**
 
-1. Call `list_competency_questions` (with `check_coverage=true`, or `analyze_cq_coverage` for a full owned-entity coverage audit) to see the existing CQ ids and which storage convention the project already uses — and follow it (ontology-annotations is the fallback when the ontology is unsaved; robot-sparql-dir writes `*.rq` files for ROBOT/CI interop).
+1. Call `list_competency_questions` (with `check_coverage=true`, or `analyze_cq_coverage` for a full owned-entity coverage audit) to see the existing CQ ids, tiers, and suites in the project's ROBOT-compatible SPARQL directory (`robot-sparql-dir`, `*.rq` files).
 2. Call `sparql_schema` (`keyword=` a key term from the question) to get the exact classes/properties and CURIEs; use only those.
 3. Draft a SELECT or ASK query that answers the question, and choose the pass condition — the one under which a silent regression would FAIL the suite.
 4. Call `sparql_validate` on the draft; fix anything in `unknown_terms` and any `parse_error` until `executable=true`.
@@ -304,22 +304,22 @@ Stages external matcher SSSOM candidates in an isolated sidecar, previews determ
 **Workflow**
 
 1. Call `preview_mapping_triage` to obtain current `mapping_revision` and `candidate_revision`.
-2. When staging a matcher output file, batch, or `mint_candidates`, call `stage_mapping_candidates(expected_candidate_revision, source/records/mint_candidates, mode, confirm=true)`; invalid rows remain isolated without mutating canonical mappings.
+2. When staging a matcher output file or record batch, call `stage_mapping_candidates(expected_candidate_revision, source/records, mode, confirm=true)`; invalid rows remain isolated without mutating canonical mappings.
 3. Run `preview_mapping_triage` (use `cursor`, `min_confidence`, `subject_prefix`, `only_conflicts`, `include_entity_context=true`, and `semantic_check="reasoner"` for large or high-risk batches) to inspect `recommended_accept`, `conflict_groups`, `semantic_findings`, `deferred`, and `blocked_invalid`.
 4. Use `ask_user_choice` with each conflict group's `ask_user_choice_prompt` to select a winner or defer ambiguous hits.
-5. Call `commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, confirm=true)` (including `accept_mint_ids` / `reject_reasons` when applicable) followed by `validate_mappings`.
+5. Call `commit_mapping_triage(expected_mapping_revision, expected_candidate_revision, accept_mapping_ids, reject_mapping_ids, confirm=true)` (including `reject_reasons` when applicable) followed by `validate_mappings`.
 
 ---
 
 ## `extract_ontology_patterns`
 
-Extracts reusable modeling patterns from the active ontology by combining LLM semantic synthesis with deterministic template export (`ottr`, `robot`, or `pattern_ir`), ontology instance matching, and round-trip OWL verification.
+Extracts reusable modeling patterns from the active ontology by combining LLM semantic synthesis with deterministic template export (`ottr` or `robot`), ontology instance matching, and round-trip OWL verification.
 
 **Arguments**
 
 | Name | Required | Description |
 | --- | --- | --- |
-| `format` | no | Target template format codec ID: `ottr` (default), `robot`, or `pattern_ir`. |
+| `format` | no | Target template format codec ID: `ottr` (default) or `robot`. |
 | `focus` | no | Target class hierarchy, module, or entity group to extract patterns from (optional). |
 
 **Workflow**
@@ -327,5 +327,5 @@ Extracts reusable modeling patterns from the active ontology by combining LLM se
 1. Gather structural evidence with `get_ontology_context` and `summarize_ontology(include_patterns=true)` to inspect `restriction_patterns`, `variable_filler_patterns`, `composite_class_profiles`, `twin_patterns`, and `relation_signatures`.
 2. Inspect exemplar entities in batches using `get_entity_context(entities=[...], include_logical_renderings=true, include_siblings=true)` for exact asserted OWL axioms and annotations.
 3. Synthesize one or more canonical Pattern IR definitions (`id`, `prefixes`, typed `parameters`, `entities`, `axioms`, `disjoint_groups`).
-4. Call `export_ontology_template(pattern=..., format=..., extract_instances_from={...}, verify_against_ontology=true)` to deterministically extract matching instance rows, emit strict target syntax, and verify round-trip OWL fidelity. When writing files without an explicit user path, organize exports by format under `templates/<format>/` (e.g., `templates/ottr/`, `templates/robot/`, `templates/pattern_ir/`).
+4. Call `export_ontology_template(pattern=..., format=..., extract_instances_from={...}, verify_against_ontology=true)` to deterministically extract matching instance rows, emit strict target syntax, and verify round-trip OWL fidelity. When writing files without an explicit user path, organize exports by format under `templates/<format>/` (e.g., `templates/ottr/`, `templates/robot/`).
 5. Inspect `verification.missing_in_template` and `verification.extra_in_template`, refine the Pattern IR until fidelity is acceptable, and reuse the exported template via `preview_ontology_template` + `commit_change_set`.

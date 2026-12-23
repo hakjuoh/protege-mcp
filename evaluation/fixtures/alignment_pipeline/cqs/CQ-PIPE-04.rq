@@ -1,0 +1,10 @@
+# id: CQ-PIPE-04
+# text: Is InspectionRecord declared in the pipeline TBox?
+# query_lang: sparql
+# graph_mode: asserted
+# tier: provisional
+# expected: nonEmpty
+
+PREFIX ex: <https://example.org/eval/pipeline#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+ASK { ex:InspectionRecord a owl:Class }

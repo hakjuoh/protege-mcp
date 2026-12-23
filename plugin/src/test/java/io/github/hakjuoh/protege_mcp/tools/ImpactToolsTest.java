@@ -638,10 +638,11 @@ class ImpactToolsTest {
                         + "ASK { <" + ONTOLOGY_IRI + "#Foo> a <http://www.w3.org/2002/07/owl#Class> }\n");
         Files.writeString(temp.resolve("quality/unrelated.rq"),
                 "# id: unrelated\n# severity: error\nASK { ?c a <http://example.org/other#Thing> }\n");
-        // An in-workspace CQ manifest naming #Animal.
-        Files.writeString(temp.resolve("ontology-cqs.json"),
-                "{\"version\":1,\"questions\":[{\"id\":\"CQ-1\",\"text\":\"Are animals classified?\","
-                        + "\"query\":\"ASK { <" + ONTOLOGY_IRI + "#Animal> a ?t }\"}]}");
+        // An in-workspace CQ file naming #Animal.
+        Files.createDirectories(temp.resolve("cqs"));
+        Files.writeString(temp.resolve("cqs/CQ-1.rq"),
+                "# id: CQ-1\n# text: Are animals classified?\n"
+                        + "ASK { <" + ONTOLOGY_IRI + "#Animal> a ?t }\n");
         Path policy = temp.resolve("policy.yaml");
         ProjectPolicyFixtures.writePolicy(policy,
                 ProjectPolicyFixtures.minimalPolicy("impact", ONTOLOGY_IRI)

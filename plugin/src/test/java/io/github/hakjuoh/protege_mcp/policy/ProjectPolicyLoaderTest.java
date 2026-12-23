@@ -876,17 +876,6 @@ class ProjectPolicyLoaderTest {
         assertFalse(robotResult.valid());
         assertCode(robotResult, "cq_path_required");
 
-        Path manifest = temp.resolve("manifest.yaml");
-        write(manifest, cqPolicy("sidecar-manifest", null));
-        ProjectPolicy manifestResult = ProjectPolicyLoader.load(manifest, null);
-        assertFalse(manifestResult.valid());
-        assertCode(manifestResult, "cq_path_required");
-
-        Path annotations = temp.resolve("annotations.yaml");
-        write(annotations, cqPolicy("ontology-annotations", null));
-        ProjectPolicy annotationsResult = ProjectPolicyLoader.load(annotations, null);
-        assertTrue(annotationsResult.valid(), () -> annotationsResult.issues().toString());
-
         Files.createDirectories(temp.resolve("cqs"));
         Path resolved = temp.resolve("resolved.yaml");
         write(resolved, cqPolicy("robot-sparql-dir", "cqs"));

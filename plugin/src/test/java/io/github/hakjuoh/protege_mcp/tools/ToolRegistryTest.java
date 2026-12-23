@@ -374,7 +374,7 @@ class ToolRegistryTest {
 
     @Test
     void everyCatalogToolHasExactlyOneNonEmptyKnownCapabilityDeclaration() {
-        assertEquals(117, McpCatalog.get().toolNames().size());
+        assertEquals(112, McpCatalog.get().toolNames().size());
         assertEquals(McpCatalog.get().toolNames(), ToolCatalog.buildAll(
                 new ToolContext(null, null)).stream()
                         .map(spec -> spec.tool().name())
@@ -425,7 +425,6 @@ class ToolRegistryTest {
 
         assertAuthorizationReachedHandler("search_external_terms", terminology);
         assertAuthorizationReachedHandler("inspect_external_term", terminology);
-        assertAuthorizationReachedHandler("propose_term_reuse", terminology);
         assertFalse(terminology.allows("network:access"));
         assertDenied("load_ontology", terminology);
     }

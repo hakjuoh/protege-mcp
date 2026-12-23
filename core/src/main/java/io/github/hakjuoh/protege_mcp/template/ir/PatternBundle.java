@@ -1,11 +1,20 @@
 package io.github.hakjuoh.protege_mcp.template.ir;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+
+import io.github.hakjuoh.protege_mcp.core.owl.StructuredAxiomType;
+import io.github.hakjuoh.protege_mcp.template.TemplateDiagnostic;
+import io.github.hakjuoh.protege_mcp.template.TemplateSource;
 
 /**
  * Format-agnostic canonical intermediate representation (IR) of a parameterized ontology design
@@ -342,6 +351,43 @@ public record PatternBundle(
 
     private static String optStr(Object raw) {
         return raw instanceof String s && !s.isBlank() ? s.trim() : null;
+    }
+
+    private static final ObjectMapper CANONICAL_JSON = new ObjectMapper()
+            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+
+    /** Compute a deterministic SHA-256 hex digest over this bundle's canonical JSON form. */
+    public String canonicalDigest() {
+        try {
+            byte[] canonical = CANONICAL_JSON.writeValueAsBytes(toMap());
+            return TemplateSource.sha256Hex(canonical);
+        } catch (IOException e) {
+            return TemplateSource.sha256Hex(toMap().toString().getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /** Validate that every axiom entry in {@code bundle} declares a recognized {@code axiom_type}. */
+    public static void validateAxioms(PatternBundle bundle, List<TemplateDiagnostic> diagnostics) {
+        if (bundle == null || bundle.axioms().isEmpty()) {
+            return;
+        }
+        int idx = 0;
+        for (Map<String, Object> axSpec : bundle.axioms()) {
+            idx++;
+            Object rawType = axSpec.get("axiom_type");
+            if (!(rawType instanceof String axType) || axType.isBlank()) {
+                diagnostics.add(TemplateDiagnostic.error("missing_axiom_type",
+                        "Pattern axiom #" + idx + " must declare 'axiom_type' (e.g. 'subclass_of', "
+                                + "'equivalent_classes', 'disjoint_classes', 'annotation_assertion').",
+                        idx, 1));
+                continue;
+            }
+            if (StructuredAxiomType.parse(axType) == null) {
+                diagnostics.add(TemplateDiagnostic.error("unknown_axiom_type",
+                        "Pattern axiom #" + idx + " has unknown axiom_type '" + axType + "'.",
+                        idx, 1));
+            }
+        }
     }
 
     private static String reqStr(Object raw, String field) {

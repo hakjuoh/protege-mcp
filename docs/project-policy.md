@@ -37,7 +37,7 @@ there is no automatic migration. Upgrade an old file by **renaming** `version:` 
 if validation fails); every block (`external_terms`, `mappings`, `jobs`, `materialization`, `workspace`) is
 now always available.
 
-`write_project_policy_template` always emits `plugin_version: ">=<running plugin version>"` and takes no version
+`write_project_policy(scaffold=true)` always emits `plugin_version: ">=<running plugin version>"` and takes no version
 argument. Plugin, headless MCP, and one-shot CLI policy-validation JSON report the authored range as
 `plugin_version`, as do QC and gate results.
 
@@ -45,7 +45,7 @@ argument. Plugin, headless MCP, and one-shot CLI policy-validation JSON report t
 
 Every policy feature records the plugin version in which it first became available
 (`PolicyFeatures` in `core`). Today the whole surface, i.e. every top-level key (`workspace`,
-`interoperability`, `external_terms`, `mappings`, `jobs`, `materialization`, `grounding_signals`, `release`, and the
+`interoperability`, `external_terms`, `mappings`, `jobs`, `materialization`, `release`, and the
 rest), is introduced in **0.9.0**. When a later release adds or changes a feature, its row gets the new version and
 a policy that uses it must declare a lower bound at least that high; otherwise validation reports the warning
 `policy_feature_requires_newer_version`. An author (normally the Assistant) then raises the range, for example
@@ -97,9 +97,7 @@ Four fail-closed blocks govern external work:
   evidence for `reuse`, `mint`, or the explicitly scoped `provider_evidence` validation stage; that stage
   names declared provider ids under `validation.provider_evidence.providers` and defaults to fresh evidence.
   See [External terms](tools/external-terms.html#owner-setup) for owner configuration, permissions,
-  anonymous OLS4 setup, cache behavior, and troubleshooting. Optional `external_terms.receipts_path`
-  (default `.protege-mcp/external-reuse.json`) stores project-confined evidence receipts for accepted
-  `reuse_iri` terms so `iri_policy` exempts verified reused terms without weakening local namespace checks.
+  anonymous OLS4 setup, cache behavior, and troubleshooting.
 - `mappings` declares the project-confined SSSOM 1.0 TSV sidecar, predicate/source/license allowlists,
   required validation findings, directional-cycle severity, and explicitly scoped many-to-one rules.
   Optional `mappings.candidates_path` (default `.protege-mcp/mapping-candidates.sssom.tsv` or a sibling
@@ -199,7 +197,7 @@ resolved before the decision, so an in-project symlink cannot escape the root. W
 targets *derived from the already-open document* — an argument-less save, a catalog or CQ sidecar beside
 it — are exempt from the local-admin compatibility opt-in, which governs caller-selected paths only.
 A discovered policy that is loaded but invalid refuses every filesystem/network authorization at use
-time until it validates, while the diagnostic tools (`get_project_policy`, `validate_project_policy`,
+time until it validates, while the diagnostic tools (`get_project_policy`,
 `run_project_qc`, `get_model_revision`) still return their structured invalid-policy results so the
 policy can be repaired.
 
@@ -268,7 +266,7 @@ while ontology lexical indexes are cached by live workspace revision.
 
 ## Executable QC
 
-Use `get_project_policy` to inspect discovery/defaults and `validate_project_policy` to require a valid
+Use `get_project_policy` to inspect discovery/defaults and `get_project_policy(require_policy=true)` to require a valid
 policy without running ontology checks. `run_project_qc` executes every `validation.required_stages` entry;
 `reasoning.required: true` also forces `reasoner` into the effective required-stage set even if the authored
 list omitted it. The `interoperability` stage is always required, even when an authored stage
@@ -327,8 +325,8 @@ SELECT ?class WHERE { ... }
 ```
 
 Policy SHACL `paths` may name multiple files or globs; files are resolved deterministically and their RDF
-graphs are unioned locally. CQ policy paths support `robot-sparql-dir`, `sidecar-manifest`, and
-`ontology-annotations`.
+graphs are unioned locally. CQ policy paths use `robot-sparql-dir` (ROBOT-compatible `.rq` files,
+optionally tagged `# query_lang: dl`).
 
 The governance stage enforces configured label-language/preferred-label cardinality, definition
 presence/language/literal datatype/non-placeholder text, lifecycle status/replacement integrity, active
@@ -482,7 +480,7 @@ not exposed, and a strict release manifest must reject that token.
 
 ## Compatibility baseline
 
-The `0.9.0` public surface (**117 live tools, 15 prompts, 4 on-demand guide resources, and 57 headless
+The `0.9.0` public surface (**112 live tools, 15 prompts, 4 on-demand guide resources, and 56 headless
 stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
 `v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
 the result fields documented in the manual; prompt snapshots include argument contracts and deterministic

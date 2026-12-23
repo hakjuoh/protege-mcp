@@ -13,7 +13,6 @@ import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
 import io.github.hakjuoh.protege_mcp.external.DefaultExternalProviderGateway;
 import io.github.hakjuoh.protege_mcp.external.ExternalProviderGateway;
-import io.github.hakjuoh.protege_mcp.external.ReuseProposalStore;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationArtifactStore;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationService;
 import io.github.hakjuoh.protege_mcp.jobs.JobHashes;
@@ -54,7 +53,6 @@ public final class ToolContext {
             new ReasonerCancellationProbe();
     private final PrincipalExecutionGate executions = new PrincipalExecutionGate();
     private final ExternalProviderGateway externalProviders;
-    private final ReuseProposalStore reuseProposals;
     private final MaterializationService materializations = new MaterializationService(
             java.time.Clock.systemUTC());
     private final MaterializationArtifactStore materializationArtifacts =
@@ -78,18 +76,11 @@ public final class ToolContext {
 
     ToolContext(OntologyAccess access, McpServerController controller, WriteConfirmer confirmer,
             ExternalProviderGateway externalProviders) {
-        this(access, controller, confirmer, externalProviders, new ReuseProposalStore());
-    }
-
-    ToolContext(OntologyAccess access, McpServerController controller, WriteConfirmer confirmer,
-            ExternalProviderGateway externalProviders, ReuseProposalStore reuseProposals) {
         this.access = access;
         this.controller = controller;
         this.confirmer = confirmer;
         this.externalProviders = java.util.Objects.requireNonNull(
                 externalProviders, "externalProviders");
-        this.reuseProposals = java.util.Objects.requireNonNull(
-                reuseProposals, "reuseProposals");
         this.audit = new WorkspaceAudit(this);
         this.jobRuntime = new WindowJobRuntime(audit);
         this.uiContextGateway = UiContextGateway.protegeDefault(access);
@@ -200,10 +191,6 @@ public final class ToolContext {
         return externalProviders;
     }
 
-    ReuseProposalStore reuseProposals() {
-        return reuseProposals;
-    }
-
     MaterializationService materializations() {
         return materializations;
     }
@@ -278,7 +265,7 @@ public final class ToolContext {
         if (clientId != null) {
             turnWriteAllowances.entrySet().removeIf(entry -> clientId.equals(entry.getValue()));
         }
-        return externalProviders.revokeClient(clientId) + reuseProposals.revokeClient(clientId)
+        return externalProviders.revokeClient(clientId)
                 + jobs().revokeClient(JobHashes.digest(clientId))
                 + assistantGrants.revokeForClient(clientId);
     }
@@ -289,7 +276,6 @@ public final class ToolContext {
             cancelPendingPromptsForGrant(grantId);
         }
         return externalProviders.revokeGrant(clientId, grantId)
-                + reuseProposals.revokeGrant(clientId, grantId)
                 + jobs().revokeGrant(
                         JobHashes.digest(clientId), JobHashes.digest(grantId))
                 + assistantGrants.revokeForTurn(clientId, grantId);
@@ -425,11 +411,6 @@ public final class ToolContext {
             externalProviders.close();
         } catch (RuntimeException ignored) {
             // Best effort during shutdown; the context itself is no longer reachable afterward.
-        }
-        try {
-            reuseProposals.close();
-        } catch (RuntimeException ignored) {
-            // Best effort during shutdown; proposals are memory-only and no longer reachable.
         }
         materializationArtifacts.clear();
         assistantGrants.clear();

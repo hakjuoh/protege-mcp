@@ -34,7 +34,6 @@ import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderResult;
 import io.github.hakjuoh.protege_mcp.external.ProviderSearchRequest;
 import io.github.hakjuoh.protege_mcp.external.ProviderSessionScope;
-import io.github.hakjuoh.protege_mcp.external.ReuseAction;
 import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
@@ -316,76 +315,7 @@ class ExternalTermToolsTest {
     }
 
     @Test
-    void proposalReinspectsAndBindsCurrentProjectIdentityWithoutWriting(@TempDir Path temporary)
-            throws Exception {
-        FakeGateway gateway = new FakeGateway();
-        ToolContext context = context(temporary, gateway, true);
-        long before = context.access().compute(mm -> mm.getActiveOntology().getAxiomCount());
-
-        CallToolResult result = call(context, "propose_term_reuse", proposalArgs("reuse_iri"));
-
-        assertFalse(Boolean.TRUE.equals(result.isError()), result::toString);
-        Map<String, Object> body = structured(result);
-        assertSchema("propose_term_reuse", body);
-        assertEquals(900, body.get("expires_in_seconds"));
-        Map<String, Object> proposal = cast(body.get("proposal"));
-        assertEquals("reuse_iri", proposal.get("action"));
-        Map<String, Object> identity = cast(proposal.get("input_identity"));
-        assertEquals(evidence().termFingerprint(), identity.get("term_fingerprint"));
-        assertEquals(evidence().resultFingerprint(), identity.get("result_fingerprint"));
-        assertTrue(String.valueOf(identity.get("mapping_revision")).startsWith("sha256:"));
-        assertTrue(String.valueOf(identity.get("policy_digest")).startsWith("sha256:"));
-        Map<String, Object> target = cast(identity.get("target_identity"));
-        assertTrue(String.valueOf(target.get("project_root_fingerprint"))
-                .startsWith("sha256:"));
-        assertTrue(String.valueOf(target.get("policy_source_fingerprint"))
-                .startsWith("sha256:"));
-        assertTrue(String.valueOf(target.get("mapping_target_fingerprint"))
-                .startsWith("sha256:"));
-        assertEquals(false, target.get("mapping_exists"));
-        assertFalse(target.toString().contains(temporary.toString()));
-        long after = context.access().compute(mm -> mm.getActiveOntology().getAxiomCount());
-        assertEquals(before, after);
-
-        ProviderSessionScope owner = new ProviderSessionScope("static", "static-local-admin", "",
-                context.revisions().workspaceId());
-        try (var claim = context.reuseProposals().claim(owner,
-                String.valueOf(body.get("proposal_id")))) {
-            assertEquals(ReuseAction.REUSE_IRI, claim.proposal().action());
-        }
-    }
-
-    @Test
-    void proposalSupportsStrictMappingAndMintShapes(@TempDir Path temporary) throws Exception {
-        ToolContext context = context(temporary, new FakeGateway(), true);
-        Path mappingSidecar = temporary.resolve(".protege-mcp/mappings.sssom.tsv");
-        Map<String, Object> mapping = Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", TERM,
-                "mapping_justification", "semapv:ManualMappingCuration");
-
-        Map<String, Object> add = proposalArgs("add_mapping");
-        add.put("mapping", mapping);
-        CallToolResult addResult = call(context, "propose_term_reuse", add);
-        assertFalse(Boolean.TRUE.equals(addResult.isError()), addResult::toString);
-        assertSchema("propose_term_reuse", structured(addResult));
-
-        Map<String, Object> mint = proposalArgs("mint_local_with_mapping");
-        mint.put("mapping", mapping);
-        mint.put("local_entity", Map.of(
-                "iri", "https://example.org/local/Cell",
-                "type", "class",
-                "labels", List.of(Map.of("value", "Local cell", "language", "en"))));
-        CallToolResult mintResult = call(context, "propose_term_reuse", mint);
-        assertFalse(Boolean.TRUE.equals(mintResult.isError()), mintResult::toString);
-        assertSchema("propose_term_reuse", structured(mintResult));
-        assertTrue(java.nio.file.Files.notExists(mappingSidecar),
-                "read-only proposal creation must not create the mapping sidecar");
-    }
-
-    @Test
-    void proposalForcesFreshInspectionUnderCacheEnabledPolicy(@TempDir Path temporary)
+    void inspectRespectsFreshFlagUnderCacheEnabledPolicy(@TempDir Path temporary)
             throws Exception {
         FakeGateway gateway = new FakeGateway();
         gateway.cachedEvidence = evidence("Cached cell");
@@ -401,219 +331,8 @@ class ExternalTermToolsTest {
         CallToolResult fresh = call(context, "inspect_external_term", Map.of(
                 "provider_id", "ols", "ontology", "efo", "iri", TERM, "fresh", true));
         assertEquals(false, structured(fresh).get("cache_hit"));
-        String freshFingerprint = String.valueOf(
+        assertEquals(gateway.liveEvidence.termFingerprint(),
                 cast(structured(fresh).get("result")).get("term_fingerprint"));
-        assertEquals(gateway.liveEvidence.termFingerprint(), freshFingerprint);
-
-        Map<String, Object> proposal = proposalArgs("reuse_iri");
-        proposal.put("term_fingerprint", freshFingerprint);
-        CallToolResult proposed = call(context, "propose_term_reuse", proposal);
-
-        assertFalse(Boolean.TRUE.equals(proposed.isError()), proposed::toString);
-        assertFalse(gateway.invocation.cacheReadAllowed());
-        assertEquals(java.time.Duration.ZERO, gateway.invocation.cacheTtl());
-        assertEquals(gateway.liveEvidence.resultFingerprint(), cast(cast(
-                structured(proposed).get("proposal")).get("provider_result"))
-                .get("result_fingerprint"));
-    }
-
-    @Test
-    void acquisitionTimestampAndRetriesDoNotDestabilizeProposalHandshake(
-            @TempDir Path temporary) throws Exception {
-        FakeGateway gateway = new FakeGateway();
-        ProviderResult first = acquisitionEvidence(evidence(), 0, 0);
-        ProviderResult second = acquisitionEvidence(evidence(), 60, 1);
-        gateway.inspectionEvidence = List.of(first, second);
-        ToolContext context = context(temporary, gateway, true);
-
-        CallToolResult inspected = call(context, "inspect_external_term", Map.of(
-                "provider_id", "ols", "ontology", "efo", "iri", TERM, "fresh", true));
-        Map<String, Object> inspectedEvidence = cast(structured(inspected).get("result"));
-        Map<String, Object> proposal = proposalArgs("reuse_iri");
-        proposal.put("term_fingerprint", inspectedEvidence.get("term_fingerprint"));
-
-        CallToolResult proposed = call(context, "propose_term_reuse", proposal);
-
-        assertFalse(Boolean.TRUE.equals(proposed.isError()), proposed::toString);
-        Map<String, Object> proposedEvidence = cast(cast(
-                structured(proposed).get("proposal")).get("provider_result"));
-        assertEquals(inspectedEvidence.get("term_fingerprint"),
-                proposedEvidence.get("term_fingerprint"));
-        assertFalse(inspectedEvidence.get("result_fingerprint")
-                .equals(proposedEvidence.get("result_fingerprint")));
-    }
-
-    @Test
-    void proposalRequiresInspectLineageAndReturnsTypedCrossEvidenceErrors(
-            @TempDir Path temporary) throws Exception {
-        FakeGateway gateway = new FakeGateway();
-        ToolContext context = context(temporary, gateway, true);
-        Map<String, Object> searchLineage = proposalArgs("reuse_iri");
-        searchLineage.put("term_fingerprint", searchEvidence().termFingerprint());
-
-        CallToolResult changed = call(context, "propose_term_reuse", searchLineage);
-        assertEquals(Boolean.TRUE, changed.isError());
-        assertEquals("provider_term_changed", structured(changed).get("code"));
-
-        Map<String, Object> unrelated = proposalArgs("add_mapping");
-        unrelated.put("mapping", Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", "https://example.org/unrelated",
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult invalid = call(context, "propose_term_reuse", unrelated);
-        assertEquals(Boolean.TRUE, invalid.isError());
-        assertEquals("reuse_operation_invalid", structured(invalid).get("code"));
-    }
-
-    @Test
-    void oversizedOrInvalidMappingFailsBeforeProviderEgress(@TempDir Path temporary)
-            throws Exception {
-        FakeGateway gateway = new FakeGateway();
-        ToolContext context = context(temporary, gateway, true);
-        Map<String, Object> invalid = proposalArgs("add_mapping");
-        invalid.put("mapping", Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", TERM,
-                "invalid column", "x"));
-
-        CallToolResult refused = call(context, "propose_term_reuse", invalid);
-
-        assertEquals(Boolean.TRUE, refused.isError());
-        assertEquals("invalid_request", structured(refused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> selfMap = proposalArgs("add_mapping");
-        selfMap.put("mapping", Map.of(
-                "subject_id", TERM,
-                "predicate_id", "skos:exactMatch",
-                "object_id", TERM,
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult selfRefused = call(context, "propose_term_reuse", selfMap);
-        assertEquals(Boolean.TRUE, selfRefused.isError());
-        assertEquals("reuse_operation_invalid", structured(selfRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> paddedSelfMap = proposalArgs("add_mapping");
-        paddedSelfMap.put("mapping", Map.of(
-                "subject_id", TERM,
-                "predicate_id", "skos:exactMatch",
-                "object_id", "  " + TERM + "  ",
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult paddedRefused = call(context, "propose_term_reuse", paddedSelfMap);
-        assertEquals(Boolean.TRUE, paddedRefused.isError());
-        assertEquals("reuse_operation_invalid", structured(paddedRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> oversizedPadding = proposalArgs("add_mapping");
-        oversizedPadding.put("mapping", Map.of(
-                "subject_id", " ".repeat(65_537),
-                "predicate_id", "skos:exactMatch",
-                "object_id", TERM,
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult oversizedPaddingRefused = call(
-                context, "propose_term_reuse", oversizedPadding);
-        assertEquals(Boolean.TRUE, oversizedPaddingRefused.isError());
-        assertEquals("invalid_request",
-                structured(oversizedPaddingRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> literalEndpoint = proposalArgs("add_mapping");
-        literalEndpoint.put("mapping", Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", TERM,
-                "object_type", "rdfs:Literal",
-                "object_label", "External term",
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult literalRefused = call(context, "propose_term_reuse", literalEndpoint);
-        assertEquals(Boolean.TRUE, literalRefused.isError());
-        assertEquals("reuse_operation_invalid", structured(literalRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> noTermFound = proposalArgs("add_mapping");
-        noTermFound.put("mapping", Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", "sssom:NoTermFound",
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult noTermFoundRefused = call(context, "propose_term_reuse", noTermFound);
-        assertEquals(Boolean.TRUE, noTermFoundRefused.isError());
-        assertEquals("reuse_operation_invalid", structured(noTermFoundRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> unrelated = proposalArgs("add_mapping");
-        unrelated.put("mapping", Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", "https://example.org/unrelated",
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        CallToolResult unrelatedRefused = call(context, "propose_term_reuse", unrelated);
-        assertEquals(Boolean.TRUE, unrelatedRefused.isError());
-        assertEquals("reuse_operation_invalid", structured(unrelatedRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-
-        Map<String, Object> unrelatedMint = proposalArgs("mint_local_with_mapping");
-        unrelatedMint.put("mapping", Map.of(
-                "subject_id", "https://example.org/local/Cell",
-                "predicate_id", "skos:exactMatch",
-                "object_id", "https://example.org/unrelated",
-                "mapping_justification", "semapv:ManualMappingCuration"));
-        unrelatedMint.put("local_entity", Map.of(
-                "iri", "https://example.org/local/Cell",
-                "type", "class",
-                "labels", List.of(Map.of("value", "Local cell", "language", "en"))));
-        CallToolResult unrelatedMintRefused = call(
-                context, "propose_term_reuse", unrelatedMint);
-        assertEquals(Boolean.TRUE, unrelatedMintRefused.isError());
-        assertEquals("reuse_operation_invalid",
-                structured(unrelatedMintRefused).get("code"));
-        assertEquals(0, gateway.inspectCalls);
-    }
-
-    @Test
-    void policyChangeAfterInspectionPreventsProposalIssue(@TempDir Path temporary)
-            throws Exception {
-        FakeGateway gateway = new FakeGateway();
-        ToolContext context = context(temporary, gateway, true);
-        Path policy = temporary.resolve(".protege-mcp/project.yaml");
-        gateway.afterInspect = () -> {
-            try {
-                String changed = java.nio.file.Files.readString(policy)
-                        .replace("max_results: 7", "max_results: 6");
-                ProjectPolicyFixtures.writePolicy(policy, changed);
-            } catch (java.io.IOException failure) {
-                throw new RuntimeException(failure);
-            }
-        };
-
-        CallToolResult refused = call(context, "propose_term_reuse",
-                proposalArgs("reuse_iri"));
-
-        assertEquals(Boolean.TRUE, refused.isError());
-        assertEquals("proposal_input_changed", structured(refused).get("code"));
-    }
-
-    @Test
-    void proposalRejectsChangedEvidenceAndRevocationErasesIssuedState(@TempDir Path temporary)
-            throws Exception {
-        ToolContext context = context(temporary, new FakeGateway(), true);
-        Map<String, Object> changed = proposalArgs("reuse_iri");
-        changed.put("term_fingerprint", "sha256:" + "0".repeat(64));
-
-        CallToolResult refused = call(context, "propose_term_reuse", changed);
-        assertEquals(Boolean.TRUE, refused.isError());
-        assertEquals("provider_term_changed", structured(refused).get("code"));
-
-        Map<String, Object> issued = structured(call(context, "propose_term_reuse",
-                proposalArgs("reuse_iri")));
-        assertEquals(1, context.revokeExternalClient("static-local-admin"));
-        ProviderSessionScope owner = new ProviderSessionScope("static", "static-local-admin", "",
-                context.revisions().workspaceId());
-        assertEquals("proposal_invalid", assertThrows(ProviderFailure.class,
-                () -> context.reuseProposals().claim(owner,
-                        String.valueOf(issued.get("proposal_id")))).code());
     }
 
     @Test
@@ -626,16 +345,11 @@ class ExternalTermToolsTest {
         SyncToolSpecification inspect = specifications.stream()
                 .filter(spec -> "inspect_external_term".equals(spec.tool().name()))
                 .findFirst().orElseThrow();
-        SyncToolSpecification propose = specifications.stream()
-                .filter(spec -> "propose_term_reuse".equals(spec.tool().name()))
-                .findFirst().orElseThrow();
 
         assertNotNull(search.tool().outputSchema());
         assertNotNull(inspect.tool().outputSchema());
-        assertNotNull(propose.tool().outputSchema());
         assertTrue(String.valueOf(search.tool().inputSchema()).contains("cursor"));
         assertTrue(String.valueOf(inspect.tool().outputSchema()).contains("result_fingerprint"));
-        assertTrue(String.valueOf(propose.tool().inputSchema()).contains("mint_local_with_mapping"));
     }
 
     private static ToolContext context(Path project, ExternalProviderGateway gateway,

@@ -45,7 +45,6 @@ public final class TemplateFormatRegistry {
         List<TemplateFormatCodec> codecs = new ArrayList<>();
         codecs.add(new OttrFormatCodec());
         codecs.add(new RobotFormatCodec());
-        codecs.add(new PatternIrFormatCodec());
         ServiceLoader.load(TemplateFormatCodec.class, TemplateFormatRegistry.class.getClassLoader())
                 .forEach(codecs::add);
         return new TemplateFormatRegistry(codecs);
@@ -86,19 +85,11 @@ public final class TemplateFormatRegistry {
         if (format != null && !format.isBlank() && !"auto".equalsIgnoreCase(format.trim())) {
             return require(format);
         }
-        if (input != null && input.inlineBundle() != null) {
-            return require(PatternIrFormatCodec.ID);
-        }
         String label = input == null ? null : input.sourceLabel();
         if (label != null) {
             String lower = label.trim().toLowerCase(Locale.ROOT);
             for (Map.Entry<String, TemplateFormatCodec> entry : byExtension.entrySet()) {
                 if (lower.endsWith(entry.getKey())) {
-                    // For .tsv/.csv/.tab with supplied OTTR libraries, prefer OTTR tabular mode.
-                    if (RobotFormatCodec.ID.equals(entry.getValue().id())
-                            && input.libraries() != null && !input.libraries().isEmpty()) {
-                        return require(OttrFormatCodec.ID);
-                    }
                     return entry.getValue();
                 }
             }
@@ -106,9 +97,6 @@ public final class TemplateFormatRegistry {
         if (input != null && input.bytes() != null && input.bytes().length > 0) {
             String head = new String(input.bytes(), 0, Math.min(input.bytes().length, 2048),
                     StandardCharsets.UTF_8).trim();
-            if (head.startsWith("{") || head.contains("\nentities:") || head.startsWith("id:")) {
-                return require(PatternIrFormatCodec.ID);
-            }
             if (head.contains("@prefix") || head.contains(":: {") || head.contains("::\n{")
                     || (input.libraries() != null && !input.libraries().isEmpty())) {
                 return require(OttrFormatCodec.ID);

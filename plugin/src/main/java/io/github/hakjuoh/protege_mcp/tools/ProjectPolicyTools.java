@@ -43,13 +43,8 @@ public final class ProjectPolicyTools {
                     Map<String, Object> arguments = Tools.args(req);
                     DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
                             Tools.optString(arguments, "policy_path"));
-                    return run(ctx, rules.authorizedPolicyArguments(arguments), false);
-                });
-        tools.tool("validate_project_policy", (ex, req) -> {
-                    Map<String, Object> arguments = Tools.args(req);
-                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
-                            Tools.optString(arguments, "policy_path"));
-                    return run(ctx, rules.authorizedPolicyArguments(arguments), true);
+                    boolean requirePolicy = Tools.optBool(arguments, "require_policy", false);
+                    return run(ctx, rules.authorizedPolicyArguments(arguments), requirePolicy);
                 });
         tools.tool("run_project_qc",
                 (ex, req) -> {
@@ -81,8 +76,6 @@ public final class ProjectPolicyTools {
                     return ProjectQcTools.run(ctx, rules.authorizedPolicyArguments(arguments), true,
                             rules);
                 });
-        tools.tool("write_project_policy_template",
-                (ex, req) -> writeTemplate(ctx, ex, Tools.args(req)));
         tools.tool("write_project_policy",
                 (ex, req) -> writePolicy(ctx, ex, Tools.args(req)));
     }
@@ -98,13 +91,12 @@ public final class ProjectPolicyTools {
      */
     static CallToolResult writeTemplate(ToolContext ctx, McpSyncServerExchange ex,
             Map<String, Object> arguments) {
-        String rawProfile = Tools.optString(arguments, "profile");
         boolean overwrite = Tools.optBool(arguments, "overwrite", false);
         String configuredPath = Tools.optString(arguments, "path");
         String configuredProjectId = Tools.optString(arguments, "project_id");
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex);
-        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "write a project policy template"
-                + (configuredPath == null ? "" : " to " + configuredPath));
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "scaffold a project policy"
+                + (configuredPath == null ? "" : " at " + configuredPath));
         if (denied != null) {
             return denied;
         }
@@ -133,24 +125,14 @@ public final class ProjectPolicyTools {
             if (defaultTarget == null) {
                 return Tools.error("The active ontology has no local document folder, so no default "
                         + "policy location can be derived; pass 'path' to choose where to write the "
-                        + "template.");
+                        + "starter policy.");
             }
             target = authorizeTarget(rules, ex, null, defaultTarget);
         }
 
-        Path canonicalTarget = DirectAccessPolicy.canonicalCandidate(target.toAbsolutePath().normalize());
-        Path projectRoot = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
-                .canonicalProjectAnchor(canonicalTarget);
-        String profile = ProjectPolicyTemplate.normalizeProfile(rawProfile, projectRoot);
-        if (profile == null) {
-            List<String> available = ProjectPolicyTemplate.availableProfiles(projectRoot);
-            return Tools.error("Unknown policy preset '" + rawProfile
-                    + "'. Available profiles: " + String.join(", ", available) + ".");
-        }
-
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
-                live.selectedReasoner(), profile, configuredProjectId);
+                live.selectedReasoner(), configuredProjectId);
         byte[] bytes = scaffold.policyBytes();
         Path metadata = authorizeDerivedTarget(rules, ex, scaffold.metadataPath());
         synchronized (policyWriteLock(target)) {
@@ -158,37 +140,24 @@ public final class ProjectPolicyTools {
                 return policyExists(target);
             }
             boolean createdMetadata = false;
-            List<Path> createdInvariants = new ArrayList<>();
-            List<String> createdInvariantRelPaths = new ArrayList<>();
             ProjectPolicy candidate;
             try {
                 if (!Files.exists(metadata)) {
                     createdMetadata = createMetadata(metadata, scaffold.metadataBytes());
                 }
-                for (Map.Entry<String, byte[]> entry : scaffold.recommendedInvariantFiles().entrySet()) {
-                    Path invTarget = authorizeDerivedTarget(rules, ex,
-                            scaffold.projectRoot().resolve(entry.getKey()));
-                    if (!Files.exists(invTarget)) {
-                        atomicWrite(invTarget, entry.getValue(), false);
-                        createdInvariants.add(invTarget);
-                        createdInvariantRelPaths.add(entry.getKey());
-                    }
-                }
                 candidate = validateCandidate(target, bytes, live);
             } catch (IOException e) {
-                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
-                return Tools.error("Could not validate project policy template: " + e.getMessage());
+                return Tools.error("Could not validate project policy starter: " + e.getMessage());
             }
 
             List<Map<String, Object>> errors = new ArrayList<>();
             List<Map<String, Object>> warnings = new ArrayList<>();
             collectIssues(candidate, errors, warnings);
             if (!candidate.valid()) {
-                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return templateWriteResult(false, target, scaffold, bytes,
-                        candidate, errors, warnings, metadata, false, List.of())
+                        candidate, errors, warnings, metadata, false)
                         .put("error_code", "policy_invalid")
                         .put("note", "The generated candidate was rejected without modifying the "
                                 + "existing policy.")
@@ -197,13 +166,11 @@ public final class ProjectPolicyTools {
             try {
                 atomicWrite(target, bytes, overwrite);
             } catch (FileAlreadyExistsException exists) {
-                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
                 return policyExists(target);
             } catch (IOException e) {
-                rollbackCreatedInvariants(createdInvariants);
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
-                return Tools.error("Could not write project policy template: " + e.getMessage());
+                return Tools.error("Could not write project policy starter: " + e.getMessage());
             }
 
             ProjectPolicy policy = ProjectPolicyLoader.load(target, live.documentPath(),
@@ -212,25 +179,16 @@ public final class ProjectPolicyTools {
             warnings.clear();
             collectIssues(policy, errors, warnings);
             return templateWriteResult(true, target, scaffold, bytes, policy,
-                    errors, warnings, metadata, createdMetadata, createdInvariantRelPaths)
+                    errors, warnings, metadata, createdMetadata)
                     .put("note", "The generated policy is valid. Review and commit it like source code.")
                     .result();
-        }
-    }
-
-    private static void rollbackCreatedInvariants(List<Path> createdInvariants) {
-        for (Path p : createdInvariants) {
-            try {
-                Files.deleteIfExists(p);
-            } catch (IOException ignored) {
-            }
         }
     }
 
     private static Tools.Json templateWriteResult(boolean written, Path target,
             ProjectPolicyScaffold.Scaffold scaffold, byte[] bytes, ProjectPolicy policy,
             List<Map<String, Object>> errors, List<Map<String, Object>> warnings,
-            Path metadata, boolean metadataCreated, List<String> createdInvariants) {
+            Path metadata, boolean metadataCreated) {
         List<String> hints = new ArrayList<>(ProjectPolicyTemplate.validationHint(scaffold.template()));
         ProjectPolicyScaffold.CatalogBoundaryHint catalogBoundary = scaffold.catalogBoundary();
         if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
@@ -240,7 +198,6 @@ public final class ProjectPolicyTools {
                 .put("written", written)
                 .put("path", target.toString())
                 .put("project_id", scaffold.projectId())
-                .put("profile", scaffold.profile())
                 .put("plugin_version", scaffold.pluginVersion())
                 .put("bytes", bytes.length)
                 .put("sha256", sha256(bytes))
@@ -248,13 +205,13 @@ public final class ProjectPolicyTools {
                 .put("valid", policy.valid())
                 .put("errors", errors)
                 .put("warnings", warnings)
+                .put("update_mode", "scaffold")
+                .put("preserved_existing_content", false)
+                .put("created_from_template", true)
                 .put("root_artifact", scaffold.rootArtifact())
                 .put("metadata_path", metadata.toString())
                 .put("metadata_created", metadataCreated)
                 .put("validation_hint", hints);
-        if (createdInvariants != null && !createdInvariants.isEmpty()) {
-            result.put("invariants_created", List.copyOf(createdInvariants));
-        }
         if (catalogBoundary != null && catalogBoundary.hasExternalImports()) {
             result.put("external_catalog_imports", catalogBoundary.externalCatalogImports());
             if (catalogBoundary.recommendedProjectRoot() != null) {
@@ -269,18 +226,25 @@ public final class ProjectPolicyTools {
     }
 
     /**
-     * Write or update a .protege-mcp/project.yaml file from authored YAML content or a recursive
-     * merge patch. A patch merges objects, replaces arrays/scalars, and removes keys whose patch
-     * value is null. Only affected top-level YAML sections are rendered again, preserving comments,
-     * order, and bytes elsewhere. Every candidate is validated before the original file is changed.
+     * Write or update a .protege-mcp/project.yaml file from authored YAML content, a recursive
+     * merge patch, or starter scaffolding ({@code scaffold=true}). A patch merges objects, replaces
+     * arrays/scalars, and removes keys whose patch value is null. Only affected top-level YAML
+     * sections are rendered again, preserving comments, order, and bytes elsewhere. Every candidate
+     * is validated before the original file is changed.
      */
     static CallToolResult writePolicy(ToolContext ctx, McpSyncServerExchange ex,
             Map<String, Object> arguments) {
+        boolean scaffold = Tools.optBool(arguments, "scaffold", false);
         String yaml = Tools.optString(arguments, "yaml");
         Object rawPatch = arguments.get("patch");
-        if ((yaml == null) == (rawPatch == null)) {
-            return Tools.error("Pass exactly one of 'yaml' or 'patch'. Use patch for a recursive "
-                    + "partial update that preserves unaffected policy content.");
+        int modes = (scaffold ? 1 : 0) + (yaml != null ? 1 : 0) + (rawPatch != null ? 1 : 0);
+        if (modes != 1) {
+            return Tools.error("Pass exactly one of 'yaml', 'patch', or 'scaffold=true'. Use patch "
+                    + "for a recursive partial update that preserves unaffected policy content, or "
+                    + "scaffold=true to generate a neutral starter policy.");
+        }
+        if (scaffold) {
+            return writeTemplate(ctx, ex, arguments);
         }
         boolean overwrite = Tools.optBool(arguments, "overwrite", true);
         String configuredPath = Tools.optString(arguments, "path");
@@ -338,7 +302,7 @@ public final class ProjectPolicyTools {
         if (rawPatch != null) {
             if (!Files.isRegularFile(target)) {
                 return Tools.error("Patch mode requires an existing project policy; "
-                        + "create it first with write_project_policy_template.");
+                        + "create it first with write_project_policy (scaffold=true).");
             }
             try {
                 PolicySourcePin pin = ProjectPolicyLoader.pinCanonicalPolicy(
@@ -410,7 +374,7 @@ public final class ProjectPolicyTools {
             PolicyContext live, DirectAccessPolicy.Rules rules, McpSyncServerExchange ex) {
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
                 live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
-                live.selectedReasoner(), ProjectPolicyTemplate.GENERAL, null);
+                live.selectedReasoner(), null);
         final String yaml;
         try {
             yaml = ProjectPolicyPatcher.apply(
@@ -652,7 +616,7 @@ public final class ProjectPolicyTools {
         if (root == null) {
             throw new ToolArgException("The discovered project policy is invalid and names no "
                     + "canonical project_root, so a policy path cannot be contained. Fix the policy "
-                    + "first (validate_project_policy).");
+                    + "first (get_project_policy).");
         }
         final Path raw;
         try {

@@ -204,11 +204,6 @@ final class SssomTriagePreviewer {
         if (!allSemFindings.isEmpty() || "reasoner".equals(semCheck)) {
             result.put("semantic_findings", allSemFindings);
         }
-        List<MintCandidateRecord> stagedMints = MintCandidateStore.read(canonicalStore.projectRoot());
-        if (!stagedMints.isEmpty()) {
-            result.put("mint_candidates", stagedMints.stream()
-                    .limit(boundedLimit).map(MintCandidateRecord::toJson).toList());
-        }
         return result;
     }
 

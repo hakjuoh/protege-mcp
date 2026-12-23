@@ -118,8 +118,7 @@ class QcReportObfuscatorTest {
         HeadlessProjectQcService.Result res = HeadlessProjectQcService.run(
                 new FilesystemProjectWorkspace(policyPath), new ReasonerFactory(), 25,
                 LocalDate.now(ZoneOffset.UTC),
-                new HeadlessProjectQcService.Options(
-                        GraphMode.AUTO, true, EntailmentCacheKeyProvider.fromEnvironment()));
+                new HeadlessProjectQcService.Options(GraphMode.AUTO, true));
 
         assertEquals(true, res.output().get("obfuscated"));
         String json = ReleaseReports.projectJson(res.output());

@@ -59,13 +59,13 @@ class QcStageAttributionIdentitiesTest {
         failing.query = "SELECT ?l WHERE { ?s rdfs:label ?l }";
         failing.expected = Expectation.nonEmpty();
         failing.includeInferred = false;
-        failing.convention = Cq.CONV_MANIFEST;
+        failing.convention = Cq.CONV_ROBOT;
         CompetencyQuestion passing = new CompetencyQuestion();
         passing.id = "has-classes";
         passing.query = "SELECT ?c WHERE { ?c a owl:Class }";
         passing.expected = Expectation.nonEmpty();
         passing.includeInferred = false;
-        passing.convention = Cq.CONV_MANIFEST;
+        passing.convention = Cq.CONV_ROBOT;
 
         QcStageResult stage = QcSuiteTools.cqsStage(snap, List.of(failing, passing), 1000, 30_000);
 

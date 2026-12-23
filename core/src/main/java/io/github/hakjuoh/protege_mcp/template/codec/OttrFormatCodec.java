@@ -21,12 +21,12 @@ import io.github.hakjuoh.protege_mcp.template.ottr.OttrStandardLibrary;
 import io.github.hakjuoh.protege_mcp.template.ottr.OttrTemplateEmitter;
 import io.github.hakjuoh.protege_mcp.template.ottr.StOttrParser;
 
-/** Bidirectional codec for Reasonable Ontology Templates (OTTR 1.0 stOTTR and tabular instances). */
+/** Bidirectional codec for Reasonable Ontology Templates (OTTR 1.0 stOTTR). */
 public final class OttrFormatCodec implements TemplateFormatCodec {
 
     public static final String ID = "ottr";
     private static final FormatCapabilities CAPABILITIES = new FormatCapabilities(
-            true, true, true, true, true, true, true, true);
+            true, true, true, false, true, true, true, true);
 
     @Override
     public String id() {
@@ -57,24 +57,10 @@ public final class OttrFormatCodec implements TemplateFormatCodec {
     public TemplateInspection inspect(TemplateSourceInput input, TemplateContext context) {
         TemplateDocument doc = OttrTemplateParser.parse(input.bytes(), input.sourceLabel());
         TemplateCompiler.Result compiled = compile(input, context, TemplateCompiler.DEFAULT_MAX_OPERATIONS);
-        List<Map<String, Object>> cols = new ArrayList<>();
-        List<Map<String, Object>> templates = new ArrayList<>();
-        if (doc.ottrSource() != null) {
-            // Textual stOTTR is not tabular; expose declared template/signature parameter signatures instead.
-            templates = extractStOttrTemplateSignatures(doc, input, context, compiled.effectivePrefixes());
-        } else {
-            // Tabular OTTR (tabOTTR) has table columns and an optional target template header.
-            for (TemplateColumn col : doc.columns()) {
-                cols.add(Map.of(
-                        "index", col.index(),
-                        "header", col.header(),
-                        "directive", col.rawDirective(),
-                        "type", col.directive().type().name()));
-            }
-            if (doc.ottrTemplateName() != null) {
-                templates = extractTabularOttrTemplateSignature(doc, compiled.effectivePrefixes());
-            }
-        }
+        List<Map<String, Object>> cols = List.of();
+        List<Map<String, Object>> templates = doc.ottrSource() != null
+                ? extractStOttrTemplateSignatures(doc, input, context, compiled.effectivePrefixes())
+                : List.of();
         List<Map<String, Object>> libDigests = new ArrayList<>();
         for (TemplateLibrarySource lib : input.libraries()) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -355,34 +341,6 @@ public final class OttrFormatCodec implements TemplateFormatCodec {
             }
         }
         return out;
-    }
-
-    private static List<Map<String, Object>> extractTabularOttrTemplateSignature(
-            TemplateDocument doc,
-            Map<String, String> effectivePrefixes) {
-        List<Map<String, Object>> params = new ArrayList<>();
-        for (TemplateColumn col : doc.columns()) {
-            Map<String, Object> pm = new LinkedHashMap<>();
-            pm.put("name", col.header());
-            pm.put("type", "rdfs:Resource");
-            pm.put("required", true);
-            pm.put("optional", false);
-            pm.put("non_blank", false);
-            pm.put("multi_valued", false);
-            params.add(pm);
-        }
-        Map<String, Object> entry = new LinkedHashMap<>();
-        String name = doc.ottrTemplateName();
-        entry.put("name", name);
-        String expanded = expandCurie(name, effectivePrefixes);
-        if (expanded != null) {
-            entry.put("iri", expanded);
-        }
-        entry.put("kind", "template");
-        entry.put("parameter_count", params.size());
-        entry.put("parameters", params);
-        entry.put("instance_count", doc.rows().size());
-        return List.of(entry);
     }
 
     private static Map<String, Object> renderOttrSignature(

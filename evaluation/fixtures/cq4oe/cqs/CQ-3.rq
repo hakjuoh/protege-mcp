@@ -1,0 +1,8 @@
+# id: CQ-3
+# text: Which devices observe an ObservableProperty via inverse property reasoning?
+# query_lang: sparql
+# include_inferred: true
+# expected: count >= 1
+
+PREFIX ex: <https://example.org/eval/cq4oe#>
+SELECT ?s WHERE { ex:ambientTemp ex:observedBy ?s }

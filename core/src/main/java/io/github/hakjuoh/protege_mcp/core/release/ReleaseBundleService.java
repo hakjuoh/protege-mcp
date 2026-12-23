@@ -139,23 +139,9 @@ public final class ReleaseBundleService {
         return new Bundle(files, manifest);
     }
 
-    /** Collect opt-in release artifacts gated by {@code release.include_mappings}, {@code include_grounding_signals}, and {@code emit_reindex_delta}. */
+    /** Collect opt-in release artifacts gated by {@code release.include_mappings}. */
     public static List<Artifact> collectOptInArtifacts(
-            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy,
-            org.semanticweb.owlapi.model.OWLOntology activeOntology,
-            String baselineFingerprint) throws java.io.IOException {
-        return collectOptInArtifacts(policy, activeOntology, baselineFingerprint, null);
-    }
-
-    /**
-     * As above, with the verified baseline release's signature so {@code reports/reindex-delta.json} is a
-     * real delta (added/removed/modified) instead of a full listing; {@code baseline == null} marks it
-     * {@code "baseline": "none"}.
-     */
-    public static List<Artifact> collectOptInArtifacts(
-            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy,
-            org.semanticweb.owlapi.model.OWLOntology activeOntology,
-            String baselineFingerprint, ReindexDeltaBuilder.Baseline baseline) throws java.io.IOException {
+            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy) throws java.io.IOException {
         if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
             return List.of();
         }
@@ -164,73 +150,41 @@ public final class ReleaseBundleService {
             return List.of();
         }
         boolean includeMappings = Boolean.TRUE.equals(rel.get("include_mappings"));
-        boolean includeSignals = Boolean.TRUE.equals(rel.get("include_grounding_signals"));
-        boolean emitDelta = Boolean.TRUE.equals(rel.get("emit_reindex_delta"));
-        if (!includeMappings && !includeSignals && !emitDelta) {
+        if (!includeMappings) {
             return List.of();
         }
-        List<Artifact> extras = new ArrayList<>();
-        List<String> mappingIds = new ArrayList<>();
         Path root = policy.projectRoot().toRealPath();
-        if (includeMappings || emitDelta) {
-            Path mapPath = root.resolve(".protege-mcp/mappings.sssom.tsv").normalize();
-            if (policy.effective().get("mappings") instanceof Map<?, ?> mm
-                    && mm.get("path") instanceof String mp && !mp.isBlank()) {
-                Path p = root.resolve(mp).normalize();
-                if (p.startsWith(root)) {
-                    mapPath = p;
-                } else if (includeMappings) {
-                    throw new java.io.IOException("release.include_mappings=true but mappings.path '" + mp
-                            + "' resolves outside the project root.");
-                }
-            }
-            boolean present = java.nio.file.Files.isRegularFile(
-                    mapPath, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-            if (includeMappings && !present) {
-                // Fail closed (ADR 0.8.5 s6): a missing, symlinked or mistyped store used to be skipped
-                // and the bundle shipped without mappings while the gate passed.
-                throw new java.io.IOException("release.include_mappings=true but the canonical SSSOM store "
-                        + "is missing or not a regular file: " + root.relativize(mapPath));
-            }
-            if (present) {
-                byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
-                        mapPath,
-                        io.github.hakjuoh.protege_mcp.sssom.SssomParser.MAX_BYTES,
-                        false,
-                        "Canonical SSSOM store (" + root.relativize(mapPath) + ")");
-                var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
-                var snap = store.read(
-                        io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),
-                        io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex.unavailable());
-                if (includeMappings) {
-                    if (!snap.validation().valid()) {
-                        throw new java.io.IOException("release.include_mappings=true but the canonical SSSOM "
-                                + "store does not pass validate_mappings; fix it before releasing.");
-                    }
-                    extras.add(artifact("mappings/mappings.sssom.tsv", "text/tab-separated-values", bytes));
-                }
-                if (emitDelta) {
-                    for (var rec : snap.validation().document().records()) {
-                        mappingIds.add(rec.mappingId());
-                    }
-                }
+        Path mapPath = root.resolve(".protege-mcp/mappings.sssom.tsv").normalize();
+        if (policy.effective().get("mappings") instanceof Map<?, ?> mm
+                && mm.get("path") instanceof String mp && !mp.isBlank()) {
+            Path p = root.resolve(mp).normalize();
+            if (p.startsWith(root)) {
+                mapPath = p;
+            } else {
+                throw new java.io.IOException("release.include_mappings=true but mappings.path '" + mp
+                        + "' resolves outside the project root.");
             }
         }
-        if (includeSignals) {
-            Path sigPath = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore
-                    .resolveStorePath(policy, root);
-            var exported = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.export(
-                    root, sigPath, null, true, false, null, List.of(),
-                    new io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.ExportOptions(
-                            List.of(), null, null, true));
-            extras.add(text("signals/grounding-signals.jsonl", "application/x-ndjson",
-                    exported.jsonl()));
+        boolean present = java.nio.file.Files.isRegularFile(
+                mapPath, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        if (!present) {
+            throw new java.io.IOException("release.include_mappings=true but the canonical SSSOM store "
+                    + "is missing or not a regular file: " + root.relativize(mapPath));
         }
-        if (emitDelta && activeOntology != null) {
-            Map<String, Object> delta = ReindexDeltaBuilder.build(activeOntology, baseline, mappingIds);
-            extras.add(text("reports/reindex-delta.json", "application/json", prettyJson(delta)));
+        byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                mapPath,
+                io.github.hakjuoh.protege_mcp.sssom.SssomParser.MAX_BYTES,
+                false,
+                "Canonical SSSOM store (" + root.relativize(mapPath) + ")");
+        var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
+        var snap = store.read(
+                io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),
+                io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex.unavailable());
+        if (!snap.validation().valid()) {
+            throw new java.io.IOException("release.include_mappings=true but the canonical SSSOM "
+                    + "store does not pass validate_mappings; fix it before releasing.");
         }
-        return List.copyOf(extras);
+        return List.of(artifact("mappings/mappings.sssom.tsv", "text/tab-separated-values", bytes));
     }
 
     private static Artifact artifact(String path, String mediaType, byte[] content) {

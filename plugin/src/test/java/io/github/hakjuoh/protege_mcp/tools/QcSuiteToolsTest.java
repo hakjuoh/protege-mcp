@@ -158,36 +158,12 @@ class QcSuiteToolsTest {
         cq.query = "SELECT ?s WHERE { ?s a <http://www.w3.org/2002/07/owl#Class> }";
         cq.includeInferred = false;
         cq.expected = Expectation.count("<=", 1000);
-        cq.convention = Cq.CONV_MANIFEST;
+        cq.convention = Cq.CONV_ROBOT;
 
         QcStageResult stage = QcSuiteTools.cqsStage(snapshot, List.of(cq), 1000, 30_000);
 
         assertEquals("fail", stage.verdict);
         assertEquals(1, stage.summary.get("errors"));
-    }
-
-    @Test
-    void projectAnnotationCqsRejectMalformedEntriesAndDuplicateIds() throws Exception {
-        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
-        OWLOntology ontology = manager.createOntology(IRI.create(NS + "annotation-cqs"));
-        var df = manager.getOWLDataFactory();
-        var property = df.getOWLAnnotationProperty(IRI.create(Cq.ANNOTATION_IRI));
-        String valid = "{\"id\":\"same\",\"query\":\"ASK {}\",\"expected\":\"nonEmpty\"}";
-        manager.applyChange(new AddOntologyAnnotation(ontology,
-                df.getOWLAnnotation(property, df.getOWLLiteral(valid))));
-        manager.applyChange(new AddOntologyAnnotation(ontology,
-                df.getOWLAnnotation(property, df.getOWLLiteral("not-json"))));
-        assertThrows(ToolArgException.class,
-                () -> QcSuiteTools.loadAnnotationCqs(FakeModelManager.over(ontology)));
-
-        manager.applyChange(new org.semanticweb.owlapi.model.RemoveOntologyAnnotation(ontology,
-                df.getOWLAnnotation(property, df.getOWLLiteral("not-json"))));
-        String duplicate = "{\"id\":\"same\",\"text\":\"duplicate\","
-                + "\"query\":\"ASK {}\",\"expected\":\"nonEmpty\"}";
-        manager.applyChange(new AddOntologyAnnotation(ontology,
-                df.getOWLAnnotation(property, df.getOWLLiteral(duplicate))));
-        assertThrows(ToolArgException.class,
-                () -> QcSuiteTools.loadAnnotationCqs(FakeModelManager.over(ontology)));
     }
 
     @Test

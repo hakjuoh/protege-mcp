@@ -71,7 +71,6 @@ public final class SssomAlignmentTriageService {
     /** Stage external matcher candidates from a project-confined TSV file or inline record list. */
     public static Map<String, Object> stage(SssomMappingStore candidateStore,
             String expectedCandidateRevision, Path source, List<Map<String, String>> records,
-            List<MintCandidateRecord> mintCandidates,
             Map<String, Object> initialMetadata, Map<String, String> initialPrefixes,
             SssomMappingStore.ImportMode mode, SssomValidationPolicy policy,
             SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
@@ -83,57 +82,20 @@ public final class SssomAlignmentTriageService {
         }
         boolean hasSource = source != null;
         boolean hasRecords = records != null && !records.isEmpty();
-        boolean hasMints = mintCandidates != null && !mintCandidates.isEmpty();
-        if (hasSource && hasRecords) {
+        if (hasSource == hasRecords) {
             throw new IllegalArgumentException(
                     "Exactly one of source or non-empty records must be provided");
         }
-        if (!hasSource && !hasRecords && !hasMints) {
-            throw new IllegalArgumentException(
-                    "Provide source, non-empty records, or non-empty mint_candidates");
-        }
+        SssomMappingStore.FileImport staged = hasSource
+                ? candidateStore.stageFile(expectedCandidateRevision, source, mode, policy,
+                        entities, guard)
+                : candidateStore.stageDocument(expectedCandidateRevision,
+                        SssomTriagePromoter.documentFromRecords(
+                                records, initialMetadata, initialPrefixes),
+                        mode, policy, entities, guard);
         Map<String, Object> result = new LinkedHashMap<>();
-        SssomMappingStore.MintStageAction mintAction = hasMints
-                ? () -> MintCandidateStore.stage(candidateStore.projectRoot(), mintCandidates,
-                        mode == SssomMappingStore.ImportMode.REPLACE)
-                : null;
-        if (hasSource || hasRecords) {
-            AtomicReference<List<MintCandidateRecord>> stagedMintsRef = new AtomicReference<>();
-            SssomMappingStore.MintStageAction capturingMint = mintAction == null ? null : () -> {
-                List<MintCandidateRecord> list = mintAction.run();
-                stagedMintsRef.set(list);
-                return list;
-            };
-            SssomMappingStore.FileImport staged = hasSource
-                    ? candidateStore.stageFile(expectedCandidateRevision, source, mode, policy,
-                            entities, guard, capturingMint)
-                    : candidateStore.stageDocument(expectedCandidateRevision,
-                            SssomTriagePromoter.documentFromRecords(
-                                    records, initialMetadata, initialPrefixes),
-                            mode, policy, entities, guard, capturingMint);
-            putStageMutationFields(result, staged.mutation(), mode);
-            result.put("source_records", staged.sourceRecords());
-            if (stagedMintsRef.get() != null) {
-                result.put("mint_candidate_count", stagedMintsRef.get().size());
-            }
-        } else {
-            SssomMappingStore.MintOnlyStage staged = candidateStore.stageMintsOnly(
-                    expectedCandidateRevision,
-                    policy == null ? SssomValidationPolicy.structural() : policy,
-                    entities == null ? SssomEntityIndex.unavailable() : entities,
-                    guard, mintAction);
-            SssomMappingStore.Snapshot snap = staged.snapshot();
-            result.put("committed", true);
-            result.put("path", snap.path().toString());
-            result.put("previous_candidate_revision", staged.previousCandidateRevision());
-            result.put("candidate_revision", staged.candidateRevision());
-            result.put("record_count", snap.validation().document().records().size());
-            result.put("bytes", 0);
-            result.put("mode", mode.name().toLowerCase(Locale.ROOT));
-            result.put("source_records", 0);
-            SssomToolService.putValidation(result, snap.validation());
-            result.put("mint_candidate_count", staged.stagedMints().size());
-        }
+        putStageMutationFields(result, staged.mutation(), mode);
+        result.put("source_records", staged.sourceRecords());
         return result;
     }
 
@@ -213,21 +175,19 @@ public final class SssomAlignmentTriageService {
             SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
         return commit(canonicalStore, candidateStore, expectedMappingRevision,
                 expectedCandidateRevision, acceptMappingIds, rejectMappingIds, Map.of(),
-                List.of(), List.of(), initialMetadata, initialPrefixes, policy, entities, guard);
+                initialMetadata, initialPrefixes, policy, entities, guard);
     }
 
     public static Map<String, Object> commit(SssomMappingStore canonicalStore,
             SssomMappingStore candidateStore, String expectedMappingRevision,
             String expectedCandidateRevision, List<String> acceptMappingIds,
             List<String> rejectMappingIds, Map<String, String> rejectReasons,
-            List<String> acceptMintIds, List<String> rejectMintIds,
             Map<String, Object> initialMetadata,
             Map<String, String> initialPrefixes, SssomValidationPolicy policy,
             SssomEntityIndex entities, SssomMappingStore.MutationGuard guard) throws IOException {
         return SssomTriageCommitter.commit(canonicalStore, candidateStore, expectedMappingRevision,
                 expectedCandidateRevision, acceptMappingIds, rejectMappingIds, rejectReasons,
-                acceptMintIds, rejectMintIds, initialMetadata, initialPrefixes, policy, entities,
-                guard);
+                initialMetadata, initialPrefixes, policy, entities, guard);
     }
 
     record CursorOffsets(int recommended, int conflicts, int deferred, int blocked) {

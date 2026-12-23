@@ -49,7 +49,7 @@ class ProjectPolicyPipelineFieldsTest {
     }
 
     @Test
-    void acceptsValidConflictSuitesEntailmentCacheCqsAndGroundingSignals(@TempDir Path dir) throws Exception {
+    void acceptsValidConflictSuitesAndCqs(@TempDir Path dir) throws Exception {
         Path policyDir = Files.createDirectories(dir.resolve(".protege-mcp"));
         Files.createDirectories(dir.resolve("data"));
         Files.createDirectories(dir.resolve("shacl"));
@@ -80,14 +80,6 @@ class ProjectPolicyPipelineFieldsTest {
                         expected_failure: inconsistent
                         shacl_paths: [shacl/shapes.ttl]
                         private_data: true
-                  entailment_cache:
-                    enabled: true
-                    path: .protege-mcp/cache/entailments
-                    key_env: PROTEGE_MCP_CACHE_KEY
-                    max_entries: 8
-                    max_total_bytes: 1048576
-                grounding_signals:
-                  path: .protege-mcp/grounding-signals.jsonl
                 """);
 
         ProjectPolicy loaded = ProjectPolicyLoader.load(policyFile, dir.resolve("ontology.ttl"),
@@ -102,50 +94,6 @@ class ProjectPolicyPipelineFieldsTest {
         Map<String, Object> cqs = (Map<String, Object>) validation.get("competency_questions");
         assertEquals("provisional", cqs.get("tier"));
         assertEquals("both", cqs.get("graph_mode"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> cache = (Map<String, Object>) validation.get("entailment_cache");
-        assertEquals(true, cache.get("enabled"));
-        assertEquals("PROTEGE_MCP_CACHE_KEY", cache.get("key_env"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> signals = (Map<String, Object>) loaded.effective().get("grounding_signals");
-        assertEquals(".protege-mcp/grounding-signals.jsonl", signals.get("path"));
-    }
-
-    @Test
-    void rejectsPlaintextKeyInEntailmentCacheSchema(@TempDir Path dir) throws Exception {
-        Path policyDir = Files.createDirectories(dir.resolve(".protege-mcp"));
-        Files.writeString(dir.resolve("ontology.ttl"), "");
-        Files.writeString(dir.resolve("ro-crate-metadata.json"), minimalRoCrate());
-        Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, policyHeader() + """
-                validation:
-                  entailment_cache:
-                    enabled: true
-                    key: "0123456789abcdef0123456789abcdef"
-                """);
-
-        ProjectPolicy loaded = ProjectPolicyLoader.load(policyFile, dir.resolve("ontology.ttl"),
-                null, List.of(), true);
-        assertFalse(loaded.valid());
-    }
-
-    @Test
-    void rejectsEnabledEntailmentCacheWithoutKeyEnvOrCredentialId(@TempDir Path dir) throws Exception {
-        Path policyDir = Files.createDirectories(dir.resolve(".protege-mcp"));
-        Files.writeString(dir.resolve("ontology.ttl"), "");
-        Files.writeString(dir.resolve("ro-crate-metadata.json"), minimalRoCrate());
-        Path policyFile = policyDir.resolve("project.yaml");
-        Files.writeString(policyFile, policyHeader() + """
-                validation:
-                  entailment_cache:
-                    enabled: true
-                """);
-
-        ProjectPolicy loaded = ProjectPolicyLoader.load(policyFile, dir.resolve("ontology.ttl"),
-                null, List.of(), true);
-        assertFalse(loaded.valid());
-        assertTrue(loaded.issues().stream()
-                .anyMatch(i -> "entailment_cache_key_ref_required".equals(i.code())));
     }
 
     @Test

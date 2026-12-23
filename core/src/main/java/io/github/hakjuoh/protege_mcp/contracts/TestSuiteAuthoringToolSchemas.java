@@ -112,8 +112,8 @@ public final class TestSuiteAuthoringToolSchemas {
         p.put("shacl_paths", arrayWithDesc(string(1, 4096), 32,
                 "Optional project-relative SHACL shape file paths evaluated against this test suite."));
         p.put("cq_convention", boundedEnum(
-                List.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations"),
-                "Optional CQ store convention for suite-scoped CQs."));
+                List.of("robot-sparql-dir"),
+                "Optional CQ store convention for suite-scoped CQs (robot-sparql-dir)."));
         p.put("cq_path", stringWithDesc(1, 4096, "Optional relative path to suite CQs."));
         p.put("tier", boundedEnum(List.of("release", "provisional"),
                 "Gate severity tier (default release)."));

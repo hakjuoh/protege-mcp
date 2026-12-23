@@ -9,8 +9,7 @@ nav_order: 10
 {: .no_toc }
 
 Create, triage, validate, and exchange governed [SSSOM 1.0](https://mapping-commons.github.io/sssom/)
-mappings, export incremental `grounding_signals` for downstream matchers, and simulate or compile
-standalone cross-framework OWL bridge modules.
+mappings, and simulate or compile standalone cross-framework OWL bridge modules.
 
 A loaded policy fixes the canonical mapping path through `mappings.path`; an explicit `path` may only
 repeat that same path. With no loaded policy, the live Protégé server requires an explicit path below the
@@ -394,7 +393,6 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 - `truncated`: whether any returned list hit `limit` or `max_conflicts`.
 - `has_more`, `next_cursor`: pagination state when additional rows remain.
 - `semantic_findings`: present when `semantic_check` is `structural` or `reasoner`; bounded list of candidate mapping findings.
-- `mint_candidates`: bounded list of staged mint-and-map candidates (returned whenever staged).
 
 **Example**
 
@@ -406,7 +404,7 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 
 ## `commit_mapping_triage`
 
-Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `accept_mint_ids`/`reject_mint_ids` to staged mint candidates, and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
+Atomically promote `accept_mapping_ids` into the canonical SSSOM store and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
 
 *Persistence (atomic dual-store CAS mutation gated by both revisions and `confirm=true`).*
 
@@ -416,11 +414,9 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `a
 | --- | --- | --- | --- | --- |
 | `expected_mapping_revision` | SHA-256 revision | yes | — | Latest canonical store revision. |
 | `expected_candidate_revision` | SHA-256 revision | yes | — | Latest staged candidate store revision. |
-| `accept_mapping_ids` | string array | at least one accept/reject/mint id | `[]` | Staged `mapping_id`s to validate and promote. |
-| `reject_mapping_ids` | string array | at least one accept/reject/mint id | `[]` | Staged `mapping_id`s to discard without promoting. |
+| `accept_mapping_ids` | string array | at least one accept or reject id | `[]` | Staged `mapping_id`s to validate and promote. |
+| `reject_mapping_ids` | string array | at least one accept or reject id | `[]` | Staged `mapping_id`s to discard without promoting. |
 | `reject_reasons` | object | no | `{}` | Optional map of rejected candidate IDs to rejection rationales. |
-| `accept_mint_ids` | string array | at least one accept/reject/mint id | `[]` | Staged mint candidate IDs to accept. |
-| `reject_mint_ids` | string array | at least one accept/reject/mint id | `[]` | Staged mint candidate IDs to reject. |
 | `mapping_set_id`, `license`, `prefix_map` | string / object | conditional | — | Optional metadata when initializing an absent canonical store. |
 | `path`, `candidates_path`, `policy_path` | string | conditional | — | Path selection as described above. |
 | `confirm` | boolean | yes | — | Must be `true`. |
@@ -432,7 +428,6 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `a
 - `previous_mapping_revision`, `mapping_revision`: canonical SHA-256 revisions before and after promotion.
 - `previous_candidate_revision`, `candidate_revision`: candidate SHA-256 revisions before and after promotion.
 - `promoted_count`, `rejected_count`, `remaining_candidate_count`, `canonical_record_count`: exact mutation and post-commit store counts.
-- `minted_count`, `rejected_mint_count`, `accepted_mints`: staged mint candidate counts and accepted mint records when mint decisions are present.
 - `mapping_backup_path`, `candidate_backup_path`: optional backup paths when replacing existing files.
 - `valid`, `error_count`, `warning_count`, `findings_truncated`: post-commit canonical SSSOM validation summary.
 
@@ -441,36 +436,6 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `a
 ```json
 { "expected_mapping_revision": "<map_rev>", "expected_candidate_revision": "<cand_rev>", "accept_mapping_ids": ["ex:m1"], "reject_mapping_ids": ["ex:m2"], "confirm": true }
 ```
-
----
-
-## `export_grounding_signals`
-
-Export deterministic, redacted, revision-bound grounding and class-minting training signals (recorded from `commit_mapping_triage`, `accept_reuse_proposal`, `create_terms`, and `commit_change_set`) as JSON Lines. `dry_run=true` is the default.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `output` | string | no | policy path | Optional project-confined JSONL output path. |
-| `policy_path` | string | no | discovered | Optional explicit project policy path. |
-| `dry_run` | boolean | no | `true` | When `true`, return the JSONL preview without writing. |
-| `overwrite` | boolean | no | `false` | Allow overwriting an existing output file. |
-| `expected_target_digest` | string | no | — | Required SHA-256 digest when overwriting an existing file. |
-| `since_sequence` | integer | no | — | Return only signals with `sequence > since_sequence`. |
-| `since_export_digest` | string | no | — | Contrastive delta cursor from a prior export digest. |
-| `signal_types` | string array | no | — | Filter exported signals by `signal_type`. |
-| `reconcile_active` | boolean | no | `false` | Reconcile signals against currently active ontology entities/mappings and annotate stale entries. |
-| `confirm` | boolean | conditional | — | Required `true` when `dry_run=false`. |
-
-**Returns**
-
-- `dry_run`, `written`: booleans indicating preview vs persisted export.
-- `source_path`, `output_path`: project-confined store and export paths.
-- `record_count`, `bytes`, `export_digest`: deterministic JSONL record count, byte length, and SHA-256 digest.
-- `counts_by_type`: map of `signal_type` to record count.
-- `jsonl`: deterministic redacted JSON Lines payload.
-- `last_sequence`: highest signal sequence number included in the export.
 
 ---
 

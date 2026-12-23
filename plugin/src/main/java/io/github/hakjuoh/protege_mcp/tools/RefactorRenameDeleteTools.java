@@ -297,8 +297,6 @@ final class RefactorRenameDeleteTools {
                     .result();
         }
         mm.applyChanges(changes);
-        RefactorToolSupport.emitCompensatingSignal(mm, "term_renamed", oldIri.toString(),
-                Map.of("superseded_by", newIri.toString(), "action", "rename_entity"));
         Tools.Json json = Tools.json()
                 .put("renamed", true)
                 .put("old_iri", oldIri.toString())
@@ -372,10 +370,6 @@ final class RefactorRenameDeleteTools {
                     .result();
         }
         mm.applyChanges(changes);
-        for (OWLEntity target : targets) {
-            RefactorToolSupport.emitCompensatingSignal(mm, "term_deleted", target.getIRI().toString(),
-                    Map.of("action", "delete_entity"));
-        }
         Tools.Json json = Tools.json()
                 .put("deleted", targetsJson)
                 .put("removed_axioms", removedAxioms);
@@ -664,10 +658,6 @@ final class RefactorRenameDeleteTools {
         OntologyRefactorService.BatchRenameResult res = computeBatchRename(mm, a);
         if (!res.changes().isEmpty()) {
             mm.applyChanges(res.changes());
-            for (OntologyRefactorService.RenameMapping m : res.mappings()) {
-                RefactorToolSupport.emitCompensatingSignal(mm, "term_renamed", m.oldIri(),
-                        Map.of("superseded_by", m.newIri(), "action", "rename_entities"));
-            }
         }
         List<Map<String, Object>> sample = new ArrayList<>();
         for (OntologyRefactorService.RenameMapping m : res.mappings()) {

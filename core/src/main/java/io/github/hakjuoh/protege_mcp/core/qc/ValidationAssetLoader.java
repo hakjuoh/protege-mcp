@@ -31,14 +31,8 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 public final class ValidationAssetLoader {
 
     public static final String ROBOT = "robot-sparql-dir";
-    public static final String MANIFEST = "sidecar-manifest";
-    public static final String ANNOTATIONS = "ontology-annotations";
-    public static final String CQ_ANNOTATION_IRI =
-            "https://hakjuoh.github.io/protege-mcp/cq#competencyQuestion";
 
     private static final long MAX_QUERY_BYTES = 1_048_576L;
-    private static final long MAX_MANIFEST_BYTES = 8_388_608L;
-    public static final int MANIFEST_VERSION = 1;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private ValidationAssetLoader() {
@@ -189,9 +183,6 @@ public final class ValidationAssetLoader {
 
     public static List<Question> loadQuestionsForSuite(String convention, Path path,
             OWLOntology ontology) {
-        if (ANNOTATIONS.equals(convention)) {
-            return loadQuestions(convention, List.of(), ontology);
-        }
         if (path == null) {
             throw new AssetException("Path is required for competency-question convention " + convention);
         }
@@ -201,23 +192,15 @@ public final class ValidationAssetLoader {
     public static List<Question> loadQuestions(String convention, List<Path> paths,
             OWLOntology ontology) {
         if (paths == null) throw new IllegalArgumentException("paths must not be null");
-        List<Question> questions;
-        if (ANNOTATIONS.equals(convention)) {
-            if (ontology == null) {
-                throw new AssetException("ontology-annotations competency questions require an "
-                        + "ontology snapshot.");
-            }
-            questions = annotationQuestions(ontology);
-        } else {
-            if (paths.size() != 1) {
-                throw new AssetException("Exactly one competency-question path must resolve for "
-                        + "convention " + convention + ".");
-            }
-            Path path = paths.get(0);
-            if (ROBOT.equals(convention)) questions = robotQuestions(path);
-            else if (MANIFEST.equals(convention)) questions = manifestQuestions(path);
-            else throw new AssetException("Unsupported policy CQ convention: " + convention);
+        if (!ROBOT.equals(convention)) {
+            throw new AssetException("Unsupported policy CQ convention: " + convention
+                    + ". Only '" + ROBOT + "' is supported.");
         }
+        if (paths.size() != 1) {
+            throw new AssetException("Exactly one competency-question directory path must resolve for "
+                    + "convention " + convention + ".");
+        }
+        List<Question> questions = robotQuestions(paths.get(0));
         Set<String> ids = new LinkedHashSet<>();
         for (Question question : questions) {
             if (!ids.add(question.id())) {
@@ -347,105 +330,6 @@ public final class ValidationAssetLoader {
 
     private static Expectation expectationOrDefault(Expectation expected) {
         return expected == null ? expectationNonEmpty() : expected;
-    }
-
-    private static List<Question> manifestQuestions(Path path) {
-        if (!Files.isRegularFile(path)) {
-            throw new AssetException("sidecar-manifest competency question path must be a JSON file: "
-                    + path);
-        }
-        List<String> errors = new ArrayList<>();
-        List<Question> questions = new ArrayList<>();
-        try {
-            String content = readBounded(path, MAX_MANIFEST_BYTES,
-                    "manifest exceeds " + MAX_MANIFEST_BYTES + " bytes");
-            Object parsed;
-            try {
-                parsed = JSON.readValue(content, Object.class);
-            } catch (IOException invalidJson) {
-                parsed = null;
-            }
-            if (!(parsed instanceof Map<?, ?> raw)) {
-                errors.add(path.getFileName() + ": manifest is not a JSON object");
-            } else {
-                Map<String, Object> root = castMap(raw);
-                int version = integer(root.get("version"), 1);
-                if (version > MANIFEST_VERSION) {
-                    errors.add(path.getFileName() + ": manifest version " + version
-                            + " is newer than this build supports (" + MANIFEST_VERSION
-                            + ") — upgrade protege-mcp to read it");
-                } else {
-                    for (Map<String, Object> entry : objects(root.get("questions"))) {
-                        try {
-                            questions.add(questionFromMap(entry, MANIFEST));
-                        } catch (RuntimeException error) {
-                            errors.add(path.getFileName() + "#" + entry.get("id") + ": "
-                                    + message(error));
-                        }
-                    }
-                }
-            }
-        } catch (RuntimeException | IOException error) {
-            errors.add(path.getFileName() + ": unreadable manifest: " + message(error));
-        }
-        failUnreadable(errors);
-        return questions;
-    }
-
-    private static List<Question> annotationQuestions(OWLOntology ontology) {
-        List<Question> questions = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
-        int index = 0;
-        for (OWLAnnotation annotation : ontology.getAnnotations()) {
-            if (!CQ_ANNOTATION_IRI.equals(annotation.getProperty().getIRI().toString())) continue;
-            String source = "ontology-annotation#" + index++;
-            if (!annotation.getValue().asLiteral().isPresent()) {
-                errors.add(source + ": CQ annotation value is not a literal");
-                continue;
-            }
-            try {
-                Object parsed;
-                try {
-                    parsed = JSON.readValue(
-                            annotation.getValue().asLiteral().get().getLiteral(), Object.class);
-                } catch (IOException invalidJson) {
-                    parsed = null;
-                }
-                if (!(parsed instanceof Map<?, ?> map)) {
-                    errors.add(source + ": CQ annotation value is not a JSON object");
-                    continue;
-                }
-                questions.add(questionFromMap(castMap(map), ANNOTATIONS));
-            } catch (RuntimeException error) {
-                errors.add(source + ": " + message(error));
-            }
-        }
-        failUnreadable(errors);
-        return questions;
-    }
-
-    private static Question questionFromMap(Map<String, Object> map, String convention) {
-        String id = nullableString(map.get("id"));
-        String text = nullableString(map.get("text"));
-        String queryLanguage = map.get("query_lang") == null
-                ? "sparql" : nullableString(map.get("query_lang"));
-        if (queryLanguage == null || queryLanguage.isBlank()) queryLanguage = "sparql";
-        String query = nullableString(map.get("query"));
-        boolean inferred = map.get("include_inferred") == null
-                || Boolean.parseBoolean(String.valueOf(map.get("include_inferred")));
-        String sourceDoc = nullableString(map.get("source_doc"));
-        String stakeholder = nullableString(map.get("stakeholder"));
-        List<String> relatedEntities = stringList(map.get("related_entities"));
-        String tier = nullableString(map.get("tier"));
-        String status = nullableString(map.get("status"));
-        String suite = nullableString(map.get("suite"));
-        String domain = nullableString(map.get("domain"));
-        String type = nullableString(map.get("type"));
-        List<String> tags = stringList(map.get("tags"));
-        String graphMode = nullableString(map.get("graph_mode"));
-        return question(id, text, expectationFromObject(map.get("expected")),
-                convention, query, inferred, queryLanguage, sourceDoc, stakeholder, relatedEntities,
-                tier, status, suite, domain, type, tags, graphMode);
     }
 
     private static Question question(String id, String text, Expectation expected,

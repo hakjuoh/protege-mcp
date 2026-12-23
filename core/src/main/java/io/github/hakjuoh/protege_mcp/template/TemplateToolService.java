@@ -17,7 +17,6 @@ import io.github.hakjuoh.protege_mcp.contracts.JsonMaps;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.template.codec.EmitOptions;
 import io.github.hakjuoh.protege_mcp.template.codec.OttrFormatCodec;
-import io.github.hakjuoh.protege_mcp.template.codec.PatternIrFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateContext;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateEmission;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateFormatCodec;
@@ -388,7 +387,7 @@ public final class TemplateToolService {
         if (bundle == null) {
             return null;
         }
-        PatternIrFormatCodec.validateAxioms(bundle, diagnostics);
+        PatternBundle.validateAxioms(bundle, diagnostics);
         if (diagnostics.stream().anyMatch(d -> d.severity() == FindingSeverity.ERROR)) {
             return null;
         }
@@ -560,18 +559,14 @@ public final class TemplateToolService {
             EmitOptions options,
             TemplateContext context) {
         if (OttrFormatCodec.ID.equals(codec.id()) && emitted.instancesText() != null) {
-            String instName = EmitOptions.INSTANCES_TABULAR.equals(options.instanceFormat())
-                    ? "emitted-instances.tsv" : "emitted-instances.stottr";
             TemplateSourceInput rtInput = TemplateSourceInput.fromInlineText(
-                    instName, emitted.instancesText(),
+                    "emitted-instances.stottr", emitted.instancesText(),
                     List.of(TemplateLibrarySource.fromInline("emitted-def.stottr", emitted.templateText())));
             return codec.compile(rtInput, context, TemplateCompiler.DEFAULT_MAX_OPERATIONS);
         }
-        String label = switch (codec.id()) {
-            case "robot" -> EmitOptions.DELIM_CSV.equals(options.delimiter()) ? "emitted.csv" : "emitted.tsv";
-            case "ottr" -> "emitted.stottr";
-            default -> "emitted.yaml";
-        };
+        String label = "robot".equals(codec.id())
+                ? (EmitOptions.DELIM_CSV.equals(options.delimiter()) ? "emitted.csv" : "emitted.tsv")
+                : "emitted.stottr";
         return codec.compile(TemplateSourceInput.fromInlineText(label, emitted.templateText(), List.of()),
                 context, TemplateCompiler.DEFAULT_MAX_OPERATIONS);
     }

@@ -29,7 +29,6 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 
-import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Collaborator building, planning, and applying {@code create_term}, {@code create_terms},
@@ -184,15 +183,11 @@ final class CurationBatchBuilder {
         WriteTools.declareMinted(mm.getOWLDataFactory(), ont, minted, changes);
         WriteTools.declareUsedAnnotationProperties(mm.getOWLDataFactory(), ont, changes);
         mm.applyChanges(changes);
-        String changeSetDigest = GroundingSignalStore.computeChangeSetDigest(
-                changes.stream().map(Object::toString).toList());
-        CurationGroundingSignals.recordCurationMintSignal(mm, created, changes, changeSetDigest);
         result.put("created", Tools.entityJson(mm, created));
         if (!minted.isEmpty()) {
             result.put("new_entities", Tools.entityList(mm, minted, Integer.MAX_VALUE));
         }
         return result.put("applied", changes.size())
-                .put("change_set_digest", changeSetDigest)
                 .result();
     }
 
@@ -558,10 +553,6 @@ final class CurationBatchBuilder {
         if (!effective.isEmpty()) {
             mm.applyChanges(effective);
         }
-        String changeSetDigest = GroundingSignalStore.computeChangeSetDigest(
-                effective.stream().map(Object::toString).toList());
-        CurationGroundingSignals.recordBatchMintSignals(
-                mm, created, preexisting, effective, changeSetDigest);
         List<Map<String, Object>> createdJson = new ArrayList<>();
         for (OWLEntity c : created) {
             Map<String, Object> row = Tools.entityJson(mm, c);
@@ -573,8 +564,7 @@ final class CurationBatchBuilder {
         Tools.Json result = Tools.json()
                 .put("created", createdJson)
                 .put("count", created.size())
-                .put("applied", effective.size())
-                .put("change_set_digest", changeSetDigest);
+                .put("applied", effective.size());
         if (noOps > 0) {
             result.put("no_ops", noOps);
         }

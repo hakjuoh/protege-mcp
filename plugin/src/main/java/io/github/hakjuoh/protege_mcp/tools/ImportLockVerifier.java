@@ -181,7 +181,7 @@ final class ImportLockVerifier {
                         "Cannot resolve the lockfile for lock_mode: the project "
                                 + "policy is invalid ("
                                 + ImportLockCaptureCodec.policyErrorCodes(policy)
-                                + " — see validate_project_policy).");
+                                + " — see get_project_policy).");
             }
             if (policyPaths.size() == 1) {
                 return new ImportLockModel.GateLock(
@@ -247,7 +247,7 @@ final class ImportLockVerifier {
                     "Cannot resolve the lockfile for lock_mode: the project "
                             + "policy is invalid ("
                             + ImportLockCaptureCodec.policyErrorCodes(policy)
-                            + " — see validate_project_policy).");
+                            + " — see get_project_policy).");
         }
         Path document =
                 loadedDocument == null

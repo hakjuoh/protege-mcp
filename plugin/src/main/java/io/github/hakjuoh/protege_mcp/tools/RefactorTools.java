@@ -36,44 +36,17 @@ public final class RefactorTools {
                     mm,
                     Tools.reqString(replay, "entity"),
                     Tools.reqString(replay, "new_iri"),
-                    Tools.optString(replay, "scope")),
-            (mm, entry) -> {
-                if (entry.plannerArguments == null) return;
-                String oldIri = Tools.optString(entry.plannerArguments, "old_iri");
-                String newIri = Tools.optString(entry.plannerArguments, "new_iri");
-                if (oldIri != null && newIri != null) {
-                    RefactorToolSupport.emitCompensatingSignal(mm, "term_renamed", oldIri,
-                            Map.of("superseded_by", newIri, "action", "rename_entity"));
-                }
-            });
+                    Tools.optString(replay, "scope")));
 
     static final ChangeSetRecipe RENAME_ENTITIES_RECIPE = ChangeSetRecipe.of(
-            RefactorRenameDeleteTools::planRenameEntities,
-            (mm, entry) -> {
-                if (entry.plannerArguments == null) return;
-                for (Map<String, Object> pair : Tools.objList(entry.plannerArguments, "renamed_pairs")) {
-                    String oldIri = Tools.optString(pair, "old_iri");
-                    String newIri = Tools.optString(pair, "new_iri");
-                    if (oldIri != null && newIri != null) {
-                        RefactorToolSupport.emitCompensatingSignal(mm, "term_renamed", oldIri,
-                                Map.of("superseded_by", newIri, "action", "rename_entities"));
-                    }
-                }
-            });
+            RefactorRenameDeleteTools::planRenameEntities);
 
     static final ChangeSetRecipe DELETE_ENTITY_RECIPE = ChangeSetRecipe.of(
             (mm, replay) -> RefactorRenameDeleteTools.planDelete(
                     mm,
                     Tools.reqString(replay, "entity"),
                     Tools.optString(replay, "entity_type"),
-                    Tools.optString(replay, "scope")),
-            (mm, entry) -> {
-                if (entry.plannerArguments == null) return;
-                for (String iri : Tools.stringList(entry.plannerArguments, "target_iris")) {
-                    RefactorToolSupport.emitCompensatingSignal(mm, "term_deleted", iri,
-                            Map.of("action", "delete_entity"));
-                }
-            });
+                    Tools.optString(replay, "scope")));
 
     private RefactorTools() {
     }
@@ -250,11 +223,6 @@ public final class RefactorTools {
     static CallToolResult deleteEntity(OWLModelManager mm, String entityRef, String entityType,
             String scopeRaw, boolean preview) {
         return RefactorRenameDeleteTools.deleteEntity(mm, entityRef, entityType, scopeRaw, preview);
-    }
-
-    static void emitCompensatingSignal(OWLModelManager mm, String signalType,
-            String subjectIri, Map<String, Object> metadata) {
-        RefactorToolSupport.emitCompensatingSignal(mm, signalType, subjectIri, metadata);
     }
 
     static String normalizeScope(String raw) {

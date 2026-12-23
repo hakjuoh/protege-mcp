@@ -68,7 +68,6 @@ class ToolContractGuidanceTest {
         Map<String, Tool> tools = tools();
         String policy = tools.get("get_project_policy").description();
         String write = tools.get("write_project_policy").description();
-        String validate = tools.get("validate_project_policy").description();
         String search = tools.get("search_external_terms").description();
         String inspect = tools.get("inspect_external_term").description();
         @SuppressWarnings("unchecked")
@@ -92,23 +91,16 @@ class ToolContractGuidanceTest {
                                 "origin_alias", "embl-ebi")))));
 
         assertAll(
-                () -> assertTrue(policy.contains("write_project_policy patch={...}")),
-                () -> assertTrue(policy.contains("user-visible progress message")),
+                () -> assertTrue(policy.contains("write_project_policy")),
+                () -> assertTrue(policy.contains("require_policy=true")),
                 () -> assertTrue(write.contains("no policy exists")),
-                () -> assertTrue(write.contains("user-visible progress message")),
-                () -> assertTrue(write.contains("never silently retry")),
+                () -> assertTrue(write.contains("scaffold=true")),
                 () -> assertTrue(write.contains("id, profile, enabled, origin_alias")),
-                () -> assertTrue(write.contains("bioportal/ontoportal/bioportal/credential bioportal")),
                 () -> assertFalse(writeArguments.violations(incompleteOntoPortal).isEmpty()),
                 () -> assertTrue(writeArguments.violations(completePresets).isEmpty()),
-                () -> assertTrue(validate.contains("structured findings")),
-                () -> assertTrue(validate.contains("user-visible progress message")),
-                () -> assertTrue(validate.contains("do not search the filesystem")),
                 () -> assertTrue(search.contains("id (not provider_id)")),
                 () -> assertTrue(search.contains("providers array is replaced as a whole")),
-                () -> assertTrue(search.contains("BioPortal and ArgoPortal/AgroPortal")),
-                () -> assertTrue(search.contains("user-visible progress message")),
-                () -> assertTrue(search.contains("reasoning-only output")),
+                () -> assertTrue(search.contains("BioPortal and AgroPortal")),
                 () -> assertTrue(String.valueOf(providerId.get("description"))
                         .contains("policy row field is id (not provider_id)")),
                 () -> assertTrue(String.valueOf(providerId.get("description"))

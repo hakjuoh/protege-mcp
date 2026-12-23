@@ -423,20 +423,6 @@ class HeadlessParityToolsTest {
                     .stream().map(m -> String.valueOf(m.get("id"))).toList();
             assertFalse(remainingIds.contains("CQ:1"));
             assertTrue(remainingIds.contains("CQ_1"));
-
-            // Cross-convention created flag: existing ID in sidecar-manifest is still created=true in robot-sparql-dir.
-            Map<String, Object> sidecar = exec(service, "add_competency_question", Map.of(
-                    "id", "CQ-99",
-                    "convention", "sidecar-manifest",
-                    "text", "Sidecar CQ",
-                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
-            assertEquals(true, sidecar.get("created"));
-            Map<String, Object> robotSameId = exec(service, "add_competency_question", Map.of(
-                    "id", "CQ-99",
-                    "convention", "robot-sparql-dir",
-                    "text", "Robot CQ",
-                    "query", "SELECT ?x WHERE { ?x a <https://example.org/ontology#Dog> }"));
-            assertEquals(true, robotSameId.get("created"));
             return null;
         });
     }

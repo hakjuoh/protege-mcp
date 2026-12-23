@@ -52,7 +52,6 @@ final class QcRunConfig {
     final QcInteroperabilityConfig interoperability;
     final List<Map<String, Object>> projectGovernanceChecks;
     final Map<String, String> policyPrefixes;
-    final Set<String> evidencedExternalIris;
     /**
      * Capture the loaded import graph in the snapshot hop even outside project mode — needed when a
      * request-level {@code lock_mode=verify|required} must verify against the SAME-hop closure a
@@ -94,7 +93,7 @@ final class QcRunConfig {
                 shaclShapes, shaclShapesPath, shaclPaths, iriPattern, requiredNamespaces,
                 requiredAnnotations, checkOwnership, policyGovernance, disabledStructural,
                 structuralSeverity, projectMode, requiredReasoner, requiredOntologyIri,
-                interoperability, projectGovernanceChecks, Map.of(), Set.of());
+                interoperability, projectGovernanceChecks, Map.of());
     }
 
     QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
@@ -107,8 +106,7 @@ final class QcRunConfig {
             boolean projectMode, String requiredReasoner, String requiredOntologyIri,
             QcInteroperabilityConfig interoperability,
             List<Map<String, Object>> projectGovernanceChecks,
-            Map<String, String> policyPrefixes,
-            Set<String> evidencedExternalIris) {
+            Map<String, String> policyPrefixes) {
         this.stages = Collections.unmodifiableSet(new LinkedHashSet<>(stages));
         this.requiredStages = Collections.unmodifiableSet(new LinkedHashSet<>(requiredStages));
         this.failOn = failOn;
@@ -135,8 +133,6 @@ final class QcRunConfig {
         this.projectGovernanceChecks = List.copyOf(projectGovernanceChecks);
         this.policyPrefixes = policyPrefixes == null ? Map.of()
                 : Collections.unmodifiableMap(new LinkedHashMap<>(policyPrefixes));
-        this.evidencedExternalIris = evidencedExternalIris == null ? Set.of()
-                : Collections.unmodifiableSet(new LinkedHashSet<>(evidencedExternalIris));
         this.captureImportReport = false;
         this.graphMode = GraphMode.AUTO;
         this.cqTier = "release";
@@ -170,7 +166,6 @@ final class QcRunConfig {
         this.interoperability = base.interoperability;
         this.projectGovernanceChecks = base.projectGovernanceChecks;
         this.policyPrefixes = base.policyPrefixes;
-        this.evidencedExternalIris = base.evidencedExternalIris;
         this.captureImportReport = captureImportReport;
         this.graphMode = base.graphMode;
         this.cqTier = base.cqTier;
@@ -204,7 +199,6 @@ final class QcRunConfig {
         this.interoperability = base.interoperability;
         this.projectGovernanceChecks = base.projectGovernanceChecks;
         this.policyPrefixes = base.policyPrefixes;
-        this.evidencedExternalIris = base.evidencedExternalIris;
         this.captureImportReport = base.captureImportReport;
         this.graphMode = graphMode == null ? GraphMode.AUTO : graphMode;
         this.cqTier = cqTier == null ? "release" : cqTier;
@@ -223,8 +217,7 @@ final class QcRunConfig {
                 timeoutMs, invariants, policyCqs, shaclShapes, shaclShapesPath, shaclPaths, iriPattern,
                 requiredNamespaces, requiredAnnotations, checkOwnership, policyGovernance,
                 disabledStructural, structuralSeverity, projectMode, requiredReasoner,
-                requiredOntologyIri, interoperability, projectGovernanceChecks, policyPrefixes,
-                evidencedExternalIris);
+                requiredOntologyIri, interoperability, projectGovernanceChecks, policyPrefixes);
         // The 25-argument constructor resets graphMode/cqTier/obfuscate/policy to their defaults, so
         // re-apply them: tightening the time budget must change ONLY the budget (a dropped policy made
         // test_suites/conflict_suites error and silently changed the CQ tier and graph mode).

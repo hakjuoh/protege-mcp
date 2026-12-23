@@ -91,33 +91,6 @@ class GovernanceQcServiceTest {
     }
 
     @Test
-    void evidencedExternalReuseExemptsOnlyVerifiedIrisInIriPolicy() throws Exception {
-        Fixture fixture = fixture();
-        OWLClass reused = fixture.data.getOWLClass(
-                IRI.create("http://purl.obolibrary.org/obo/UBERON_0000955"));
-        OWLClass unverified = fixture.data.getOWLClass(IRI.create("https://stranger.example/Term"));
-        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(reused));
-        fixture.manager.addAxiom(fixture.root, fixture.data.getOWLDeclarationAxiom(unverified));
-
-        GovernanceQcService.Result result = GovernanceQcService.evaluate(
-                fixture.root, Set.of(fixture.root, fixture.imported),
-                Pattern.compile("https://example\\.org/.*"), List.of("https://example.org/"),
-                List.of(), false, PolicyGovernanceService.Rules.empty(),
-                LocalDate.of(2026, 7, 19), List.of(),
-                Set.of("http://purl.obolibrary.org/obo/UBERON_0000955"), 25,
-                GovernanceQcService.Presentation.canonical());
-
-        assertEquals(QcStageVerdict.WARNING, result.execution().verdict());
-        assertEquals(1, count(result, "iri_policy"));
-        Map<String, Object> iriCheck = checks(result).stream()
-                .filter(row -> "iri_policy".equals(row.get("id")))
-                .findFirst().orElseThrow();
-        assertEquals(1, iriCheck.get("evidenced_reused_terms"));
-        assertTrue(iriCheck.get("examples").toString().contains("https://stranger.example/Term"));
-        assertFalse(iriCheck.get("examples").toString().contains("UBERON_0000955"));
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
     void emitsAuditedEntitiesByEntityTypeAndPerAnnotationCoverage() throws Exception {
         Fixture fixture = fixture();

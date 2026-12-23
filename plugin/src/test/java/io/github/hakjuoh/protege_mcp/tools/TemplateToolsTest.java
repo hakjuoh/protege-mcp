@@ -164,7 +164,6 @@ class TemplateToolsTest {
                 "extract_instances_from", Map.of("root_class", "http://example.org/Metric"),
                 "verify_against_ontology", true,
                 "targets", List.of(
-                        Map.of("format", "pattern_ir", "output", "templates/nested/metric.pattern.yaml"),
                         Map.of("format", "ottr",
                                 "output", "templates/nested/metric.stottr",
                                 "instances_output", "templates/nested/metric.instances.stottr"),
@@ -174,14 +173,13 @@ class TemplateToolsTest {
         Map<String, Object> body = structured(result);
         assertEquals(true, body.get("exported"), () -> String.valueOf(body));
         assertEquals("multi", body.get("format"));
-        assertTrue(Files.exists(project.resolve("templates/nested/metric.pattern.yaml")));
         assertTrue(Files.exists(project.resolve("templates/nested/metric.stottr")));
         assertTrue(Files.exists(project.resolve("templates/nested/metric.instances.stottr")));
         assertTrue(Files.exists(project.resolve("templates/nested/metric.tsv")));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> results = (List<Map<String, Object>>) body.get("results");
-        assertEquals(3, results.size());
+        assertEquals(2, results.size());
         for (Map<String, Object> r : results) {
             assertEquals(true, r.get("exported"), () -> "target failed: " + r);
             @SuppressWarnings("unchecked")
@@ -297,19 +295,6 @@ class TemplateToolsTest {
                 "change_set_id", freshPreview.get("change_set_id"),
                 "expected_revision", freshPreview.get("base_revision"))));
         assertEquals(true, commitBody.get("committed"), () -> String.valueOf(commitBody));
-
-        // Direct Pattern IR + bindings preview also commits cleanly.
-        Map<String, Object> patternPreview = structured(call(context, "preview_ontology_template", Map.of(
-                "pattern", Map.of(
-                        "id", "ex:QuickClass",
-                        "prefixes", Map.of("ex", "http://example.org/"),
-                        "parameters", List.of(Map.of("name", "id", "type", "owl:Class")),
-                        "entities", List.of(Map.of("role", "term", "iri", "{{id}}", "type", "class")),
-                        "axioms", List.of(Map.of("axiom_type", "subclass_of",
-                                "sub", "{{id}}", "super", "owl:Thing"))),
-                "bindings", Map.of("id", "ex:FromPattern"))));
-        assertEquals("pattern_ir", patternPreview.get("format"));
-        assertEquals(Boolean.TRUE, patternPreview.get("committable"), () -> String.valueOf(patternPreview));
     }
 
     @Test
@@ -749,18 +734,7 @@ class TemplateToolsTest {
         assertEquals(Boolean.FALSE, params.get(2).get("required"));
         assertEquals("\"default note\"@en", params.get(2).get("default"));
 
-        // 2. Pattern IR: columns is empty, templates exposes pattern signature + params
-        Map<String, Object> irInspected = structured(call(ctx, "inspect_ontology_template", Map.of(
-                "source", "templates/encoded_algorithm.pattern.yaml")));
-        assertEquals(Boolean.TRUE, irInspected.get("valid"), () -> String.valueOf(irInspected));
-        assertEquals(0, irInspected.get("column_count"));
-        List<Map<String, Object>> irTemplates = (List<Map<String, Object>>) irInspected.get("templates");
-        assertEquals(1, irTemplates.size(), () -> String.valueOf(irInspected));
-        assertEquals("encoded_algorithm", irTemplates.get(0).get("name"));
-        assertEquals("pattern", irTemplates.get(0).get("kind"));
-        assertEquals(2, irTemplates.get(0).get("parameter_count"));
-
-        // 3. ROBOT TSV: columns is populated, templates is empty
+        // 2. ROBOT TSV: columns is populated, templates is empty
         Map<String, Object> robotInspected = structured(call(ctx, "inspect_ontology_template", Map.of(
                 "source", "templates/encoded_algorithm.tsv")));
         assertEquals(Boolean.TRUE, robotInspected.get("valid"));

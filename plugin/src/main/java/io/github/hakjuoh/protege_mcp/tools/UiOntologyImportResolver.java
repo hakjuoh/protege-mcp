@@ -568,7 +568,6 @@ public final class UiOntologyImportResolver {
                             effectiveIri,
                             installedReasoners,
                             selectedReasoner,
-                            ProjectPolicyTemplate.GENERAL,
                             null);
             baseYaml = preview.yaml();
         } else {

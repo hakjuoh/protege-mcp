@@ -31,7 +31,6 @@ import io.github.hakjuoh.protege_mcp.core.audit.AuditFacts;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditLog;
 import io.github.hakjuoh.protege_mcp.core.audit.AuditSettings;
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
-import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
@@ -40,8 +39,6 @@ import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
-import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
-import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex;
@@ -172,7 +169,7 @@ public final class HeadlessToolService {
             Map<String, Object> rawResult = switch (tool) {
                 case HeadlessToolCatalog.SURFACE_TOOL -> surface(capabilities, activeProfile,
                         maxInboundBytes, maxOutboundBytes);
-                case "validate_project_policy" -> policyResult(loadPolicy());
+                case "get_project_policy" -> policyResult(loadPolicy());
                 case "get_reasoner_capabilities" -> reasonerCapabilities();
                 case "validate_rules" -> validateRules(args);
                 case "materialize_inferences" -> materializations.preview(args);
@@ -191,7 +188,6 @@ public final class HeadlessToolService {
                 case "run_release_gate" -> release(args, true);
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
-                case "export_grounding_signals" -> exportGroundingSignals(args);
                 case "summarize_ontology", "get_ontology_context",
                         "search_entities", "get_entity", "get_entity_context",
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
@@ -415,8 +411,7 @@ public final class HeadlessToolService {
         boolean obfuscate = bool(args, "obfuscate", false);
         HeadlessProjectQcService.Result result = HeadlessProjectQcService.run(
                 workspace(), reasonerFactory, limit, LocalDate.now(clock),
-                new HeadlessProjectQcService.Options(
-                        graphMode, obfuscate, EntailmentCacheKeyProvider.fromEnvironment()));
+                new HeadlessProjectQcService.Options(graphMode, obfuscate));
         return new LinkedHashMap<>(result.output());
     }
 
@@ -537,8 +532,6 @@ public final class HeadlessToolService {
                     yield SssomAlignmentTriageService.stage(candidateStore,
                             requiredString(args, "expected_candidate_revision"), sourcePath,
                             recordList(args.get("records")),
-                            io.github.hakjuoh.protege_mcp.sssom.MintCandidateRecord.fromRawList(
-                                    args.get("mint_candidates")),
                             initialMetadata(args),
                             stringMap(args.get("prefix_map"), "prefix_map"),
                             importMode(requiredString(args, "mode")), validation, entities, guard);
@@ -558,25 +551,14 @@ public final class HeadlessToolService {
                                 bool(args, "include_entity_context", false),
                                 string(args, "semantic_check")),
                         sessionWorkspace.activeOntologyOrNull());
-                case "commit_mapping_triage" -> {
-                    List<String> acceptMints = stringList(args.get("accept_mint_ids"), "accept_mint_ids");
-                    if (acceptMints != null && !acceptMints.isEmpty()) {
-                        throw new HeadlessExecutionException("mint_and_map_requires_live_editor",
-                                "accept_mint_ids requires a live writable Protégé ontology editor; "
-                                        + "use preview_change_set or live commit_mapping_triage.",
-                                Map.of("effects_prevented", true), false, null);
-                    }
-                    yield SssomAlignmentTriageService.commit(store,
-                            candidateStore, requiredString(args, "expected_mapping_revision"),
-                            requiredString(args, "expected_candidate_revision"),
-                            stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
-                            stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
-                            parseRejectReasons(args.get("reject_reasons")),
-                            List.of(),
-                            stringList(args.get("reject_mint_ids"), "reject_mint_ids"),
-                            initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
-                            validation, entities, guard);
-                }
+                case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
+                        candidateStore, requiredString(args, "expected_mapping_revision"),
+                        requiredString(args, "expected_candidate_revision"),
+                        stringList(args.get("accept_mapping_ids"), "accept_mapping_ids"),
+                        stringList(args.get("reject_mapping_ids"), "reject_mapping_ids"),
+                        parseRejectReasons(args.get("reject_reasons")),
+                        initialMetadata(args), stringMap(args.get("prefix_map"), "prefix_map"),
+                        validation, entities, guard);
                 default -> throw new IllegalArgumentException("Unknown mapping tool " + tool);
             };
         } catch (HeadlessExecutionException typed) {
@@ -860,49 +842,11 @@ public final class HeadlessToolService {
         return result;
     }
 
-    private Map<String, Object> exportGroundingSignals(Map<String, Object> args) throws IOException {
-        boolean dryRun = bool(args, "dry_run", true);
-        boolean overwrite = bool(args, "overwrite", false);
-        boolean confirm = bool(args, "confirm", false);
-        if (!dryRun && !confirm) {
-            throw new HeadlessExecutionException("confirmation_required",
-                    "export_grounding_signals with dry_run=false requires confirm=true.",
-                    Map.of("effects_prevented", true), false, null);
-        }
-        ProjectPolicy policy = loadPolicy();
-        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-            throw new HeadlessExecutionException("policy_invalid",
-                    "export_grounding_signals requires a valid project policy.",
-                    Map.of("effects_prevented", true), false, null);
-        }
-        Path root = policy.projectRoot().toRealPath();
-        String output = string(args, "output");
-        String expectedTargetDigest = string(args, "expected_target_digest");
-        Path source = GroundingSignalStore.resolveStorePath(policy, root);
-        Path dest = output == null ? source : confinedDestination(output, root);
-        List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
-        List<String> signalTypes = stringList(args.get("signal_types"), "signal_types");
-        Long sinceSequence = args.get("since_sequence") instanceof Number n ? n.longValue() : null;
-        String sinceExportDigest = string(args, "since_export_digest");
-        boolean reconcileActive = bool(args, "reconcile_active", false);
-        GroundingSignalStore.ReconciliationContext reconciliationContext = reconcileActive
-                ? GroundingSignalStore.ReconciliationContext
-                        .fromOntology(sessionWorkspace.activeOntologyOrNull())
-                        .withSssomStore(policy, root)
-                : null;
-        GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
-                root, source, dest, dryRun, overwrite, expectedTargetDigest, reuseEntries,
-                new GroundingSignalStore.ExportOptions(
-                        signalTypes, sinceSequence, sinceExportDigest, reconcileActive,
-                        reconciliationContext));
-        return exported.toMap(root);
-    }
-
     private Map<String, Object> inspectTemplate(Map<String, Object> args, Set<String> capabilities)
             throws IOException {
         try {
             ProjectPolicy policy = loadPolicy();
-            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, false);
+            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, false, false);
             org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
             Map<String, String> prefixes = collectTemplatePrefixes(policy, active);
             io.github.hakjuoh.protege_mcp.template.codec.TemplateContext ctx = active != null
@@ -955,7 +899,7 @@ public final class HeadlessToolService {
                         "Writing exported template files requires capability 'filesystem.project.write'.",
                         Map.of("effects_prevented", true), false, null);
             }
-            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, writesFile);
+            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, writesFile, true);
             Path root = resolved.projectRoot();
 
             org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
@@ -1051,7 +995,7 @@ public final class HeadlessToolService {
             throws IOException {
         try {
             ProjectPolicy policy = loadPolicy();
-            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, false);
+            TemplateInputResolution resolved = resolveTemplateInput(args, policy, capabilities, false, false);
             org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
             Map<String, String> prefixes = collectTemplatePrefixes(policy, active);
             io.github.hakjuoh.protege_mcp.template.codec.TemplateContext ctx = active != null
@@ -1138,13 +1082,19 @@ public final class HeadlessToolService {
     @SuppressWarnings("unchecked")
     private TemplateInputResolution resolveTemplateInput(
             Map<String, Object> args, ProjectPolicy policy, Set<String> capabilities,
-            boolean requireProjectRoot) throws IOException {
+            boolean requireProjectRoot, boolean allowPattern) throws IOException {
         String sourceArg = string(args, "source");
         String contentArg = string(args, "content");
-        Object patternObj = args.get("pattern");
+        Object patternObj = allowPattern ? args.get("pattern") : null;
+        if (!allowPattern && args.get("pattern") != null) {
+            throw new IllegalArgumentException(
+                    "'pattern' is only supported by export_ontology_template; provide 'source' or 'content' in stOTTR or ROBOT TSV/CSV format.");
+        }
         int provided = (sourceArg != null ? 1 : 0) + (contentArg != null ? 1 : 0) + (patternObj != null ? 1 : 0);
         if (provided != 1) {
-            throw new IllegalArgumentException("Provide exactly one of 'source', 'content', or 'pattern'.");
+            throw new IllegalArgumentException(allowPattern
+                    ? "Provide exactly one of 'source', 'content', or 'pattern'."
+                    : "Provide exactly one of 'source' or 'content'.");
         }
         boolean needsFileRead = sourceArg != null;
         List<Object> rawLibs = args.get("libraries") instanceof List<?> l ? new ArrayList<>(l) : List.of();

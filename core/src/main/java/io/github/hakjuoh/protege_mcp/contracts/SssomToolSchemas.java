@@ -144,10 +144,6 @@ public final class SssomToolSchemas {
                 properties.put("records", Map.of("type", "array", "items", stringMap(128),
                         "minItems", 1, "maxItems", 5_000,
                         "description", "Inline SSSOM candidate mapping rows to stage (alternative to source)."));
-                properties.put("mint_candidates", Map.of("type", "array",
-                        "items", Map.of("type", "object", "additionalProperties", true),
-                        "minItems", 1, "maxItems", 1_000,
-                        "description", "Optional candidate new-term minting proposals to stage alongside mappings."));
                 properties.put("mapping_set_id", described(string(1, 4096),
                         "Optional mapping_set_id IRI when creating a new candidate store."));
                 properties.put("license", described(string(1, 4096),
@@ -201,10 +197,6 @@ public final class SssomToolSchemas {
                         "Candidate mapping IDs to reject and remove from the candidate store."));
                 properties.put("reject_reasons", Map.of("type", "object", "maxProperties", 5_000,
                         "description", "Optional map of rejected candidate IDs to human-readable rejection rationales."));
-                properties.put("accept_mint_ids", described(array(string(1, 65_536), 1_000),
-                        "Staged mint candidate IDs to accept."));
-                properties.put("reject_mint_ids", described(array(string(1, 65_536), 1_000),
-                        "Staged mint candidate IDs to reject."));
                 properties.put("mapping_set_id", described(string(1, 4096),
                         "Optional mapping_set_id IRI when initializing a new canonical mapping store."));
                 properties.put("license", described(string(1, 4096),
@@ -262,7 +254,6 @@ public final class SssomToolSchemas {
             properties.put("backup_path", path("Verified previous candidate backup."));
             properties.put("mode", Map.of("type", "string", "enum", List.of("replace", "merge")));
             properties.put("source_records", integer(0, 100_000));
-            properties.put("mint_candidate_count", integer(0, 100_000));
             validationProperties(properties, required);
             required.addAll(0, List.of("committed", "path", "previous_candidate_revision",
                     "candidate_revision", "record_count", "bytes", "mode", "source_records"));
@@ -295,7 +286,6 @@ public final class SssomToolSchemas {
             properties.put("has_more", Map.of("type", "boolean"));
             properties.put("next_cursor", string(1, 128));
             properties.put("semantic_findings", array(semanticFindingSchema(), 200));
-            properties.put("mint_candidates", array(mintCandidateSchema(), 1_000));
             required.addAll(List.of("mapping_path", "candidates_path", "mapping_exists",
                     "candidates_exists", "mapping_revision", "candidate_revision",
                     "canonical_valid", "candidate_valid", "total_candidates",
@@ -318,9 +308,6 @@ public final class SssomToolSchemas {
             properties.put("canonical_record_count", integer(0, 100_000));
             properties.put("mapping_backup_path", path("Verified previous canonical backup."));
             properties.put("candidate_backup_path", path("Verified previous candidate backup."));
-            properties.put("minted_count", integer(0, 100_000));
-            properties.put("rejected_mint_count", integer(0, 100_000));
-            properties.put("accepted_mints", array(mintCandidateSchema(), 1_000));
             validationProperties(properties, required);
             required.addAll(0, List.of("committed", "mapping_path", "candidates_path",
                     "previous_mapping_revision", "mapping_revision",
@@ -439,21 +426,6 @@ public final class SssomToolSchemas {
             required.addAll(List.of("recommended", "status", "reason"));
         }
         return object(properties, required);
-    }
-
-    private static Map<String, Object> mintCandidateSchema() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("mint_id", string(1, 65_536));
-        properties.put("label", string(0, 65_536));
-        properties.put("proposed_iri", string(0, 65_536));
-        properties.put("parent_iri", string(0, 65_536));
-        properties.put("definition", string(0, 65_536));
-        properties.put("mapping_id", string(0, 65_536));
-        properties.put("subject_id", string(0, 65_536));
-        properties.put("predicate_id", string(0, 65_536));
-        properties.put("confidence", Map.of("type", "number"));
-        properties.put("metadata", Map.of("type", "object", "additionalProperties", Map.of("type", "string")));
-        return object(properties, List.of("mint_id"));
     }
 
     private static Map<String, Object> semanticFindingSchema() {

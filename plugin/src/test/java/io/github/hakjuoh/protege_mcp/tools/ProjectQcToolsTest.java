@@ -452,8 +452,7 @@ class ProjectQcToolsTest {
     void registersPolicyToolsWithOptionalPaths() {
         ToolRegistry registry = new ToolRegistry();
         ProjectPolicyTools.register(registry, new ToolContext(null, null));
-        assertEquals(List.of("get_project_policy", "validate_project_policy", "run_project_qc",
-                        "write_project_policy_template", "write_project_policy"),
+        assertEquals(List.of("get_project_policy", "run_project_qc", "write_project_policy"),
                 registry.build().stream().map(s -> s.tool().name()).toList());
         registry.build().forEach(spec -> assertFalse(
                 ((List<?>) spec.tool().inputSchema().getOrDefault("required", List.of()))

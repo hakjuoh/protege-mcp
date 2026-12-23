@@ -69,9 +69,6 @@ public final class EntityVocabulary {
             "http://www.w3.org/2000/01/rdf-schema#",
             "http://www.w3.org/2001/XMLSchema#"};
 
-    private static final String[] TOOL_INTERNAL = {
-            "https://hakjuoh.github.io/protege-mcp/"};
-
     private static final String[] WELL_KNOWN = {
             "http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/",
             "http://www.w3.org/2004/02/skos/core#", "http://xmlns.com/foaf/0.1/",
@@ -421,9 +418,6 @@ public final class EntityVocabulary {
         }
         String iri = entity.getIRI().toString();
         for (String prefix : RESERVED) {
-            if (iri.startsWith(prefix)) return true;
-        }
-        for (String prefix : TOOL_INTERNAL) {
             if (iri.startsWith(prefix)) return true;
         }
         if (entity.isOWLAnnotationProperty()) {

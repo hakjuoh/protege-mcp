@@ -63,17 +63,14 @@ mappings:
     skos:narrowMatch: error
   many_to_one_rules: []
 
-grounding_signals:
-  path: .protege-mcp/grounding-signals.jsonl
-
 validation:
   required_stages: [structural, governance, shacl, cqs, conflict_suites]
   fail_on: error
   shacl:
     paths: [shacl/entry-shapes.ttl]
   competency_questions:
-    convention: sidecar-manifest
-    path: cqs/cqs.json
+    convention: robot-sparql-dir
+    path: cqs
     tier: release
     graph_mode: both
   conflict_suites:

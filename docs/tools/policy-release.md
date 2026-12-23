@@ -27,14 +27,15 @@ namespace ownership, import cycles, and loaded import identity conflicts.
 
 ## `get_project_policy`
 
-Discover and return the effective project policy. An explicit local `policy_path` wins; otherwise the tool
+Discover, return, and validate the effective project policy. An explicit local `policy_path` wins; otherwise the tool
 walks from the active ontology document upward for `.protege-mcp/project.yaml`. It strictly parses YAML,
-dispatches strict policy schema v1, v2, or v3, applies versioned deterministic defaults, and checks installed
-required reasoners, CURIEs/regexes, referenced files, v3 workspace bindings, project-root confinement,
+validates against the policy schema, applies deterministic defaults, and checks installed
+required reasoners, CURIEs/regexes, referenced files, workspace bindings, project-root confinement,
 and symlink escapes. Policy validation is project-scoped, so switching the active ontology does not
 invalidate the policy solely because its IRI differs from `root_ontology`. With the
 default preferences, no policy is a compatible interactive state: `policy_loaded=false` and
-`path_mode=legacy_local_admin_unrestricted` are reported explicitly. When **Allow unrestricted
+`path_mode=legacy_local_admin_unrestricted` are reported explicitly (pass `require_policy=true` to treat
+an absent policy as `valid=false` with a structured `policy_not_found` error). When **Allow unrestricted
 local-admin paths when no project policy is loaded** is disabled in Settings ▸ MCP, the same state
 reports `path_mode=policy_required` and every caller-selected path or document URL is refused until a
 policy loads (saves and sidecars derived from the already-open document still work). *Read-only.*
@@ -44,6 +45,7 @@ policy loads (saves and sidecars derived from the already-open document still wo
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `policy_path` | string | no | discovered | Explicit local `project.yaml`; no URL schemes. |
+| `require_policy` | boolean | no | `false` | When `true`, report `valid=false` with `policy_not_found` if no policy is discovered. |
 
 **Returns**
 
@@ -56,122 +58,45 @@ policy loads (saves and sidecars derived from the already-open document still wo
 - `policy_digest`: SHA-256 over canonical effective policy data (comments/key order do not change it).
 - `plugin_version`: the policy's authored plugin version range.
 - `policy`: effective policy object with deterministic defaults.
-- `migration`: for valid v1 policies, an out-of-band v1→v2 recommendation including the enabled
-  feature blocks and explicit `automatic_write=false` / `diagnostic_affects_digest=false`; absent for v2.
 - `resolved_assets`: paths grouped as modules/import lock/invariants/SHACL/CQs/release output and an existing
-  v2 SSSOM `mapping_store` (an absent sidecar is omitted until a mapping mutation creates it).
+  SSSOM `mapping_store` (an absent sidecar is omitted until a mapping mutation creates it).
 - `errors` / `warnings`: structured `{severity, code, path?, message}` validation issues.
-
----
-
-## `validate_project_policy`
-
-Run the same strict discovery, schema, semantic, reasoner, and filesystem validation as
-`get_project_policy`, but require a policy: no discovered/explicit file makes `valid=false` with a structured
-`policy_not_found` error. It never edits the YAML or ontology. Arguments and return fields are identical to
-`get_project_policy`.
-
-**Returns**
-
-- `policy_loaded`: whether a policy file was found and read.
-- `valid`: the validation verdict.
-- `discovery`: how the policy was located.
-- `path_mode`: explicit or discovered.
-- `active_ontology_iri`: the ontology the policy was resolved against.
-- `policy_path`: the resolved policy file.
-- `project_root`: the effective project root.
-- `policy_digest`: canonical digest of the effective policy.
-- `plugin_version`: its authored plugin version range.
-- `policy`: the effective (defaulted) policy object.
-- `migration`: the non-mutating v1→v2 recommendation when the loaded policy is v1; absent for v2.
-- `resolved_assets`: the validation assets the policy references.
-- `errors`: structured validation errors.
-- `warnings`: non-fatal issues.
-
----
-
-## `write_project_policy_template`
-
-Generate a commented, schema-valid **starter** `.protege-mcp/project.yaml` to review and commit like
-source code. This scaffolds a **new** policy file — it never mutates the ontology or an existing policy in
-place. The required blocks (`version`, `project_id`, `root_ontology`, `interoperability`) use the saved
-active ontology document, and the writer creates matching minimal RO-Crate metadata when it is absent.
-Safe defaults are filled in (filesystem/network **deny**, unlocked imports, and the base QC stages).
-When one installed reasoner is uniquely selectable, it is named and the reasoner stage is required;
-otherwise both are omitted with an explanatory comment. Every asset-referencing optional block
-(prefixes, modules, annotations, `iri_policy`, lifecycle, invariants/shacl/competency-questions, the
-imports lockfile, release) remains commented out. The generated policy is validated before return and
-normally reports `valid=true` immediately. The write honors Protégé's
-**read-only** mode and the **confirm-write** gate, requires the `filesystem:project:write` capability,
-resolves the target under `project_root` (default `.protege-mcp/project.yaml` beside the active
-document), and lands atomically via a temp-file rename. `overwrite=false` refuses an existing file with
-`error_code: policy_exists` and writes nothing.
-
-The template declares `plugin_version: ">=<running plugin version>"` (for example `">=0.9.0"`) and emits reviewed,
-bounded `external_terms`, `mappings`, `jobs`, and `materialization` blocks plus physical workspace membership
-and ontology/document bindings. Provider endpoints and credential bindings are deliberately not written
-because they are owner-local configuration.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `path` | string | no | `.protege-mcp/project.yaml` beside the document | Explicit project-relative or absolute policy path to write. |
-| `project_id` | string | no | derived from the sanitized `project_root` directory name, falling back to the ontology IRI's last segment, else `my-project` | Project identifier written into the template. |
-| `profile` | string | no | `general` | Preset/style id: `general`, `obo`, `iof` (IOF Release 202502+), `iof-202401` (IOF Release 202401 / pre-202502 IRI layout), or a custom preset id from `.protege-mcp/policy-presets/*.yaml`. Uses the saved active ontology and includes a reasoner only when unambiguous. |
-| `preset` | string | no | — | Alias for `profile` (`general`, `obo`, `iof`, `iof-202401`, or custom preset id). |
-| `overwrite` | boolean | no | `false` | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
-
-**Returns**
-
-- `written`: `true` when the template landed, `false` on a refusal.
-- `path`: the canonical path the template was written to.
-- `project_id`: the identifier written into the template.
-- `profile`: the emitted preset/profile id (`general`, `obo`, `iof`, `iof-202401`, or custom preset id).
-- `plugin_version`: the emitted plugin version range (for example `">=0.9.0"`).
-- `bytes`: the size in bytes of the written file.
-- `sha256`: the SHA-256 of the written bytes.
-- `valid`, `errors`, `warnings`: the immediate validation outcome.
-- `root_artifact`, `metadata_path`, `metadata_created`: the saved ontology artifact and matching
-  RO-Crate metadata setup.
-- `external_catalog_imports` (optional): local `../` mappings discovered in a sibling `catalog-v001.xml` that resolve outside `project_root`.
-- `recommended_project_root` (optional): common parent directory suggested when `external_catalog_imports` are detected.
-- `validation_hint`: the ordered review and validation guidance (including parent-root guidance when sibling catalog imports point outside `project_root`).
-- `note`: a reminder to review and commit the valid generated file.
-- `error_code`: `policy_exists` when a file already exists and `overwrite` is false, or
-  `policy_invalid` when the combined template and existing metadata cannot validate. In both cases
-  `written` is false and the policy is unchanged.
 
 ---
 
 ## `write_project_policy`
 
-Write or update a `.protege-mcp/project.yaml` file from complete authored YAML or a recursive partial
-patch. Patch objects merge recursively, arrays and scalars replace, and `null` removes a field. Only
-affected top-level sections are rendered again, so comments, ordering, and bytes everywhere else are
-preserved. When patch mode finds no policy, it builds the same valid v3 starter and matching minimal
-RO-Crate metadata as `write_project_policy_template` in memory, applies the patch, and publishes only
-after the combined candidate validates. An invalid candidate leaves an existing policy unchanged, or
-leaves no generated policy/metadata behind on a fresh project. The write is authorized
+Write, patch, or scaffold a `.protege-mcp/project.yaml` file. Pass exactly one of `yaml` (replace the
+complete authored document), `patch` (recursive partial update), or `scaffold=true` (generate a commented,
+schema-valid neutral starter policy and matching RO-Crate metadata when absent). Patch objects merge
+recursively, arrays and scalars replace, and `null` removes a field. Only affected top-level sections are
+rendered again, so comments, ordering, and bytes everywhere else are preserved. When patch mode finds no
+policy, it builds the same neutral starter and matching minimal RO-Crate metadata in memory, applies the
+patch, and publishes only after the combined candidate validates. An invalid candidate leaves an existing
+policy unchanged, or leaves no generated policy/metadata behind on a fresh project. The write is authorized
 like every other file-writing tool (read-only mode, the confirm-write gate, the
 `filesystem:project:write` capability, and canonical containment under `project_root`). The written
 policy is validated immediately and the parsed outcome is returned.
 
-`overwrite=false` refuses an existing file with `error_code: policy_exists` and writes nothing.
+`overwrite=false` (the default for `scaffold=true`) refuses an existing file with
+`error_code: policy_exists` and writes nothing.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `yaml` | string | conditional | — | Complete authored policy YAML. Mutually exclusive with `patch`. |
-| `patch` | object | conditional | — | Recursive partial update for any policy field. Mutually exclusive with `yaml`; scaffolds v3 internally when no policy exists. |
+| `yaml` | string | conditional | — | Complete authored policy YAML. Mutually exclusive with `patch` and `scaffold`. |
+| `patch` | object | conditional | — | Recursive partial update for any policy field. Mutually exclusive with `yaml` and `scaffold`; scaffolds a starter internally when no policy exists. |
+| `scaffold` | boolean | conditional | `false` | When `true`, generate a commented, schema-valid neutral starter `.protege-mcp/project.yaml` (and matching RO-Crate metadata when absent). Mutually exclusive with `yaml` and `patch`. |
+| `project_id` | string | no | derived | Optional project identifier used when `scaffold=true`. |
 | `path` | string | no | `.protege-mcp/project.yaml` beside the document | Explicit project-relative or absolute policy path to write. |
-| `overwrite` | boolean | no | `true` | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
+| `overwrite` | boolean | no | `true` (`false` when `scaffold=true`) | Replace an existing file; otherwise an existing target is refused with `policy_exists`. |
 
 **Returns**
 
 - `written`: `true` when the policy landed, `false` on a refusal.
 - `path`: the canonical path the policy was written to.
+- `project_id`: identifier written when `scaffold=true`.
 - `bytes`: the size in bytes of the written file.
 - `sha256`: the SHA-256 of the written bytes.
 - `policy_loaded`: whether the written policy file was read back.
@@ -180,14 +105,17 @@ policy is validated immediately and the parsed outcome is returned.
 - `plugin_version`: its authored plugin version range.
 - `errors`: structured validation errors.
 - `warnings`: non-fatal validation issues.
-- `update_mode`: `replace` or `patch`.
-- `preserved_existing_content`: `true` when patching an existing policy; `false` for a fresh scaffold.
-- `created_from_template`: `true` when patch mode created the v3 starter internally because no policy existed.
-- `metadata_path`, `metadata_created`: returned for the fresh-project patch path.
+- `update_mode`: `replace`, `patch`, or `scaffold`.
+- `preserved_existing_content`: `true` when patching an existing policy; `false` for a fresh scaffold or replacement.
+- `created_from_template`: `true` when `scaffold=true` or patch mode created a starter internally because no policy existed.
+- `root_artifact`: saved ontology artifact path when `scaffold=true`.
+- `metadata_path`, `metadata_created`: returned for scaffold and fresh-project patch writes.
+- `external_catalog_imports`, `recommended_project_root`: optional catalog-boundary diagnostics when `scaffold=true`.
+- `validation_hint`: review guidance when `scaffold=true`.
 - `error_code`: `policy_exists` when overwrite is refused, `policy_invalid` when validation rejects
   a candidate, or `policy_changed` when the source changed while a patch was being prepared. None of
   these cases modifies the existing file.
-- `note`: an explanation for a refusal.
+- `note`: an explanation or review reminder.
 
 ---
 
@@ -339,10 +267,8 @@ clock; `prepare_release` stamps the real `created_at`. *Read-only.*
 Produce the release bundle once `run_release_gate` passes. It re-runs the full release gate and, only on
 `gate=pass`, computes the verified ontology serialization, the `manifest.json`, the four reports
 (`reports/qc.json`, `reports/qc.md`, `reports/qc.xml`, `reports/qc.sarif`), the RO-Crate
-`ro-crate-metadata.json`, `reports/diff.json` when a baseline is given, and opt-in policy artifacts when
-enabled in `.protege-mcp/project.yaml`: `release.include_mappings` (copies the canonical SSSOM store),
-`release.include_grounding_signals` (`signals/grounding-signals.jsonl`), and `release.emit_reindex_delta`
-(`reports/reindex-delta.json`). A gate that does not pass is
+`ro-crate-metadata.json`, `reports/diff.json` when a baseline is given, and the opt-in policy artifact
+`release.include_mappings` (copies the canonical SSSOM store) when enabled in `.protege-mcp/project.yaml`. A gate that does not pass is
 refused with structured findings and **no writes**. **Dry run by default:** `dry_run=true` returns the
 manifest, reports, and crate content inline (bounded) and writes nothing. `dry_run=false` honors
 Protégé's **read-only** mode and the **confirm-writes** gate, then writes every artifact atomically into

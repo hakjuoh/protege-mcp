@@ -10,8 +10,7 @@ import java.util.Set;
 public final class ExternalTermToolSchemas {
 
     public static final Set<String> NAMES = Set.of(
-            "search_external_terms", "inspect_external_term", "propose_term_reuse",
-            "accept_reuse_proposal");
+            "search_external_terms", "inspect_external_term");
 
     private ExternalTermToolSchemas() {
     }
@@ -19,28 +18,12 @@ public final class ExternalTermToolSchemas {
     public static Map<String, Object> input(String name) {
         requireName(name);
         Map<String, Object> properties = new LinkedHashMap<>();
-        if ("accept_reuse_proposal".equals(name)) {
-            properties.put("proposal_id", described(proposalId(),
-                    "Identifier of the pending reuse proposal returned by propose_term_reuse."));
-            properties.put("proposal_fingerprint", described(digest(),
-                    "SHA-256 fingerprint of the proposal payload to verify integrity before acceptance."));
-            properties.put("confirm", Map.of("type", "boolean", "const", true,
-                    "description", "Required confirmation flag (must be true) to accept and apply the reuse proposal."));
-            properties.put("policy_path", described(string(1, 4096),
-                    "Optional explicit project policy path governing reuse and mapping writes."));
-            properties.put("mapping_set_id", described(absoluteIri(),
-                    "Optional SSSOM mapping_set_id IRI used when initializing a new mapping store."));
-            properties.put("license", described(absoluteIri(),
-                    "Optional license IRI recorded when initializing a new mapping store."));
-            return object(properties,
-                    List.of("proposal_id", "proposal_fingerprint", "confirm"));
-        }
         properties.put("provider_id", described(identifier(),
                 "Exact enabled external_terms.providers[].id from project policy. This tool input "
                 + "is named provider_id, but the policy row field is id (not provider_id). If the "
                 + "provider is absent, call get_project_policy, then write_project_policy once with "
-                + "a patch containing the complete replacement providers array, and validate once; "
-                + "do not infer endpoints, credentials, or provider configuration from local files."));
+                + "a patch containing the complete replacement providers array; do not infer "
+                + "endpoints, credentials, or provider configuration from local files."));
         properties.put("policy_path", described(string(1, 4096),
                 "Optional explicit project policy path. Normally omit it so project policy is "
                 + "discovered from the active ontology."));
@@ -70,32 +53,12 @@ public final class ExternalTermToolSchemas {
         properties.put("ontology", described(identifier(),
                 "Target ontology identifier within the selected external provider."));
         properties.put("iri", described(absoluteIri(),
-                "Absolute IRI of the external term to inspect or propose for reuse."));
+                "Absolute IRI of the external term to inspect."));
         properties.put("language", described(language(),
                 "Optional BCP 47 language preference for term labels and definitions."));
-        if ("inspect_external_term".equals(name)) {
-            properties.put("fresh", Map.of("type", "boolean",
-                    "description", "When true, bypass the local cache and fetch a fresh record from the provider (default false)."));
-            return object(properties, List.of("provider_id", "ontology", "iri"));
-        }
-        properties.put("term_fingerprint", Map.of(
-                "type", "string", "pattern", "^sha256:[0-9a-f]{64}$",
-                "description", "Stable term-content fingerprint from direct inspection."));
-        properties.put("action", Map.of("type", "string", "enum",
-                List.of("reuse_iri", "add_mapping", "mint_local_with_mapping"),
-                "description", "Proposed reuse action: reuse_iri directly, add_mapping to an existing local entity, or mint_local_with_mapping."));
-        properties.put("mapping", described(mapping(),
-                "SSSOM mapping specification (required for add_mapping and mint_local_with_mapping)."));
-        properties.put("local_entity", described(localEntity(),
-                "New local entity specification to mint alongside the mapping (required for mint_local_with_mapping)."));
-        List<String> base = List.of("provider_id", "ontology", "iri",
-                "term_fingerprint", "action");
-        Map<String, Object> schema = new LinkedHashMap<>(object(properties, base));
-        schema.put("oneOf", List.of(
-                proposalMode("reuse_iri", List.of(), "mapping", "local_entity"),
-                proposalMode("add_mapping", List.of("mapping"), "local_entity"),
-                proposalMode("mint_local_with_mapping", List.of("mapping", "local_entity"))));
-        return ImmutableJson.map(schema);
+        properties.put("fresh", Map.of("type", "boolean",
+                "description", "When true, bypass the local cache and fetch a fresh record from the provider (default false)."));
+        return object(properties, List.of("provider_id", "ontology", "iri"));
     }
 
     public static Map<String, Object> output(String name) {
@@ -120,256 +83,9 @@ public final class ExternalTermToolSchemas {
                     mode(Map.of(), List.of(), "next_cursor", "cursor_expires_in_seconds")));
             return ImmutableJson.map(schema);
         }
-        if ("inspect_external_term".equals(name)) {
-            properties.put("result", providerResult());
-            properties.put("cache_hit", Map.of("type", "boolean"));
-            return object(properties, List.of("result", "cache_hit"));
-        }
-        if ("accept_reuse_proposal".equals(name)) return acceptanceOutput();
-        properties.put("proposal_id", proposalId());
-        properties.put("expires_in_seconds", Map.of("type", "integer", "const", 900));
-        properties.put("proposal", proposal());
-        return object(properties, List.of("proposal_id", "expires_in_seconds", "proposal"));
-    }
-
-    private static Map<String, Object> acceptanceOutput() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("proposal_id", proposalId());
-        properties.put("proposal_fingerprint", digest());
-        properties.put("status", Map.of("type", "string",
-                "enum", List.of("accepted", "partial")));
-        properties.put("action", Map.of("type", "string", "enum",
-                List.of("reuse_iri", "add_mapping", "mint_local_with_mapping")));
-        properties.put("committed", Map.of("type", "boolean"));
-        properties.put("interactive_confirmation", Map.of("type", "boolean"));
-        properties.put("receipt", reuseReceipt());
-        properties.put("mapping", mappingMutation());
-        properties.put("mint_receipt", mintReceipt());
-        properties.put("continuation", mintContinuation());
-        properties.put("mapping_error", mappingError());
-        List<String> base = List.of("proposal_id", "proposal_fingerprint",
-                "status", "action", "committed", "interactive_confirmation");
-        Map<String, Object> schema = new LinkedHashMap<>(object(properties, base));
-        schema.put("oneOf", List.of(
-                acceptanceMode("reuse_iri", "accepted", false,
-                        List.of("receipt"), "mapping", "mint_receipt", "continuation",
-                        "mapping_error"),
-                acceptanceMode("add_mapping", "accepted", null,
-                        List.of("mapping"), "receipt", "mint_receipt", "continuation",
-                        "mapping_error"),
-                acceptanceMode("mint_local_with_mapping", "accepted", true,
-                        List.of("mapping", "mint_receipt"), "receipt", "continuation",
-                        "mapping_error"),
-                acceptanceMode("mint_local_with_mapping", "partial", true,
-                        List.of("mint_receipt", "continuation", "mapping_error"),
-                        "receipt", "mapping")));
-        return ImmutableJson.map(schema);
-    }
-
-    private static Map<String, Object> acceptanceMode(
-            String action, String status, Boolean committed, List<String> extras,
-            String... forbidden) {
-        Map<String, Object> variant = new LinkedHashMap<>();
-        variant.put("action", Map.of("type", "string", "const", action));
-        variant.put("status", Map.of("type", "string", "const", status));
-        if (committed != null) {
-            variant.put("committed", Map.of("type", "boolean", "const", committed));
-        }
-        return mode(variant, extras, forbidden);
-    }
-
-    private static Map<String, Object> reuseReceipt() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("provider_id", identifier());
-        properties.put("source_ontology", identifier());
-        properties.put("entity_iri", absoluteIri());
-        properties.put("term_fingerprint", digest());
-        properties.put("model_revision", modelRevision());
-        properties.put("mapping_revision", digest());
-        properties.put("policy_digest", digest());
-        properties.put("target_fingerprint", digest());
-        return object(properties, List.copyOf(properties.keySet()));
-    }
-
-    private static Map<String, Object> mappingMutation() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("committed", Map.of("type", "boolean"));
-        properties.put("path", string(1, 16_384));
-        properties.put("previous_mapping_revision", digest());
-        properties.put("mapping_revision", digest());
-        properties.put("record_count", integer(0, 100_000));
-        properties.put("bytes", integer(0, 67_108_864));
-        properties.put("backup_path", string(1, 16_384));
-        properties.put("valid", Map.of("type", "boolean"));
-        properties.put("error_count", integer(0, Integer.MAX_VALUE));
-        properties.put("warning_count", integer(0, Integer.MAX_VALUE));
-        properties.put("findings_truncated", Map.of("type", "boolean"));
-        return object(properties, List.of("committed", "path", "previous_mapping_revision",
-                "mapping_revision", "record_count", "bytes", "valid", "error_count",
-                "warning_count", "findings_truncated"));
-    }
-
-    private static Map<String, Object> mintReceipt() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("proposal_fingerprint", digest());
-        properties.put("entity_iri", absoluteIri());
-        properties.put("base_revision", modelRevision());
-        properties.put("minted_revision", modelRevision());
-        properties.put("mapping_set_id", absoluteIri());
-        properties.put("mapping_set_license", absoluteIri());
-        properties.put("configured_policy_path", string(1, 4096));
-        properties.put("receipt_fingerprint", digest());
-        return object(properties, List.of("proposal_fingerprint", "entity_iri",
-                "base_revision", "minted_revision", "receipt_fingerprint"));
-    }
-
-    private static Map<String, Object> mintContinuation() {
-        Map<String, Object> retryArguments = new LinkedHashMap<>();
-        retryArguments.put("proposal_id", proposalId());
-        retryArguments.put("proposal_fingerprint", digest());
-        retryArguments.put("confirm", Map.of("type", "boolean", "const", true));
-        retryArguments.put("policy_path", string(1, 4096));
-        retryArguments.put("mapping_set_id", absoluteIri());
-        retryArguments.put("license", absoluteIri());
-        Map<String, Object> retry = new LinkedHashMap<>();
-        retry.put("tool", Map.of("type", "string", "const", "accept_reuse_proposal"));
-        retry.put("arguments", object(retryArguments,
-                List.of("proposal_id", "proposal_fingerprint", "confirm")));
-
-        Map<String, Object> manualArguments = new LinkedHashMap<>();
-        manualArguments.put("expected_mapping_revision", digest());
-        manualArguments.put("mapping", mapping());
-        manualArguments.put("mapping_set_id", absoluteIri());
-        manualArguments.put("license", absoluteIri());
-        manualArguments.put("confirm", Map.of("type", "boolean", "const", true));
-        manualArguments.put("policy_path", string(1, 4096));
-        Map<String, Object> manual = new LinkedHashMap<>();
-        manual.put("tool", Map.of("type", "string", "const", "add_mapping"));
-        manual.put("arguments", object(manualArguments,
-                List.of("expected_mapping_revision", "mapping", "confirm")));
-
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("retry", object(retry, List.of("tool", "arguments")));
-        properties.put("manual_recovery", object(manual, List.of("tool", "arguments")));
-        return object(properties, List.of("retry", "manual_recovery"));
-    }
-
-    private static Map<String, Object> mappingError() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("code", string(1, 128));
-        properties.put("message", string(1, 2_048));
-        properties.put("retryable", Map.of("type", "boolean"));
-        properties.put("details", Map.of(
-                "type", "object",
-                "propertyNames", Map.of("type", "string",
-                        "pattern", "^[a-z][a-z0-9_]{0,127}$"),
-                "additionalProperties", Map.of("oneOf", List.of(
-                        string(0, 2_048), Map.of("type", "boolean"),
-                        integer(Long.MIN_VALUE, Long.MAX_VALUE)))));
-        return object(properties, List.copyOf(properties.keySet()));
-    }
-
-    private static Map<String, Object> proposal() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("provider_result", providerResult());
-        properties.put("input_identity", inputIdentity());
-        properties.put("action", Map.of("type", "string", "enum",
-                List.of("reuse_iri", "add_mapping", "mint_local_with_mapping")));
-        properties.put("suggested_operations", suggestedOperations());
-        properties.put("proposal_fingerprint", digest());
-        Map<String, Object> schema = new LinkedHashMap<>(object(properties,
-                List.of("provider_result", "input_identity", "action",
-                        "suggested_operations", "proposal_fingerprint")));
-        schema.put("oneOf", List.of(
-                proposalOutputMode("reuse_iri", List.of("entity_iri"), "mapping", "entity"),
-                proposalOutputMode("add_mapping", List.of("mapping"), "entity_iri", "entity"),
-                proposalOutputMode("mint_local_with_mapping", List.of("entity", "mapping"), "entity_iri")));
-        return ImmutableJson.map(schema);
-    }
-
-    private static Map<String, Object> inputIdentity() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("provider_id", identifier());
-        properties.put("profile", identifier());
-        properties.put("source_ontology", identifier());
-        properties.put("entity_iri", absoluteIri());
-        properties.put("language", language());
-        properties.put("term_fingerprint", digest());
-        properties.put("result_fingerprint", digest());
-        properties.put("model_revision", modelRevision());
-        properties.put("mapping_revision", digest());
-        properties.put("policy_digest", digest());
-        properties.put("target_identity", targetIdentity());
-        properties.put("input_fingerprint", digest());
-        return object(properties, List.copyOf(properties.keySet()));
-    }
-
-    private static Map<String, Object> targetIdentity() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("project_root_fingerprint", digest());
-        properties.put("policy_source_fingerprint", digest());
-        properties.put("mapping_target_fingerprint", digest());
-        properties.put("mapping_exists", Map.of("type", "boolean"));
-        properties.put("target_fingerprint", digest());
-        return object(properties, List.copyOf(properties.keySet()));
-    }
-
-    private static Map<String, Object> modelRevision() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("workspace_id", string(1, 128));
-        properties.put("session_revision", integer(0, Long.MAX_VALUE));
-        properties.put("semantic_fingerprint", digest());
-        properties.put("document_fingerprint", digest());
-        return object(properties, List.copyOf(properties.keySet()));
-    }
-
-    private static Map<String, Object> suggestedOperations() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("entity_iri", absoluteIri());
-        properties.put("mapping", mapping());
-        properties.put("entity", localEntity());
-        return object(properties, List.of());
-    }
-
-    private static Map<String, Object> proposalOutputMode(
-            String action, List<String> requiredOps, String... forbiddenOps) {
-        Map<String, Object> variant = new LinkedHashMap<>();
-        variant.put("action", Map.of("type", "string", "const", action));
-        variant.put("suggested_operations", mode(Map.of(), requiredOps, forbiddenOps));
-        return mode(variant, List.of("action", "suggested_operations"));
-    }
-
-    private static Map<String, Object> localEntity() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("iri", absoluteIri());
-        properties.put("type", Map.of("type", "string", "enum", List.of(
-                "class", "object_property", "data_property", "annotation_property",
-                "named_individual", "datatype")));
-        properties.put("labels", array(localizedText(), 1, 16));
-        return object(properties, List.of("iri", "type", "labels"));
-    }
-
-    private static Map<String, Object> mapping() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("subject_id", string(1, 65_536));
-        properties.put("predicate_id", string(1, 65_536));
-        properties.put("object_id", string(1, 65_536));
-        Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put("type", "object");
-        schema.put("properties", properties);
-        schema.put("required", List.of("subject_id", "predicate_id", "object_id"));
-        schema.put("propertyNames", Map.of("type", "string",
-                "pattern", "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"));
-        schema.put("additionalProperties", string(0, 65_536));
-        schema.put("minProperties", 3);
-        schema.put("maxProperties", 128);
-        return ImmutableJson.map(schema);
-    }
-
-    private static Map<String, Object> proposalMode(
-            String action, List<String> operationFields, String... forbidden) {
-        return mode(Map.of("action", Map.of("type", "string", "const", action)),
-                operationFields, forbidden);
+        properties.put("result", providerResult());
+        properties.put("cache_hit", Map.of("type", "boolean"));
+        return object(properties, List.of("result", "cache_hit"));
     }
 
     private static Map<String, Object> providerResult() {
@@ -432,10 +148,6 @@ public final class ExternalTermToolSchemas {
 
     private static Map<String, Object> digest() {
         return Map.of("type", "string", "pattern", "^sha256:[0-9a-f]{64}$");
-    }
-
-    private static Map<String, Object> proposalId() {
-        return Map.of("type", "string", "pattern", "^[A-Za-z0-9_-]{43}$");
     }
 
     private static Map<String, Object> array(Map<String, Object> items, int maximum) {

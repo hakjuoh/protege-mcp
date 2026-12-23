@@ -13,7 +13,7 @@ class ProjectPolicySchemaSnapshotTest {
 
     @Test
     void policySchemaMatchesTheReviewedBaseline() throws Exception {
-        assertEquals("78e6289fb5aa426966fb853eb2afce92f57ad9900d1ef55fef29e5d1e8725616", digest("/schema/project-policy.schema.json"));
+        assertEquals("2af8d5c9fb2babd9ca2feed7097665c400f04e2202e7ce3515b7ec367a445d85", digest("/schema/project-policy.schema.json"));
     }
 
     private static String digest(String resource) throws Exception {

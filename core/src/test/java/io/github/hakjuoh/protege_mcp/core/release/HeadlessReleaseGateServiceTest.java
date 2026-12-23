@@ -103,38 +103,6 @@ class HeadlessReleaseGateServiceTest {
     }
 
     @Test
-    void reindexDeltaAgainstAVerifiedBaselineListsRemovedAndAddedEntities() throws Exception {
-        Path policy = fixture(true);
-        Files.writeString(policy, Files.readString(policy) + "  emit_reindex_delta: true\n");
-        HeadlessReleaseGateService.Result first = evaluate(policy, request(null));
-        Path baseline = Files.createDirectories(temp.resolve("delta-baseline"));
-        ArtifactStore store = new ArtifactStore(baseline);
-        first.bundle().artifacts().forEach(artifact ->
-                store.writeBytes(artifact.path(), artifact.content()));
-
-        // The next release drops Term and introduces Fresh.
-        Files.writeString(temp.resolve("root.ttl"),
-                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
-                        + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
-                        + "<" + ROOT_IRI + "> a owl:Ontology ; owl:versionIRI <" + VERSION_IRI + "> .\n"
-                        + "<" + ROOT_IRI + "#Fresh> a owl:Class ; rdfs:label \"Fresh\"@en .\n");
-
-        HeadlessReleaseGateService.Result compared = evaluate(policy,
-                request(baseline.resolve("manifest.json")));
-
-        assertEquals(GateStatus.PASS, compared.gate().gate(), compared.details()::toString);
-        String delta = new String(compared.bundle().artifacts().stream()
-                .filter(artifact -> "reports/reindex-delta.json".equals(artifact.path()))
-                .findFirst().orElseThrow().content(), java.nio.charset.StandardCharsets.UTF_8);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> parsed = new ObjectMapper().readValue(delta, Map.class);
-        assertEquals("compared", parsed.get("baseline"), delta);
-        assertEquals(List.of(ROOT_IRI + "#Term"), parsed.get("removed_iris"), delta);
-        assertEquals(List.of(ROOT_IRI + "#Fresh"), parsed.get("added_iris"), delta);
-        assertTrue(String.valueOf(parsed.get("previous_fingerprint")).startsWith("sha256:"), delta);
-    }
-
-    @Test
     void rejectsATamperedNonPrimaryBaselineArtifact() throws Exception {
         Path policy = fixture(true);
         HeadlessReleaseGateService.Result first = evaluate(policy, request(null));

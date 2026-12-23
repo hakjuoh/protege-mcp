@@ -957,7 +957,7 @@ final class DirectAccessPolicy {
         if (root == null) {
             throw new ToolArgException("The discovered project policy is invalid and names no "
                     + "canonical project_root, so an explicit " + pathNoun + " path cannot be "
-                    + "contained. Fix the policy first (see validate_project_policy).");
+                    + "contained. Fix the policy first (see get_project_policy).");
         }
         final Path raw;
         try {

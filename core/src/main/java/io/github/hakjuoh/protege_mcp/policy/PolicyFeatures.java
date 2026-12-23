@@ -30,7 +30,7 @@ public final class PolicyFeatures {
             "plugin_version", "project_id", "root_ontology", "project_root", "workspace", "interoperability",
             "prefixes", "entity_search", "filesystem", "audit", "network", "modules", "reasoning",
             "annotations", "iri_policy", "lifecycle", "imports", "validation", "external_terms",
-            "mappings", "jobs", "materialization", "grounding_signals", "release"}) {
+            "mappings", "jobs", "materialization", "release"}) {
             SINCE.put(key, BASELINE);
         }
     }

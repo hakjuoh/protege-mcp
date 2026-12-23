@@ -14,8 +14,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Compiles OTTR template documents (both stOTTR text and tabular OTTR sheets) into normalized
- * ontology change operations via the OTTR parser, expander, and RDF-to-OWL converter.
+ * Compiles stOTTR template documents into normalized ontology change operations via the OTTR
+ * parser, expander, and RDF-to-OWL converter.
  */
 final class OttrTemplateCompiler {
 
@@ -64,12 +64,9 @@ final class OttrTemplateCompiler {
             parsedLibraries.add(libProg);
         }
 
-        OttrModel.Program program;
-        if (document.ottrSource() != null) {
-            program = StOttrParser.parse(document.ottrSource(), effective, diagnostics);
-        } else {
-            program = tabularOttrProgram(document, effective, diagnostics);
-        }
+        OttrModel.Program program = document.ottrSource() != null
+                ? StOttrParser.parse(document.ottrSource(), effective, diagnostics)
+                : new OttrModel.Program(document.inlinePrefixes(), Map.of(), List.of());
         effective.putAll(program.prefixes());
         if (program.instances().isEmpty() && bindings != null && !bindings.isEmpty()
                 && !TemplateCompilerSupport.hasErrorDiagnostic(diagnostics)) {
@@ -98,52 +95,6 @@ final class OttrTemplateCompiler {
         }
         return TemplateCompilerSupport.finalizePlan(
                 document, effective, rawOperations, minted, declaredTypes, diagnostics, instanceCount);
-    }
-
-    /** Converts tabular OTTR rows (template header, parameter header, data rows) to instances. */
-    private static OttrModel.Program tabularOttrProgram(
-            TemplateDocument document,
-            Map<String, String> prefixes,
-            List<TemplateDiagnostic> diagnostics) {
-        List<OttrModel.Instance> instances = new ArrayList<>();
-        for (TemplateRow row : document.rows()) {
-            if (row.cells().isEmpty()) {
-                continue;
-            }
-            String templateText;
-            List<String> cellTexts = new ArrayList<>();
-            if (document.ottrTemplateName() != null) {
-                templateText = document.ottrTemplateName();
-                for (TemplateCell cell : row.cells()) {
-                    cellTexts.add(cell.rawValue().trim());
-                }
-            } else {
-                templateText = row.cells().get(0).rawValue().trim();
-                cellTexts.addAll(row.cells().size() > 1 ? row.cells().get(1).splitValues() : List.of());
-            }
-            String iri = StOttrParser.resolveTemplateText(
-                    templateText, prefixes, diagnostics, row.rowNumber(), 1);
-            if (iri == null) {
-                continue;
-            }
-            List<OttrModel.Arg> args = new ArrayList<>();
-            boolean ok = true;
-            var pos = new OttrModel.Pos(row.rowNumber(), 1);
-            for (String cell : cellTexts) {
-                String text = cell == null || cell.isBlank() ? "none" : cell.trim();
-                var term = StOttrParser.parseTermText(
-                        text, prefixes, diagnostics, row.rowNumber(), 1);
-                if (term == null) {
-                    ok = false;
-                    break;
-                }
-                args.add(new OttrModel.Arg(term, false, pos));
-            }
-            if (ok) {
-                instances.add(new OttrModel.Instance(null, iri, args, pos));
-            }
-        }
-        return new OttrModel.Program(document.inlinePrefixes(), Map.of(), instances);
     }
 
     /**

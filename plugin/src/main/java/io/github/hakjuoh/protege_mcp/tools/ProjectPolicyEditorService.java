@@ -16,7 +16,6 @@ import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
 import io.github.hakjuoh.protege_mcp.policy.PolicyIssue;
-import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.CapturedPolicy;
@@ -112,17 +111,15 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners,
             String selectedReasoner,
-            String profile,
             String projectId) throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
         List<String> reasoners = installedReasoners == null ? List.of() : List.copyOf(installedReasoners);
         ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                 targetPath, activeDocument, activeOntologyIri, reasoners,
-                selectedReasoner, profile, projectId);
-        boolean hasPendingInvariants = !scaffold.recommendedInvariantFiles().isEmpty();
+                selectedReasoner, projectId);
         ValidationReport report = validateDraftInternal(
                 targetPath, scaffold.template().yaml(), activeDocument, activeOntologyIri, reasoners,
-                true, hasPendingInvariants);
+                true);
         return new StarterPreview(
                 DirectAccessPolicy.canonicalCandidate(targetPath.toAbsolutePath().normalize()),
                 scaffold.projectRoot(),
@@ -142,7 +139,7 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners) throws IOException {
         return validateDraftInternal(
-                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners, true, false);
+                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners, true);
     }
 
     private static ValidationReport validateDraftInternal(
@@ -152,19 +149,6 @@ public final class ProjectPolicyEditorService {
             String activeOntologyIri,
             List<String> installedReasoners,
             boolean ignorePendingMetadata) throws IOException {
-        return validateDraftInternal(
-                targetPath, draftYaml, activeDocument, activeOntologyIri, installedReasoners,
-                ignorePendingMetadata, false);
-    }
-
-    private static ValidationReport validateDraftInternal(
-            Path targetPath,
-            String draftYaml,
-            Path activeDocument,
-            String activeOntologyIri,
-            List<String> installedReasoners,
-            boolean ignorePendingMetadata,
-            boolean ignorePendingInvariants) throws IOException {
         Objects.requireNonNull(targetPath, "targetPath");
         Path canonicalTarget = validateAndCanonicalizeTarget(targetPath);
         byte[] bytes = (draftYaml == null ? "" : draftYaml).getBytes(StandardCharsets.UTF_8);
@@ -181,21 +165,18 @@ public final class ProjectPolicyEditorService {
         List<PolicyIssue> issues = combineWithOwnerWarnings(candidate);
         Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
         boolean pendingAssetsValid = !candidate.valid() && ignorePendingMetadata
-                && isValidIgnoringPendingScaffoldAssets(
-                        canonicalTarget, projectRoot, candidate, ignorePendingInvariants);
+                && isValidIgnoringPendingMetadata(canonicalTarget, projectRoot, candidate);
         boolean valid = candidate.valid() || pendingAssetsValid;
         if (pendingAssetsValid) {
-            issues = removePendingScaffoldAssetErrors(issues, ignorePendingInvariants);
+            issues = removePendingMetadataErrors(issues);
         }
         return new ValidationReport(valid, candidate, issues);
     }
 
-    private static List<PolicyIssue> removePendingScaffoldAssetErrors(
-            List<PolicyIssue> issues, boolean ignorePendingInvariants) {
+    private static List<PolicyIssue> removePendingMetadataErrors(List<PolicyIssue> issues) {
         List<PolicyIssue> out = new ArrayList<>(issues.size());
         for (PolicyIssue issue : issues) {
-            if (isPendingMetadataIssue(issue)
-                    || (ignorePendingInvariants && isPendingInvariantIssue(issue))) {
+            if (isPendingMetadataIssue(issue)) {
                 continue;
             }
             out.add(issue);
@@ -209,15 +190,8 @@ public final class ProjectPolicyEditorService {
                 && "interoperability.metadata.path".equals(issue.path());
     }
 
-    private static boolean isPendingInvariantIssue(PolicyIssue issue) {
-        return "error".equals(issue.severity())
-                && "asset_pattern_empty".equals(issue.code())
-                && "validation.invariants.paths".equals(issue.path());
-    }
-
-    private static boolean isValidIgnoringPendingScaffoldAssets(
-            Path canonicalTarget, Path projectRoot, ProjectPolicy candidate,
-            boolean ignorePendingInvariants) {
+    private static boolean isValidIgnoringPendingMetadata(
+            Path canonicalTarget, Path projectRoot, ProjectPolicy candidate) {
         if (Files.exists(canonicalTarget)) {
             return false;
         }
@@ -228,8 +202,6 @@ public final class ProjectPolicyEditorService {
                 continue;
             }
             if (allowMetadata && isPendingMetadataIssue(issue)) {
-                sawPendingAsset = true;
-            } else if (ignorePendingInvariants && isPendingInvariantIssue(issue)) {
                 sawPendingAsset = true;
             } else {
                 return false;
@@ -295,7 +267,7 @@ public final class ProjectPolicyEditorService {
                 String draftProjectId = extractDraftProjectId(draftYaml);
                 ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(
                         canonicalTarget, activeDocument, activeOntologyIri, reasoners,
-                        null, "general", draftProjectId);
+                        null, draftProjectId);
                 metadataBytes = scaffold.metadataBytes();
                 createdMetadata = ProjectPolicyTools.createMetadata(metadataPath, metadataBytes);
             }
@@ -347,27 +319,6 @@ public final class ProjectPolicyEditorService {
             LoadedPolicy reloaded = load(canonicalTarget, activeDocument, activeOntologyIri, reasoners);
             return new SaveResult(true, false, "Saved project policy.", reloaded);
         }
-    }
-
-    public static List<String> scaffoldRecommendedInvariants(Path policyPath, PolicyPreset preset)
-            throws IOException {
-        Objects.requireNonNull(policyPath, "policyPath");
-        Path canonicalTarget = validateAndCanonicalizeTarget(policyPath);
-        Path projectRoot = ProjectPolicyLoader.canonicalProjectAnchor(canonicalTarget);
-        Map<String, String> files = ProjectPolicyTemplate.recommendedInvariantFiles(preset);
-        List<String> created = new ArrayList<>();
-        for (Map.Entry<String, String> entry : files.entrySet()) {
-            Path target = projectRoot.resolve(entry.getKey()).normalize();
-            if (!target.startsWith(projectRoot)) {
-                throw new IOException("Invariant path escapes project root: " + entry.getKey());
-            }
-            if (!Files.exists(target)) {
-                ProjectPolicyTools.atomicWrite(
-                        target, entry.getValue().getBytes(StandardCharsets.UTF_8), false);
-                created.add(entry.getKey());
-            }
-        }
-        return List.copyOf(created);
     }
 
     private static Path validateAndCanonicalizeTarget(Path rawTarget) throws IOException {

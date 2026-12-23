@@ -8,11 +8,11 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **117 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
+All **112 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version {{ site.version }} exposes **117 live tools, 15 prompts, 4 on-demand guide resources, and 57
+Version {{ site.version }} exposes **112 live tools, 15 prompts, 4 on-demand guide resources, and 56
 headless `stdio` tools** using MCP Java SDK 2.0.1 and the MCP 2025-11-25 tool contract: standard boolean
 `ToolAnnotations` classify read-only, destructive, idempotent, and open-world behavior, while each tool and
 input-property description carries its exact workflow, argument mapping, and recovery guidance.
@@ -35,9 +35,9 @@ input-property description carries its exact workflow, argument mapping, and rec
 | Validation, quality, FOL & diff | [`validate_ontology`](validation-quality.html#validate_ontology), [`validate_governance`](validation-quality.html#validate_governance), [`validate_fol_alignment`](validation-quality.html#validate_fol_alignment), [`shacl_validate`](validation-quality.html#shacl_validate), [`semantic_diff`](validation-quality.html#semantic_diff), [`analyze_change_impact`](validation-quality.html#analyze_change_impact) | 11 built-in structural checks + 28 modeling quality smells, governance checks, SHACL validation, infix FOL & CLIF alignment checks, asserted/inferred semantic diff, and change-impact blast radius analysis. |
 | SPARQL | [`sparql_schema`](sparql.html#sparql_schema), [`sparql_validate`](sparql.html#sparql_validate), [`sparql_query`](sparql.html#sparql_query) | Embedded Apache Jena ARQ SPARQL 1.1 read queries, schema discovery, and static query validation over isolated snapshots. |
 | Workspace, metadata & imports | [`load_ontology`](workspace-documents.html#load_ontology), [`save_ontology`](workspace-documents.html#save_ontology), [`gather_ontologies`](workspace-documents.html#gather_ontologies), [`transfer_axioms`](workspace-documents.html#transfer_axioms), [`merge_ontologies`](workspace-documents.html#merge_ontologies), [`inspect_imports`](workspace-documents.html#inspect_imports), [`write_import_lock`](workspace-documents.html#write_import_lock) | Workspace load/reload/save/close lifecycle, ontology header & prefix editing, cross-ontology axiom transfer/merge, locality module extraction, import-graph & framework-conflict inspection, OASIS catalogs, and offline import locks. |
-| Project policy, QC gates, CQs & release | [`run_project_qc`](policy-release.html#run_project_qc), [`prepare_release`](policy-release.html#prepare_release), [`run_competency_questions`](testing-suites.html#run_competency_questions), [`analyze_cq_coverage`](testing-suites.html#analyze_cq_coverage), [`scaffold_abox_fixture`](testing-suites.html#scaffold_abox_fixture), [`add_test_suite`](testing-suites.html#add_test_suite), [`add_conflict_suite`](testing-suites.html#add_conflict_suite) | Semver `plugin_version` policies (`general`/`obo`/`iof`/`iof-202401` presets), structured `policy_effects`, strict multi-stage QC gates, scoped SPARQL/DL CQs, TBox traceability, ABox fixture & test-suite authoring, RO-Crate/RDFC release bundles, and redacted audit export. |
-| Ontology templates | [`export_ontology_template`](templates.html#export_ontology_template), [`inspect_ontology_template`](templates.html#inspect_ontology_template), [`preview_ontology_template`](templates.html#preview_ontology_template) | Canonical Pattern IR + pluggable bidirectional **OTTR** (Lutra-conformant expander + bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF library), **ROBOT** (`IP`/`SI`/`DI`/`AP` + emitter), and **Pattern IR** codecs across live and headless MCP (paired with the `extract_ontology_patterns` prompt). |
-| SSSOM alignment, bridges & external terms | [`stage_mapping_candidates`](mappings-bridges.html#stage_mapping_candidates), [`preview_mapping_triage`](mappings-bridges.html#preview_mapping_triage), [`commit_mapping_triage`](mappings-bridges.html#commit_mapping_triage), [`simulate_framework_merge`](mappings-bridges.html#simulate_framework_merge), [`compile_bridge_module`](mappings-bridges.html#compile_bridge_module), [`search_external_terms`](external-terms.html#search_external_terms) | Governed SSSOM 1.0 authoring & isolated matcher triage, reasoner-backed conflict checks, incremental `grounding_signals`, standalone cross-framework bridge compilation, and OLS4/OntoPortal term reuse. |
+| Project policy, QC gates, CQs & release | [`run_project_qc`](policy-release.html#run_project_qc), [`prepare_release`](policy-release.html#prepare_release), [`run_competency_questions`](testing-suites.html#run_competency_questions), [`analyze_cq_coverage`](testing-suites.html#analyze_cq_coverage), [`scaffold_abox_fixture`](testing-suites.html#scaffold_abox_fixture), [`add_test_suite`](testing-suites.html#add_test_suite), [`add_conflict_suite`](testing-suites.html#add_conflict_suite) | Semver `plugin_version` policies, structured `policy_effects`, strict multi-stage QC gates, ROBOT `.rq` SPARQL/DL CQs, TBox traceability, ABox fixture & test-suite authoring, RO-Crate/RDFC release bundles, and redacted audit export. |
+| Ontology templates | [`export_ontology_template`](templates.html#export_ontology_template), [`inspect_ontology_template`](templates.html#inspect_ontology_template), [`preview_ontology_template`](templates.html#preview_ontology_template) | Bidirectional **stOTTR** (Lutra-conformant expander + bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF library) and **ROBOT** (`IP`/`SI`/`DI`/`AP` + emitter) codecs across live and headless MCP (paired with the `extract_ontology_patterns` prompt). |
+| SSSOM alignment, bridges & external terms | [`stage_mapping_candidates`](mappings-bridges.html#stage_mapping_candidates), [`preview_mapping_triage`](mappings-bridges.html#preview_mapping_triage), [`commit_mapping_triage`](mappings-bridges.html#commit_mapping_triage), [`simulate_framework_merge`](mappings-bridges.html#simulate_framework_merge), [`compile_bridge_module`](mappings-bridges.html#compile_bridge_module), [`search_external_terms`](external-terms.html#search_external_terms) | Governed SSSOM 1.0 authoring & isolated matcher triage, reasoner-backed conflict checks, standalone cross-framework bridge compilation, and OLS4/OntoPortal external term lookup. |
 | Protégé UI, Assistant & async jobs | [`get_ui_context`](ui-assistant.html#get_ui_context), [`ask_user_choice`](ui-assistant.html#ask_user_choice), [`start_job`](jobs.html#start_job), [`get_job`](jobs.html#get_job), [`cancel_job`](jobs.html#cancel_job) | Live Protégé Desktop tab/panel/selection/breadcrumb inspection, interactive Ontology Assistant user-choice prompts, and bounded owner-scoped asynchronous jobs. |
 
 ---
@@ -48,7 +48,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (117 live tools; 57 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (112 live tools; 56 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus `get_ui_context`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |
@@ -60,7 +60,7 @@ much `outputSchema` JSON is advertised in `tools/list` without affecting server-
 
 | Value | Wire behavior in `tools/list` | Effect |
 | --- | --- | --- |
-| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility (~734 KB `tools/list` across the consolidated 117-tool catalog). |
+| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility across the 112-tool catalog. |
 | `compact` | Caps each tool's advertised `outputSchema` at 4 KiB (preserving top-level shape when compact, replacing larger nested schemas with a compact object schema). | Reduces `tools/list` wire size by >50% while keeping tool names, descriptions, and input schemas intact. |
 | `off` | Omits `outputSchema` from `tools/list` advertisements. | Smallest `tools/list` payload (>70% reduction) for context-constrained clients. |
 
@@ -145,9 +145,8 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 `write_import_lock` · `verify_import_lock` · `validate_catalog` · `write_catalog`
 
 ### [Project policy, QC gates & release](policy-release.html)
-`get_project_policy` · `validate_project_policy` · `write_project_policy_template` ·
-`write_project_policy` · `run_project_qc` · `run_release_gate` · `prepare_release` ·
-`export_audit_log`
+`get_project_policy` · `write_project_policy` · `run_project_qc` · `run_release_gate` ·
+`prepare_release` · `export_audit_log`
 
 ### [Competency questions & test suites](testing-suites.html)
 `list_competency_questions` · `add_competency_question` · `remove_competency_question` ·
@@ -161,11 +160,11 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 `list_mappings` · `add_mapping` · `update_mapping` · `remove_mapping` ·
 `update_mapping_set_metadata` · `extract_mappings_from_ontology` · `import_sssom` · `export_sssom` ·
 `validate_mappings` · `stage_mapping_candidates` · `preview_mapping_triage` ·
-`commit_mapping_triage` · `export_grounding_signals` · `simulate_framework_merge` ·
+`commit_mapping_triage` · `simulate_framework_merge` ·
 `preview_bridge_module` · `compile_bridge_module`
 
 ### [External terms](external-terms.html)
-`search_external_terms` · `inspect_external_term` · `propose_term_reuse` · `accept_reuse_proposal`
+`search_external_terms` · `inspect_external_term`
 
 ### [Protégé UI & Assistant](ui-assistant.html)
 `get_ui_context` · `ask_user_choice`

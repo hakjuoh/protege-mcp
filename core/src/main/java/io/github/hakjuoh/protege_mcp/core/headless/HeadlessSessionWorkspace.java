@@ -1589,18 +1589,10 @@ final class HeadlessSessionWorkspace {
                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig gov =
                         io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig
                                 .fromPolicy(loadedPolicy);
-                var reuseVerification = io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger
-                        .verify(loadedPolicy);
-                List<Map<String, Object>> projectChecks = new ArrayList<>();
-                Map<String, Object> reuseFailure = io.github.hakjuoh.protege_mcp.external
-                        .ExternalReuseLedger.ledgerFailureRow(reuseVerification, 25, true);
-                if (reuseFailure != null) {
-                    projectChecks.add(reuseFailure);
-                }
                 executions.add(GovernanceQcService.evaluate(
                         isolatedRoot, closure, gov.iriPattern(), gov.requiredNamespaces(),
                         gov.requiredAnnotations(), true, gov.rules(), LocalDate.now(clock),
-                        projectChecks, reuseVerification.verifiedIris(), 25,
+                        List.of(), 25,
                         GovernanceQcService.Presentation.canonical()).execution());
             } else {
                 executions.add(GovernanceQcService.evaluate(

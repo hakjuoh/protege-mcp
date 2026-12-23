@@ -170,7 +170,7 @@ public final class DiffTools {
         } else if (!policyState.policy().loaded()) {
             error = "no project policy could be loaded from policy_path";
         } else if (!policyState.policy().valid()) {
-            error = "the loaded project policy is invalid (see validate_project_policy); "
+            error = "the loaded project policy is invalid (see get_project_policy); "
                     + "policy-driven diff categories fail closed";
         }
         if (error != null) {

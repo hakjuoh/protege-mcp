@@ -143,8 +143,7 @@ public final class ProjectPolicyRegistrySync {
         ProjectPolicyScaffold.Scaffold scaffold;
         try {
             scaffold = ProjectPolicyScaffold.prepare(target, live.documentPath(),
-                    live.activeOntologyIri(), live.installedReasoners(), null,
-                    ProjectPolicyTemplate.GENERAL, null);
+                    live.activeOntologyIri(), live.installedReasoners(), null, null);
         } catch (ToolArgException invalid) {
             throw new IOException(invalid.getMessage(), invalid);
         }

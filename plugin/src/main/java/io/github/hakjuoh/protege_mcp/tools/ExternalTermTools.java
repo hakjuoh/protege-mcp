@@ -17,17 +17,13 @@ import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
 import io.github.hakjuoh.protege_mcp.external.ProviderResult;
 import io.github.hakjuoh.protege_mcp.external.ProviderSearchRequest;
 import io.github.hakjuoh.protege_mcp.external.ProviderSessionScope;
-import io.github.hakjuoh.protege_mcp.external.ReuseAction;
-import io.github.hakjuoh.protege_mcp.external.ReuseOperation;
-import io.github.hakjuoh.protege_mcp.external.ReuseProposal;
-import io.github.hakjuoh.protege_mcp.external.ReuseProposalInputIdentity;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
-/** Public project-governed external term discovery and read-only proposal tools. */
+/** Public project-governed external term search and inspection tools. */
 public final class ExternalTermTools {
 
     private ExternalTermTools() {
@@ -38,11 +34,6 @@ public final class ExternalTermTools {
                 (exchange, request) -> search(context, exchange, request));
         tools.tool("inspect_external_term",
                 (exchange, request) -> inspect(context, exchange, request));
-        tools.tool("propose_term_reuse",
-                (exchange, request) -> propose(context, exchange, request));
-        tools.tool("accept_reuse_proposal",
-                (exchange, request) -> ReuseAcceptanceTools.accept(
-                        context, exchange, request));
     }
 
     static CallToolResult search(ToolContext context, McpSyncServerExchange exchange,
@@ -128,217 +119,6 @@ public final class ExternalTermTools {
                     "cache_hit", outcome.cacheHit()));
         } catch (ProviderFailure failure) {
             throw providerFailure(failure);
-        }
-    }
-
-    static CallToolResult propose(ToolContext context, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
-        String providerId = identifier(Tools.reqString(args, "provider_id"), "provider_id");
-        ProviderPolicy provider = resolveProvider(context, exchange, args, providerId);
-        String language = Tools.optString(args, "language");
-        if (language == null) {
-            language = provider.languages().isEmpty() ? "en" : provider.languages().get(0);
-        }
-        ProviderInspectRequest inspection;
-        try {
-            inspection = new ProviderInspectRequest(providerId,
-                    Tools.reqString(args, "ontology"), Tools.reqString(args, "iri"), language);
-        } catch (IllegalArgumentException invalid) {
-            throw new ToolArgException("provider_request_invalid", invalid.getMessage(), false);
-        }
-        authorizeRequest(provider, inspection);
-        String expectedTermFingerprint = Tools.reqString(args, "term_fingerprint");
-        if (!expectedTermFingerprint.matches("sha256:[0-9a-f]{64}")) {
-            throw new ToolArgException("provider_term_fingerprint_invalid",
-                    "term_fingerprint must identify direct inspection content.", false);
-        }
-        final OperationInput operationInput;
-        try {
-            operationInput = operationInput(args);
-            operationInput.validateRequestedEntityIri(inspection.iri());
-        } catch (IllegalArgumentException invalid) {
-            throw invalidOperation(invalid);
-        }
-
-        ProviderResult evidence;
-        try {
-            evidence = context.externalProviders().inspect(inspection,
-                    requested -> resolveProvider(context, exchange, args, requested)
-                            .freshInvocation(context, exchange, args)).result();
-        } catch (ProviderFailure failure) {
-            throw providerFailure(failure);
-        }
-        requireEvidenceMatches(inspection, provider, evidence, expectedTermFingerprint);
-
-        MappingTools.ProposalState state = MappingTools.proposalState(
-                context, exchange, args);
-        ProviderPolicy current = resolveProvider(context, exchange, args, providerId);
-        authorizeRequest(current, inspection);
-        if (!provider.policyDigest().equals(state.policy().digest())
-                || !current.policyDigest().equals(state.policy().digest())
-                || !provider.profile().equals(current.profile())) {
-            throw new ToolArgException("proposal_input_changed",
-                    "Project provider policy changed while the proposal was captured.",
-                    Map.of("effects_prevented", true), true);
-        }
-
-        final ReuseProposal proposal;
-        try {
-            ReuseOperation operation = operationInput.bind(evidence);
-            proposal = ReuseProposal.create(evidence,
-                    ReuseProposalInputIdentity.create(evidence, inspection.language(),
-                            state.modelRevision(), state.mappingRevision(),
-                            state.policy().digest(), state.targetIdentity()), operation);
-        } catch (IllegalArgumentException invalid) {
-            throw invalidOperation(invalid);
-        }
-        try {
-            String proposalId = context.reuseProposals().issue(scope(context, exchange), proposal);
-            return Tools.ok(Map.of("proposal_id", proposalId,
-                    "expires_in_seconds", 900, "proposal", proposal.toJson()));
-        } catch (ProviderFailure failure) {
-            throw providerFailure(failure);
-        }
-    }
-
-    private static void requireEvidenceMatches(ProviderInspectRequest request,
-            ProviderPolicy provider, ProviderResult result, String expectedTermFingerprint) {
-        if (result == null || !request.providerId().equals(result.providerId())
-                || !provider.profile().equals(result.profile())
-                || !request.ontology().equals(result.sourceOntology())
-                || !request.iri().equals(result.entityIri())) {
-            throw new ToolArgException("provider_result_mismatch",
-                    "Provider evidence does not match the requested term identity.", false);
-        }
-        if (!expectedTermFingerprint.matches("sha256:[0-9a-f]{64}")
-                || !MessageDigest.isEqual(
-                        expectedTermFingerprint.getBytes(StandardCharsets.US_ASCII),
-                        result.termFingerprint().getBytes(StandardCharsets.US_ASCII))) {
-            throw new ToolArgException("provider_term_changed",
-                    "Direct inspection content no longer matches term_fingerprint; call "
-                            + "inspect_external_term again before proposing reuse.",
-                    Map.of("effects_prevented", true,
-                            "current_term_fingerprint", result.termFingerprint()), true);
-        }
-    }
-
-    private static OperationInput operationInput(Map<String, Object> args) {
-        ReuseAction action = ReuseAction.parse(Tools.reqString(args, "action"));
-        return switch (action) {
-            case REUSE_IRI -> {
-                rejectPresent(args, "mapping", "local_entity");
-                yield new OperationInput(action, null);
-            }
-            case ADD_MAPPING -> {
-                rejectPresent(args, "local_entity");
-                yield new OperationInput(action,
-                        new ReuseOperation.AddMapping(stringMap(args.get("mapping"), "mapping")));
-            }
-            case MINT_LOCAL_WITH_MAPPING -> {
-                Map<String, Object> entity = objectArgument(args.get("local_entity"),
-                        "local_entity");
-                rejectUnexpected(entity, "iri", "type", "labels");
-                yield new OperationInput(action, new ReuseOperation.MintLocalWithMapping(
-                                operationString(entity, "iri"),
-                                ReuseOperation.MintedEntityType.parse(
-                                        operationString(entity, "type")),
-                                localizedTexts(entity.get("labels")),
-                                stringMap(args.get("mapping"), "mapping")));
-            }
-        };
-    }
-
-    private static ToolArgException invalidOperation(IllegalArgumentException invalid) {
-        return new ToolArgException("reuse_operation_invalid", invalid.getMessage(),
-                Map.of("effects_prevented", true), false);
-    }
-
-    private static Map<String, String> stringMap(Object raw, String field) {
-        if (!(raw instanceof Map<?, ?> values) || values.isEmpty() || values.size() > 128) {
-            throw new IllegalArgumentException(field + " must be an object with 1..128 entries");
-        }
-        Map<String, String> result = new LinkedHashMap<>();
-        for (Map.Entry<?, ?> entry : values.entrySet()) {
-            if (!(entry.getKey() instanceof String name)
-                    || !(entry.getValue() instanceof String value)) {
-                throw new IllegalArgumentException(field + " requires string keys and values");
-            }
-            result.put(name, value);
-        }
-        return result;
-    }
-
-    private static List<ProviderResult.LocalizedText> localizedTexts(Object raw) {
-        if (!(raw instanceof List<?> values) || values.isEmpty() || values.size() > 16) {
-            throw new IllegalArgumentException("local_entity.labels must contain 1..16 items");
-        }
-        List<ProviderResult.LocalizedText> result = new ArrayList<>();
-        for (Object value : values) {
-            Map<String, Object> label = objectArgument(value, "local_entity label");
-            rejectUnexpected(label, "value", "language");
-            result.add(new ProviderResult.LocalizedText(operationString(label, "value"),
-                    operationString(label, "language")));
-        }
-        return List.copyOf(result);
-    }
-
-    private static Map<String, Object> objectArgument(Object raw, String field) {
-        if (!(raw instanceof Map<?, ?> value)) {
-            throw new IllegalArgumentException(field + " must be an object");
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (Map.Entry<?, ?> entry : value.entrySet()) {
-            if (!(entry.getKey() instanceof String name)) {
-                throw new IllegalArgumentException(field + " requires string field names");
-            }
-            result.put(name, entry.getValue());
-        }
-        return result;
-    }
-
-    private static void rejectPresent(Map<String, Object> args, String... fields) {
-        for (String field : fields) {
-            if (args.containsKey(field)) {
-                throw new IllegalArgumentException(field + " is not allowed for this reuse action");
-            }
-        }
-    }
-
-    private static void rejectUnexpected(Map<String, Object> value, String... allowed) {
-        List<String> permitted = List.of(allowed);
-        for (String field : value.keySet()) {
-            if (!permitted.contains(field)) {
-                throw new IllegalArgumentException("unexpected operation field " + field);
-            }
-        }
-    }
-
-    private static String operationString(Map<String, Object> value, String field) {
-        Object result = value.get(field);
-        if (!(result instanceof String text)) {
-            throw new IllegalArgumentException("operation field " + field + " must be a string");
-        }
-        return text;
-    }
-
-    private record OperationInput(ReuseAction action, ReuseOperation operation) {
-        OperationInput {
-            if (action == null || (action == ReuseAction.REUSE_IRI) != (operation == null)
-                    || operation != null && operation.action() != action) {
-                throw new IllegalArgumentException("reuse operation input is inconsistent");
-            }
-        }
-
-        ReuseOperation bind(ProviderResult evidence) {
-            return action == ReuseAction.REUSE_IRI
-                    ? new ReuseOperation.ReuseIri(evidence.entityIri()) : operation;
-        }
-
-        void validateRequestedEntityIri(String entityIri) {
-            ReuseOperation candidate = action == ReuseAction.REUSE_IRI
-                    ? new ReuseOperation.ReuseIri(entityIri) : operation;
-            candidate.validateRequestedEntityIri(entityIri);
         }
     }
 

@@ -30,7 +30,7 @@ class ProjectPolicyEditorPanelTest {
         List<String> reasoners = List.of("HermiT");
 
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "HermiT", "general", "proj-init");
+                policyPath, ontology, iri, reasoners, "HermiT", "proj-init");
         assertTrue(ProjectPolicyEditorService.save(
                 policyPath, starter.yaml(), "", true, ontology, iri, reasoners).saved());
 
@@ -85,8 +85,8 @@ class ProjectPolicyEditorPanelTest {
         queuedEdt.pollFirst().run();
         assertTrue(panel.applySettingsButton().isEnabled());
 
-        // Op A: generateStarter("general") captures generation N.
-        panel.generateStarter("general");
+        // Op A: generateStarter() captures generation N.
+        panel.generateStarter();
         assertFalse(panel.applySettingsButton().isEnabled(), "busy disables Apply while in-flight");
         Runnable callbackA = queuedEdt.pollFirst();
         callbackA.run();
@@ -106,7 +106,7 @@ class ProjectPolicyEditorPanelTest {
                 "stale generation callback must not overwrite newer YAML state");
 
         // Op C is in-flight (busy=true, gen N+2); replaying stale callbackA must NOT clear busy.
-        panel.generateStarter("general");
+        panel.generateStarter();
         assertFalse(panel.applySettingsButton().isEnabled());
         Runnable callbackC = queuedEdt.pollFirst();
         callbackA.run();
@@ -117,7 +117,7 @@ class ProjectPolicyEditorPanelTest {
     }
 
     @Test
-    void selectingIofPresetUpdatesSummarySettingsAndScaffoldsInvariants(@TempDir Path dir)
+    void initialLoadPreviewsValidNeutralStarterWhenNoPolicyExists(@TempDir Path dir)
             throws Exception {
         Path ontology = Files.writeString(dir.resolve("ontology.rdf"),
                 "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
@@ -128,8 +128,6 @@ class ProjectPolicyEditorPanelTest {
                 () -> {}, after -> {}, () -> {},
                 Runnable::run, Runnable::run);
 
-        // Initial load without a saved policy immediately previews the default preset YAML
-        // and reports Valid (with an informational pending_metadata note, not a false Invalid error).
         assertTrue(panel.yamlArea().getText().contains("owl_profile: DL"),
                 () -> panel.yamlArea().getText());
         assertFalse(panel.yamlArea().getText().contains("SOURCE CODE"),
@@ -140,54 +138,6 @@ class ProjectPolicyEditorPanelTest {
                 () -> panel.statusLabel().getText());
         assertFalse(panel.statusLabel().getText().contains("Invalid"),
                 () -> panel.statusLabel().getText());
-
-        int iofIdx = -1;
-        for (int i = 0; i < panel.starterPresetCombo().getItemCount(); i++) {
-            if (String.valueOf(panel.starterPresetCombo().getItemAt(i)).contains("IOF")) {
-                iofIdx = i;
-                break;
-            }
-        }
-        assertTrue(iofIdx >= 0, "IOF preset must be present in combo box");
-        panel.starterPresetCombo().setSelectedIndex(iofIdx);
-        assertTrue(panel.presetSummaryArea().getLineWrap());
-        assertTrue(panel.presetSummaryArea().getWrapStyleWord());
-        assertTrue(panel.presetSummaryArea().getText().contains("4 .rq"),
-                () -> panel.presetSummaryArea().getText());
-        assertTrue(panel.scaffoldInvariantsButton().isEnabled());
-
-        // Switching preset with no saved policy and no manual edits updates YAML Source & Settings live.
-        assertTrue(panel.activePrefixesField().getText().contains("iof-av"),
-                () -> panel.activePrefixesField().getText());
-        assertTrue(panel.definitionPropertiesField().getText().contains("iof-av:firstOrderLogicDefinition"),
-                () -> panel.definitionPropertiesField().getText());
-        assertTrue(panel.yamlArea().getText().contains("annotations:\n"), panel.yamlArea().getText());
-
-        panel.setSize(540, 480);
-        panel.doLayout();
-        panel.northPanel().doLayout();
-        int narrowHeight = panel.northPanel().getPreferredSize().height;
-        panel.setSize(960, 640);
-        panel.doLayout();
-        panel.northPanel().doLayout();
-        int wideHeight = panel.northPanel().getPreferredSize().height;
-        assertTrue(narrowHeight >= wideHeight,
-                () -> "narrowHeight=" + narrowHeight + " wideHeight=" + wideHeight);
-
-        // Manual edit to YAML Source must not be clobbered by switching the preset combo.
-        panel.yamlArea().setText(panel.yamlArea().getText() + "\n# custom user edit\n");
-        panel.starterPresetCombo().setSelectedIndex(0);
-        assertTrue(panel.yamlArea().getText().contains("# custom user edit"),
-                () -> panel.yamlArea().getText());
-
-        panel.scaffoldSelectedPresetInvariants();
-        // Reset back to IOF so scaffoldSelectedPresetInvariants scaffolds IOF's 4 invariants.
-        panel.starterPresetCombo().setSelectedIndex(iofIdx);
-        panel.scaffoldSelectedPresetInvariants();
-        assertTrue(Files.isRegularFile(
-                dir.resolve("quality/invariants/iof-non-primitive-requires-fol-and-semiformal.rq")));
-        assertTrue(Files.isRegularFile(
-                dir.resolve("quality/invariants/iof-primitive-requires-is-primitive-and-rationale.rq")));
     }
 
     @Test
@@ -201,7 +151,7 @@ class ProjectPolicyEditorPanelTest {
         List<String> reasoners = List.of("HermiT", "ELK");
 
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "ELK", "general", "custom-proj");
+                policyPath, ontology, iri, reasoners, "ELK", "custom-proj");
         String validYaml = ProjectPolicyEditorService.applyStructuredPatch(starter.yaml(),
                 java.util.Map.of(
                         "filesystem", java.util.Map.of("allow_external_paths", true),
@@ -270,7 +220,7 @@ class ProjectPolicyEditorPanelTest {
         List<String> reasoners = List.of("HermiT", "ELK");
 
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "ELK", "general", "close-guard");
+                policyPath, ontology, iri, reasoners, "ELK", "close-guard");
         var saved = ProjectPolicyEditorService.save(
                 policyPath, starter.yaml(), "", true, ontology, iri, reasoners);
         assertTrue(saved.saved());

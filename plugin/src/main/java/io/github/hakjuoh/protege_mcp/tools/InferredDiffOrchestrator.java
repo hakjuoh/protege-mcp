@@ -392,17 +392,7 @@ final class InferredDiffOrchestrator {
         StagePlan plan = new StagePlan(stages);
         if (stages.contains("cqs")) {
             try {
-                List<CompetencyQuestion> cqs = ProjectQcTools.loadPolicyCqs(policy);
-                if (cqs == null) {
-                    // The ontology-annotations convention stores the CQ set inside the diffed
-                    // artifact itself, so no single policy-pinned set exists for BOTH sides.
-                    plan.preparationErrors.put("cqs", "the policy's ontology-annotations "
-                            + "competency-question convention stores CQs inside the ontology being "
-                            + "diffed, so one policy-pinned CQ set cannot be evaluated against both "
-                            + "sides");
-                } else {
-                    plan.cqs = cqs;
-                }
+                plan.cqs = ProjectQcTools.loadPolicyCqs(policy);
             } catch (RuntimeException e) {
                 plan.preparationErrors.put("cqs", message(e));
             }

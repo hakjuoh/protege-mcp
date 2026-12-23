@@ -84,12 +84,6 @@ final class CurationDeprecateMoveTools {
         }
         WriteTools.declareMintedFromChanges(mm, ont, changes, target);
         mm.applyChanges(changes);
-        RefactorTools.emitCompensatingSignal(mm, "term_deprecated",
-                target.getIRI().toString(),
-                replacedBy == null
-                        ? Map.of("action", "deprecate_entity")
-                        : Map.of("action", "deprecate_entity",
-                                "superseded_by", replacedBy.toString()));
         Tools.Json res = Tools.json()
                 .put("deprecated", Tools.entityJson(mm, target))
                 .putIfNotNull("replaced_by", replacedBy == null ? null : replacedBy.toString())
@@ -411,12 +405,6 @@ final class CurationDeprecateMoveTools {
         }
         WriteTools.declareMintedFromChanges(mm, ont, changes, cls);
         mm.applyChanges(changes);
-        RefactorTools.emitCompensatingSignal(mm, "parent_reassigned",
-                cls.getIRI().toString(),
-                newParent != null && !newParent.isAnonymous()
-                        ? Map.of("action", "move_class",
-                                "superseded_by", newParent.asOWLClass().getIRI().toString())
-                        : Map.of("action", "move_class"));
         return Tools.json()
                 .put("moved", Tools.entityJson(mm, cls))
                 .putIfNotNull("new_parent", newParent == null ? null

@@ -53,7 +53,7 @@ public final class RobotTemplateEmitter {
             diagnostics.add(TemplateDiagnostic.error("unsupported_target_feature",
                     "ROBOT templates operate on one subject entity per row, but pattern '" + bundle.id()
                             + "' declares " + bundle.entities().size()
-                            + " entity slot(s). Use format='ottr' or format='pattern_ir' instead.",
+                            + " entity slot(s). Use format='ottr' instead.",
                     1, 1));
             return TemplateEmission.failure(RobotFormatCodec.ID, unsupported, diagnostics);
         }
@@ -304,7 +304,7 @@ public final class RobotTemplateEmitter {
                 unsupported.add("axiom_type:" + type);
                 diagnostics.add(TemplateDiagnostic.error("unsupported_target_feature",
                         "ROBOT templates do not support axiom_type '" + type
-                                + "'. Use format='ottr' or format='pattern_ir'.",
+                                + "'. Use format='ottr'.",
                         1, 1));
                 return;
             }

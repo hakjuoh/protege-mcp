@@ -6,7 +6,7 @@ nav_order: 5
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 117 focused tools so every step stays deterministic, previewable, and auditable.
+Protégé MCP exposes 112 focused tools so every step stays deterministic, previewable, and auditable.
 This guide shows how those tools compose into five common ontology-engineering workflows — whether
 you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
 or the built-in [Prompts](prompts/).
@@ -135,8 +135,8 @@ cached `ChangeSetStore` token.
 Use this pipeline to move from ad-hoc checks to a version-controlled, CI-enforced release gate.
 
 1. **Scaffold a project policy**: call
-   [`write_project_policy_template`](tools/policy-release.html#write_project_policy_template) with the
-   appropriate preset (`general`, `obo`, `iof`, or `iof-202401`).
+   [`write_project_policy`](tools/policy-release.html#write_project_policy) with `scaffold=true`
+   to generate a clean, ontology-agnostic `.protege-mcp/project.yaml` starter.
 2. **Tune structural & smell gates**: configure `validation.structural.disabled` and opt into any of
    the 28 modeling quality smells under `validation.structural.severity_overrides` (see
    [QC checks & smells](tools/qc-checks.html#configuring-checks-in-projectyaml)).

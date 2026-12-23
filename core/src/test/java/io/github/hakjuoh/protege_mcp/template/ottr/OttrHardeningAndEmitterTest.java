@@ -214,7 +214,7 @@ class OttrHardeningAndEmitterTest {
 
         // 2. Self-contained single-file mode (no standard library prefixes required)
         TemplateEmission selfContained = codec.emit(bundle, ctx,
-                new EmitOptions(EmitOptions.OTTR_SELF_CONTAINED, false, EmitOptions.INSTANCES_STOTTR, "tsv", "yaml"));
+                new EmitOptions(EmitOptions.OTTR_SELF_CONTAINED, false, "tsv"));
         assertTrue(selfContained.success());
         assertFalse(selfContained.templateText().contains("rstr:"));
         TemplateCompiler.Result selfRt = codec.compile(
@@ -224,18 +224,6 @@ class OttrHardeningAndEmitterTest {
         assertEquals(roundTrip.axiomTypeCounts().get("subclass_of"), selfRt.axiomTypeCounts().get("subclass_of"));
         assertEquals(roundTrip.axiomTypeCounts().get("annotation_assertion"),
                 selfRt.axiomTypeCounts().get("annotation_assertion"));
-
-        // 3. Tabular OTTR instance sheet paired with external .stottr library
-        TemplateEmission tabular = codec.emit(bundle, ctx,
-                new EmitOptions(EmitOptions.OTTR_STANDARD_LIBRARY, true, EmitOptions.INSTANCES_TABULAR, "tsv", "yaml"));
-        assertTrue(tabular.success());
-        assertNotNull(tabular.instancesText());
-        TemplateCompiler.Result tabRt = codec.compile(
-                TemplateSourceInput.fromBytes("rows.tsv", tabular.instancesText().getBytes(StandardCharsets.UTF_8),
-                        List.of(TemplateLibrarySource.fromInline("lib.stottr", tabular.templateText()))),
-                ctx, 1000);
-        assertTrue(tabRt.success(), "Tabular round-trip failed: " + tabRt.diagnostics());
-        assertEquals(roundTrip.operations(), tabRt.operations());
     }
 
     @Test

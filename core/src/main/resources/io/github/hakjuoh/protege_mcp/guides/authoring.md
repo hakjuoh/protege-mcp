@@ -73,16 +73,16 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 - **Related Tools:** `commit_change_set`, `rebase_change_set`, `discard_change_set`, `get_model_revision`.
 
 #### `export_ontology_template`
-- **When to Use:** Use to deterministically emit a reusable ontology template (`ottr`, `robot`, or `pattern_ir`) from a canonical Pattern IR (`pattern`), convert between template formats (`source` or `content`), optionally extract matching instance rows from the active ontology, and verify OWL round-trip fidelity before writing or returning the template. If the user did not specify a target format, ask which format(s) they prefer (via `ask_user_choice` when available, otherwise in chat) instead of exporting all formats by default.
-- **Pattern IR Syntax:** Use `{{param}}` for parameter placeholders and `{{@role}}` for entity slot IRIs; each entry in `axioms` must specify `axiom_type` and its structured fields (e.g., `{axiom_type: "subclass_of", sub: "{{@entity}}", super: "..."}` or `{axiom_type: "equivalent_classes", classes: ["{{@entity}}", "..."]}`).
+- **When to Use:** Use to deterministically emit a reusable ontology template (`ottr` or `robot`) from a structured pattern definition (`pattern`), convert between stOTTR and ROBOT template formats (`source` or `content`), optionally extract matching instance rows from the active ontology, and verify OWL round-trip fidelity before writing or returning the template. If the user did not specify a target format, ask which format(s) they prefer (via `ask_user_choice` when available, otherwise in chat) instead of exporting both formats by default.
+- **Pattern Syntax:** Use `{{param}}` for parameter placeholders and `{{@role}}` for entity slot IRIs; each entry in `axioms` must specify `axiom_type` and its structured fields (e.g., `{axiom_type: "subclass_of", sub: "{{@entity}}", super: "..."}` or `{axiom_type: "equivalent_classes", classes: ["{{@entity}}", "..."]}`).
 - **Related Tools:** `inspect_ontology_template`, `preview_ontology_template`, `summarize_ontology`, `get_entity_context`, `ask_user_choice`.
 
 #### `inspect_ontology_template`
-- **When to Use:** Use when inspecting, diagnosing, extracting a canonical Pattern IR from, or verifying round-trip OWL fidelity of a ROBOT, OTTR (`.stottr`/`.ottr` or tabular with `libraries`), or Pattern IR template before authoring.
+- **When to Use:** Use when inspecting, diagnosing, or verifying round-trip OWL fidelity of a ROBOT (`.tsv`/`.csv`) or stOTTR (`.stottr`/`.ottr`, with optional `libraries`) template before authoring.
 - **Related Tools:** `export_ontology_template`, `preview_ontology_template`, `search_entities`.
 
 #### `preview_ontology_template`
-- **When to Use:** Use when instantiating or compiling a ROBOT, OTTR, or Pattern IR template (file `source`, inline `content`, or structured `pattern` + `bindings`, with optional `libraries`) into an atomic change set with entity reuse analysis, isolated preflight gating, and reasoner verification before live commit.
+- **When to Use:** Use when instantiating or compiling a ROBOT or stOTTR template (file `source` or inline `content`, with optional `libraries`) into an atomic change set with entity reuse analysis, isolated preflight gating, and reasoner verification before live commit.
 - **Related Tools:** `export_ontology_template`, `inspect_ontology_template`, `commit_change_set`, `rebase_change_set`.
 
 #### `commit_change_set`

@@ -12,8 +12,7 @@ public final class ToolCapabilityCatalog {
 
     private static final Set<String> EXTERNAL_TERM_TOOLS = Set.of(
             BuiltInTool.SEARCH_EXTERNAL_TERMS.wireName(),
-            BuiltInTool.INSPECT_EXTERNAL_TERM.wireName(),
-            BuiltInTool.PROPOSE_TERM_REUSE.wireName());
+            BuiltInTool.INSPECT_EXTERNAL_TERM.wireName());
 
     private static final Map<String, Set<String>> REQUIRED = declarations();
 

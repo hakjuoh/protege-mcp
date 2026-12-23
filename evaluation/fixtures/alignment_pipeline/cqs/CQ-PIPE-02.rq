@@ -1,0 +1,10 @@
+# id: CQ-PIPE-02
+# text: Is QualifiedEntry inferred to be a subclass of ApprovedEntry?
+# query_lang: sparql
+# graph_mode: entailed
+# tier: release
+# expected: nonEmpty
+
+PREFIX ex: <https://example.org/eval/pipeline#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+ASK { ex:QualifiedEntry rdfs:subClassOf ex:ApprovedEntry }

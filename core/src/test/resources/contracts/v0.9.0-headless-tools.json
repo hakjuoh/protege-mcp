@@ -81,7 +81,7 @@
     },
     "required_capabilities" : [ ]
   }, {
-    "description" : "Validate the fixed project policy supplied when this stdio server started. Returns structured schema, semantic, and project-containment findings and writes nothing.",
+    "description" : "Return and validate the fixed project policy supplied when this stdio server started. Returns structured schema, semantic, and project-containment findings and writes nothing.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -115,10 +115,15 @@
     },
     "input_schema" : {
       "additionalProperties" : false,
-      "properties" : { },
+      "properties" : {
+        "require_policy" : {
+          "description" : "When true, report an error if no policy is loaded (default false).",
+          "type" : "boolean"
+        }
+      },
       "type" : "object"
     },
-    "name" : "validate_project_policy",
+    "name" : "get_project_policy",
     "output_schema" : {
       "additionalProperties" : true,
       "anyOf" : [ {
@@ -4568,16 +4573,6 @@
           "minLength" : 1,
           "type" : "string"
         },
-        "mint_candidates" : {
-          "description" : "Optional candidate new-term minting proposals to stage alongside mappings.",
-          "items" : {
-            "additionalProperties" : true,
-            "type" : "object"
-          },
-          "maxItems" : 1000,
-          "minItems" : 1,
-          "type" : "array"
-        },
         "mode" : {
           "description" : "Staging mode: replace existing staged candidates or merge with them.",
           "enum" : [ "replace", "merge" ],
@@ -4655,11 +4650,6 @@
           },
           "findings_truncated" : {
             "type" : "boolean"
-          },
-          "mint_candidate_count" : {
-            "maximum" : 100000,
-            "minimum" : 0,
-            "type" : "integer"
           },
           "mode" : {
             "enum" : [ "replace", "merge" ],
@@ -5237,66 +5227,6 @@
             "pattern" : "^sha256:[0-9a-f]{64}$",
             "type" : "string"
           },
-          "mint_candidates" : {
-            "items" : {
-              "additionalProperties" : false,
-              "properties" : {
-                "confidence" : {
-                  "type" : "number"
-                },
-                "definition" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "label" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "mapping_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "metadata" : {
-                  "additionalProperties" : {
-                    "type" : "string"
-                  },
-                  "type" : "object"
-                },
-                "mint_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 1,
-                  "type" : "string"
-                },
-                "parent_iri" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "predicate_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "proposed_iri" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "subject_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                }
-              },
-              "required" : [ "mint_id" ],
-              "type" : "object"
-            },
-            "maxItems" : 1000,
-            "type" : "array"
-          },
           "next_cursor" : {
             "maxLength" : 128,
             "minLength" : 1,
@@ -5587,16 +5517,6 @@
           "maxItems" : 5000,
           "type" : "array"
         },
-        "accept_mint_ids" : {
-          "description" : "Staged mint candidate IDs to accept.",
-          "items" : {
-            "maxLength" : 65536,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "maxItems" : 1000,
-          "type" : "array"
-        },
         "candidates_path" : {
           "description" : "Explicit candidate store path for projects without a governing policy.",
           "maxLength" : 4096,
@@ -5656,16 +5576,6 @@
           "maxItems" : 5000,
           "type" : "array"
         },
-        "reject_mint_ids" : {
-          "description" : "Staged mint candidate IDs to reject.",
-          "items" : {
-            "maxLength" : 65536,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "maxItems" : 1000,
-          "type" : "array"
-        },
         "reject_reasons" : {
           "description" : "Optional map of rejected candidate IDs to human-readable rejection rationales.",
           "maxProperties" : 5000,
@@ -5681,66 +5591,6 @@
       "anyOf" : [ {
         "additionalProperties" : false,
         "properties" : {
-          "accepted_mints" : {
-            "items" : {
-              "additionalProperties" : false,
-              "properties" : {
-                "confidence" : {
-                  "type" : "number"
-                },
-                "definition" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "label" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "mapping_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "metadata" : {
-                  "additionalProperties" : {
-                    "type" : "string"
-                  },
-                  "type" : "object"
-                },
-                "mint_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 1,
-                  "type" : "string"
-                },
-                "parent_iri" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "predicate_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "proposed_iri" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                },
-                "subject_id" : {
-                  "maxLength" : 65536,
-                  "minLength" : 0,
-                  "type" : "string"
-                }
-              },
-              "required" : [ "mint_id" ],
-              "type" : "object"
-            },
-            "maxItems" : 1000,
-            "type" : "array"
-          },
           "candidate_backup_path" : {
             "description" : "Verified previous candidate backup.",
             "maxLength" : 4096,
@@ -5789,11 +5639,6 @@
             "pattern" : "^sha256:[0-9a-f]{64}$",
             "type" : "string"
           },
-          "minted_count" : {
-            "maximum" : 100000,
-            "minimum" : 0,
-            "type" : "integer"
-          },
           "previous_candidate_revision" : {
             "pattern" : "^sha256:[0-9a-f]{64}$",
             "type" : "string"
@@ -5808,11 +5653,6 @@
             "type" : "integer"
           },
           "rejected_count" : {
-            "maximum" : 100000,
-            "minimum" : 0,
-            "type" : "integer"
-          },
-          "rejected_mint_count" : {
             "maximum" : 100000,
             "minimum" : 0,
             "type" : "integer"
@@ -5868,7 +5708,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:curate" ]
   }, {
-    "description" : "Deterministically export a canonical Pattern IR (or convert an existing template) into a requested target format ('format': 'ottr', 'robot', or 'pattern_ir') or multiple explicitly requested formats in one batch ('targets': [{format, output?, instances_output?, options?}]). When the user has not specified a target format, ask which supported format(s) they prefer (via ask_user_choice when available, otherwise in chat) instead of writing all formats by default. Optionally extracts exact binding rows from matching active-ontology entities once (supporting SubClassOf, EquivalentClasses, DisjointClasses, and nested class expressions), verifies round-trip OWL fidelity, and writes project-confined files atomically after pre-validating all destinations (creating missing subdirectories; pass overwrite=true to replace existing files).",
+    "description" : "Deterministically export a structured pattern specification (or convert an existing template) into a requested standard target format ('format': 'ottr' or 'robot') or both explicitly requested formats in one batch ('targets': [{format, output?, instances_output?, options?}]). When the user has not specified a target format, ask which supported format(s) they prefer (via ask_user_choice when available, otherwise in chat) instead of writing all formats by default. Optionally extracts exact binding rows from matching active-ontology entities once (supporting SubClassOf, EquivalentClasses, DisjointClasses, and nested class expressions), verifies round-trip OWL fidelity, and writes project-confined files atomically after pre-validating all destinations (creating missing subdirectories; pass overwrite=true to replace existing files).",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -5904,7 +5744,7 @@
       "additionalProperties" : false,
       "properties" : {
         "content" : {
-          "description" : "Optional inline template text (stOTTR, ROBOT TSV/CSV, or YAML/JSON Pattern IR).",
+          "description" : "Optional inline template text (stOTTR or ROBOT TSV/CSV).",
           "maxLength" : 1048576,
           "minLength" : 1,
           "type" : "string"
@@ -5933,7 +5773,7 @@
           "type" : "object"
         },
         "format" : {
-          "description" : "Single target template format codec identifier: 'ottr' (stOTTR, full OWL expressivity and nested expressions), 'robot' (ROBOT TSV/CSV, spreadsheet-friendly tabular authoring), or 'pattern_ir' (canonical YAML/JSON). Mutually exclusive with 'targets'. If the user has not specified a format, ask them which format(s) they want before exporting.",
+          "description" : "Single target template format codec identifier: 'ottr' (stOTTR, full OWL expressivity and nested expressions) or 'robot' (ROBOT TSV/CSV, spreadsheet-friendly tabular authoring). Mutually exclusive with 'targets'. If the user has not specified a format, ask them which format(s) they want before exporting.",
           "maxLength" : 64,
           "minLength" : 1,
           "type" : "string"
@@ -5988,23 +5828,9 @@
               "minLength" : 1,
               "type" : "string"
             },
-            "instance_format" : {
-              "description" : "Instance output format for OTTR (default 'stottr').",
-              "enum" : [ "stottr", "tabular" ],
-              "maxLength" : 32,
-              "minLength" : 1,
-              "type" : "string"
-            },
             "ottr_library_mode" : {
               "description" : "OTTR emission mode (default 'standard_library').",
               "enum" : [ "standard_library", "self_contained" ],
-              "maxLength" : 32,
-              "minLength" : 1,
-              "type" : "string"
-            },
-            "serialization" : {
-              "description" : "Serialization for pattern_ir export (default 'yaml').",
-              "enum" : [ "yaml", "json" ],
               "maxLength" : 32,
               "minLength" : 1,
               "type" : "string"
@@ -6301,7 +6127,7 @@
             "additionalProperties" : false,
             "properties" : {
               "format" : {
-                "description" : "Target template format codec identifier (e.g. 'ottr', 'robot', 'pattern_ir').",
+                "description" : "Target template format codec identifier ('ottr' or 'robot').",
                 "maxLength" : 64,
                 "minLength" : 1,
                 "type" : "string"
@@ -6322,23 +6148,9 @@
                     "minLength" : 1,
                     "type" : "string"
                   },
-                  "instance_format" : {
-                    "description" : "Instance output format for OTTR (default 'stottr').",
-                    "enum" : [ "stottr", "tabular" ],
-                    "maxLength" : 32,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
                   "ottr_library_mode" : {
                     "description" : "OTTR emission mode (default 'standard_library').",
                     "enum" : [ "standard_library", "self_contained" ],
-                    "maxLength" : 32,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "serialization" : {
-                    "description" : "Serialization for pattern_ir export (default 'yaml').",
-                    "enum" : [ "yaml", "json" ],
                     "maxLength" : 32,
                     "minLength" : 1,
                     "type" : "string"
@@ -6959,7 +6771,7 @@
     },
     "required_capabilities" : [ "ontology:read" ]
   }, {
-    "description" : "Inspect a project-confined or inline ontology template (OTTR with optional external libraries, ROBOT TSV/CSV, Pattern IR, or pluggable codecs) without modifying the ontology. Returns parsed structure — including OTTR/Pattern IR template signatures and parameter definitions ('templates'), tabular ROBOT/tabOTTR columns ('columns'), prefixes, diagnostics, capabilities, and optional round-trip verification against the active ontology's asserted axioms.",
+    "description" : "Inspect a project-confined or inline ontology template (stOTTR with optional external libraries or ROBOT TSV/CSV) without modifying the ontology. Returns parsed structure — including stOTTR template signatures and parameter definitions ('templates'), tabular ROBOT columns ('columns'), prefixes, diagnostics, capabilities, and optional round-trip verification against the active ontology's asserted axioms.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -7003,7 +6815,7 @@
           "type" : "object"
         },
         "content" : {
-          "description" : "Optional inline template text (stOTTR, ROBOT TSV/CSV, or YAML/JSON Pattern IR).",
+          "description" : "Optional inline template text (stOTTR or ROBOT TSV/CSV).",
           "maxLength" : 1048576,
           "minLength" : 1,
           "type" : "string"
@@ -7042,271 +6854,8 @@
           "maxItems" : 64,
           "type" : "array"
         },
-        "pattern" : {
-          "additionalProperties" : false,
-          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances). Use '{{param}}' for parameter placeholders and '{{@role}}' to reference an entity slot IRI.",
-          "properties" : {
-            "axioms" : {
-              "items" : {
-                "additionalProperties" : {
-                  "anyOf" : [ {
-                    "maxLength" : 32768,
-                    "minLength" : 0,
-                    "type" : "string"
-                  }, {
-                    "type" : "boolean"
-                  }, {
-                    "maximum" : 1000000,
-                    "minimum" : 0,
-                    "type" : "integer"
-                  }, {
-                    "items" : {
-                      "maxLength" : 4096,
-                      "minLength" : 0,
-                      "type" : "string"
-                    },
-                    "maxItems" : 64,
-                    "type" : "array"
-                  }, {
-                    "items" : {
-                      "additionalProperties" : false,
-                      "properties" : {
-                        "datatype" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "lang" : {
-                          "maxLength" : 64,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "property" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "value" : {
-                          "maxLength" : 32768,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "value_iri" : {
-                          "maxLength" : 4096,
-                          "minLength" : 1,
-                          "type" : "string"
-                        }
-                      },
-                      "required" : [ "property" ],
-                      "type" : "object"
-                    },
-                    "maxItems" : 64,
-                    "type" : "array"
-                  } ]
-                },
-                "description" : "Structured OWL axiom template using '{{param}}' and '{{@role}}' placeholders and Manchester class expressions. Must declare 'axiom_type' and its matching fields (e.g. {axiom_type: 'subclass_of', sub: '{{@entity}}', super: 'ex:Parent'} or {axiom_type: 'equivalent_classes', classes: ['{{@entity}}', 'ex:Parent and (ex:rel some {{filler}})']}).",
-                "maxProperties" : 32,
-                "properties" : {
-                  "axiom_type" : {
-                    "description" : "Required OWL axiom type wire name: e.g. 'subclass_of' (sub, super), 'equivalent_classes' (classes), 'disjoint_classes' (classes), 'annotation_assertion' (subject, property, value|value_iri, lang?, datatype?), 'class_assertion' (individual, class), 'object_property_domain'/'object_property_range' (property, domain|range).",
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "axiom_type" ],
-                "type" : "object"
-              },
-              "maxItems" : 500,
-              "type" : "array"
-            },
-            "description" : {
-              "maxLength" : 4096,
-              "minLength" : 0,
-              "type" : "string"
-            },
-            "disjoint_groups" : {
-              "items" : {
-                "items" : {
-                  "maxLength" : 2048,
-                  "minLength" : 1,
-                  "type" : "string"
-                },
-                "maxItems" : 64,
-                "type" : "array"
-              },
-              "maxItems" : 64,
-              "type" : "array"
-            },
-            "entities" : {
-              "items" : {
-                "additionalProperties" : false,
-                "properties" : {
-                  "annotations" : {
-                    "items" : {
-                      "additionalProperties" : false,
-                      "properties" : {
-                        "datatype" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "lang" : {
-                          "maxLength" : 64,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "property" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "value" : {
-                          "maxLength" : 32768,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "value_iri" : {
-                          "maxLength" : 4096,
-                          "minLength" : 1,
-                          "type" : "string"
-                        }
-                      },
-                      "required" : [ "property" ],
-                      "type" : "object"
-                    },
-                    "maxItems" : 64,
-                    "type" : "array"
-                  },
-                  "entity_type" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "iri" : {
-                    "maxLength" : 4096,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "label" : {
-                    "maxLength" : 2048,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "label_lang" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "local_name" : {
-                    "maxLength" : 1024,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "reuse_if_exists" : {
-                    "type" : "boolean"
-                  },
-                  "role" : {
-                    "maxLength" : 128,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "type" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "role" ],
-                "type" : "object"
-              },
-              "maxItems" : 100,
-              "type" : "array"
-            },
-            "id" : {
-              "maxLength" : 256,
-              "minLength" : 1,
-              "type" : "string"
-            },
-            "instances" : {
-              "items" : {
-                "additionalProperties" : {
-                  "anyOf" : [ {
-                    "maxLength" : 32768,
-                    "minLength" : 0,
-                    "type" : "string"
-                  }, {
-                    "items" : {
-                      "maxLength" : 4096,
-                      "minLength" : 0,
-                      "type" : "string"
-                    },
-                    "maxItems" : 256,
-                    "type" : "array"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "maxProperties" : 100,
-                "type" : "object"
-              },
-              "maxItems" : 10000,
-              "type" : "array"
-            },
-            "parameters" : {
-              "items" : {
-                "additionalProperties" : false,
-                "properties" : {
-                  "default_value" : {
-                    "maxLength" : 4096,
-                    "minLength" : 0,
-                    "type" : "string"
-                  },
-                  "kind" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "multi_valued" : {
-                    "type" : "boolean"
-                  },
-                  "name" : {
-                    "maxLength" : 128,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "non_blank" : {
-                    "type" : "boolean"
-                  },
-                  "required" : {
-                    "type" : "boolean"
-                  },
-                  "type" : {
-                    "maxLength" : 256,
-                    "minLength" : 1,
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "name" ],
-                "type" : "object"
-              },
-              "maxItems" : 100,
-              "type" : "array"
-            },
-            "prefixes" : {
-              "additionalProperties" : {
-                "maxLength" : 4096,
-                "type" : "string"
-              },
-              "maxProperties" : 256,
-              "type" : "object"
-            }
-          },
-          "required" : [ "entities" ],
-          "type" : "object"
-        },
         "source" : {
-          "description" : "Optional project-confined template source file path (mutually exclusive with 'content' and 'pattern').",
+          "description" : "Optional project-confined template source file path (mutually exclusive with 'content').",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -7728,7 +7277,7 @@
     },
     "required_capabilities" : [ "ontology:read" ]
   }, {
-    "description" : "Compile and preview a project-confined or inline ontology template (OTTR with optional external libraries, ROBOT TSV/CSV, Pattern IR with bindings, or pluggable codecs) into an immutable ChangeSet with entity reuse/similarity checks and isolated preflight gates (reasoner, QC, SHACL). Commit atomically via commit_change_set.",
+    "description" : "Compile and preview a project-confined or inline ontology template (stOTTR with optional external libraries or ROBOT TSV/CSV) into an immutable ChangeSet with entity reuse/similarity checks and isolated preflight gates (reasoner, QC, SHACL). Commit atomically via commit_change_set.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -7772,7 +7321,7 @@
           "type" : "object"
         },
         "content" : {
-          "description" : "Optional inline template text (stOTTR, ROBOT TSV/CSV, or YAML/JSON Pattern IR).",
+          "description" : "Optional inline template text (stOTTR or ROBOT TSV/CSV).",
           "maxLength" : 1048576,
           "minLength" : 1,
           "type" : "string"
@@ -7841,271 +7390,8 @@
           "minLength" : 1,
           "type" : "string"
         },
-        "pattern" : {
-          "additionalProperties" : false,
-          "description" : "Optional inline canonical Pattern IR definition (schema + optional instances). Use '{{param}}' for parameter placeholders and '{{@role}}' to reference an entity slot IRI.",
-          "properties" : {
-            "axioms" : {
-              "items" : {
-                "additionalProperties" : {
-                  "anyOf" : [ {
-                    "maxLength" : 32768,
-                    "minLength" : 0,
-                    "type" : "string"
-                  }, {
-                    "type" : "boolean"
-                  }, {
-                    "maximum" : 1000000,
-                    "minimum" : 0,
-                    "type" : "integer"
-                  }, {
-                    "items" : {
-                      "maxLength" : 4096,
-                      "minLength" : 0,
-                      "type" : "string"
-                    },
-                    "maxItems" : 64,
-                    "type" : "array"
-                  }, {
-                    "items" : {
-                      "additionalProperties" : false,
-                      "properties" : {
-                        "datatype" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "lang" : {
-                          "maxLength" : 64,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "property" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "value" : {
-                          "maxLength" : 32768,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "value_iri" : {
-                          "maxLength" : 4096,
-                          "minLength" : 1,
-                          "type" : "string"
-                        }
-                      },
-                      "required" : [ "property" ],
-                      "type" : "object"
-                    },
-                    "maxItems" : 64,
-                    "type" : "array"
-                  } ]
-                },
-                "description" : "Structured OWL axiom template using '{{param}}' and '{{@role}}' placeholders and Manchester class expressions. Must declare 'axiom_type' and its matching fields (e.g. {axiom_type: 'subclass_of', sub: '{{@entity}}', super: 'ex:Parent'} or {axiom_type: 'equivalent_classes', classes: ['{{@entity}}', 'ex:Parent and (ex:rel some {{filler}})']}).",
-                "maxProperties" : 32,
-                "properties" : {
-                  "axiom_type" : {
-                    "description" : "Required OWL axiom type wire name: e.g. 'subclass_of' (sub, super), 'equivalent_classes' (classes), 'disjoint_classes' (classes), 'annotation_assertion' (subject, property, value|value_iri, lang?, datatype?), 'class_assertion' (individual, class), 'object_property_domain'/'object_property_range' (property, domain|range).",
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "axiom_type" ],
-                "type" : "object"
-              },
-              "maxItems" : 500,
-              "type" : "array"
-            },
-            "description" : {
-              "maxLength" : 4096,
-              "minLength" : 0,
-              "type" : "string"
-            },
-            "disjoint_groups" : {
-              "items" : {
-                "items" : {
-                  "maxLength" : 2048,
-                  "minLength" : 1,
-                  "type" : "string"
-                },
-                "maxItems" : 64,
-                "type" : "array"
-              },
-              "maxItems" : 64,
-              "type" : "array"
-            },
-            "entities" : {
-              "items" : {
-                "additionalProperties" : false,
-                "properties" : {
-                  "annotations" : {
-                    "items" : {
-                      "additionalProperties" : false,
-                      "properties" : {
-                        "datatype" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "lang" : {
-                          "maxLength" : 64,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "property" : {
-                          "maxLength" : 2048,
-                          "minLength" : 1,
-                          "type" : "string"
-                        },
-                        "value" : {
-                          "maxLength" : 32768,
-                          "minLength" : 0,
-                          "type" : "string"
-                        },
-                        "value_iri" : {
-                          "maxLength" : 4096,
-                          "minLength" : 1,
-                          "type" : "string"
-                        }
-                      },
-                      "required" : [ "property" ],
-                      "type" : "object"
-                    },
-                    "maxItems" : 64,
-                    "type" : "array"
-                  },
-                  "entity_type" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "iri" : {
-                    "maxLength" : 4096,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "label" : {
-                    "maxLength" : 2048,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "label_lang" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "local_name" : {
-                    "maxLength" : 1024,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "reuse_if_exists" : {
-                    "type" : "boolean"
-                  },
-                  "role" : {
-                    "maxLength" : 128,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "type" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "role" ],
-                "type" : "object"
-              },
-              "maxItems" : 100,
-              "type" : "array"
-            },
-            "id" : {
-              "maxLength" : 256,
-              "minLength" : 1,
-              "type" : "string"
-            },
-            "instances" : {
-              "items" : {
-                "additionalProperties" : {
-                  "anyOf" : [ {
-                    "maxLength" : 32768,
-                    "minLength" : 0,
-                    "type" : "string"
-                  }, {
-                    "items" : {
-                      "maxLength" : 4096,
-                      "minLength" : 0,
-                      "type" : "string"
-                    },
-                    "maxItems" : 256,
-                    "type" : "array"
-                  }, {
-                    "type" : "null"
-                  } ]
-                },
-                "maxProperties" : 100,
-                "type" : "object"
-              },
-              "maxItems" : 10000,
-              "type" : "array"
-            },
-            "parameters" : {
-              "items" : {
-                "additionalProperties" : false,
-                "properties" : {
-                  "default_value" : {
-                    "maxLength" : 4096,
-                    "minLength" : 0,
-                    "type" : "string"
-                  },
-                  "kind" : {
-                    "maxLength" : 64,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "multi_valued" : {
-                    "type" : "boolean"
-                  },
-                  "name" : {
-                    "maxLength" : 128,
-                    "minLength" : 1,
-                    "type" : "string"
-                  },
-                  "non_blank" : {
-                    "type" : "boolean"
-                  },
-                  "required" : {
-                    "type" : "boolean"
-                  },
-                  "type" : {
-                    "maxLength" : 256,
-                    "minLength" : 1,
-                    "type" : "string"
-                  }
-                },
-                "required" : [ "name" ],
-                "type" : "object"
-              },
-              "maxItems" : 100,
-              "type" : "array"
-            },
-            "prefixes" : {
-              "additionalProperties" : {
-                "maxLength" : 4096,
-                "type" : "string"
-              },
-              "maxProperties" : 256,
-              "type" : "object"
-            }
-          },
-          "required" : [ "entities" ],
-          "type" : "object"
-        },
         "source" : {
-          "description" : "Optional project-confined template source file path (mutually exclusive with 'content' and 'pattern').",
+          "description" : "Optional project-confined template source file path (mutually exclusive with 'content').",
           "maxLength" : 4096,
           "minLength" : 1,
           "type" : "string"
@@ -11361,183 +10647,6 @@
       "type" : "object"
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "server:admin" ]
-  }, {
-    "description" : "Export deterministic, redacted, revision-bound grounding and class-minting training signals as JSON Lines (dry_run=true by default).",
-    "error_schema" : {
-      "additionalProperties" : false,
-      "properties" : {
-        "code" : {
-          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-          "type" : "string"
-        },
-        "details" : {
-          "additionalProperties" : true,
-          "maxProperties" : 32,
-          "type" : "object"
-        },
-        "error" : {
-          "description" : "Backward-compatible alias of message.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "message" : {
-          "description" : "Bounded sanitized human-readable failure.",
-          "maxLength" : 2048,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "retryable" : {
-          "type" : "boolean"
-        }
-      },
-      "required" : [ "error", "code", "message", "retryable" ],
-      "type" : "object"
-    },
-    "input_schema" : {
-      "additionalProperties" : false,
-      "properties" : {
-        "confirm" : {
-          "description" : "Required true when dry_run=false.",
-          "type" : "boolean"
-        },
-        "dry_run" : {
-          "description" : "When true (default), return the JSONL preview without writing.",
-          "type" : "boolean"
-        },
-        "expected_target_digest" : {
-          "description" : "Required SHA-256 digest when overwriting an existing file.",
-          "pattern" : "^sha256:[0-9a-f]{64}$",
-          "type" : "string"
-        },
-        "output" : {
-          "description" : "Optional project-confined JSONL output path.",
-          "maxLength" : 4096,
-          "minLength" : 1,
-          "type" : "string"
-        },
-        "overwrite" : {
-          "description" : "Allow overwriting an existing output file.",
-          "type" : "boolean"
-        },
-        "reconcile_active" : {
-          "description" : "Reconcile positive signals against the active ontology, canonical SSSOM store, and compensating events, annotating still_active and inactive_reason (default false).",
-          "type" : "boolean"
-        },
-        "signal_types" : {
-          "description" : "Optional filter of signal_type values to include.",
-          "items" : {
-            "maxLength" : 128,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "maxItems" : 64,
-          "type" : "array"
-        },
-        "since_export_digest" : {
-          "description" : "Skip emitting records if full store digest equals since_export_digest.",
-          "pattern" : "^sha256:[0-9a-f]{64}$",
-          "type" : "string"
-        },
-        "since_sequence" : {
-          "description" : "Return only records with sequence > since_sequence.",
-          "minimum" : 0,
-          "type" : "integer"
-        }
-      },
-      "required" : [ ],
-      "type" : "object"
-    },
-    "name" : "export_grounding_signals",
-    "output_schema" : {
-      "additionalProperties" : true,
-      "anyOf" : [ {
-        "additionalProperties" : false,
-        "properties" : {
-          "bytes" : {
-            "maximum" : 16777216,
-            "minimum" : 0,
-            "type" : "integer"
-          },
-          "counts_by_type" : {
-            "additionalProperties" : {
-              "minimum" : 0,
-              "type" : "integer"
-            },
-            "type" : "object"
-          },
-          "dry_run" : {
-            "type" : "boolean"
-          },
-          "export_digest" : {
-            "pattern" : "^sha256:[0-9a-f]{64}$",
-            "type" : "string"
-          },
-          "jsonl" : {
-            "type" : "string"
-          },
-          "latest_sequence" : {
-            "minimum" : 0,
-            "type" : "integer"
-          },
-          "output_path" : {
-            "maxLength" : 4096,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "reconciled" : {
-            "type" : "boolean"
-          },
-          "record_count" : {
-            "maximum" : 50000,
-            "minimum" : 0,
-            "type" : "integer"
-          },
-          "source_path" : {
-            "maxLength" : 4096,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "written" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "dry_run", "written", "source_path", "output_path", "record_count", "bytes", "export_digest", "counts_by_type" ],
-        "type" : "object"
-      }, {
-        "additionalProperties" : false,
-        "properties" : {
-          "code" : {
-            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
-            "type" : "string"
-          },
-          "details" : {
-            "additionalProperties" : true,
-            "maxProperties" : 32,
-            "type" : "object"
-          },
-          "error" : {
-            "description" : "Backward-compatible alias of message.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "message" : {
-            "description" : "Bounded sanitized human-readable failure.",
-            "maxLength" : 2048,
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "retryable" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "error", "code", "message", "retryable" ],
-        "type" : "object"
-      } ],
-      "type" : "object"
-    },
-    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:read" ]
   }, {
     "description" : "Load an OWL ontology document from a project-confined local path into the headless stdio session workspace (or omit 'source' with reload=true to reload the active ontology; always offline; supports reload, force dirty-state protection, missing_imports, and lock_mode).",
     "error_schema" : {
@@ -40136,7 +39245,7 @@
     },
     "required_capabilities" : [ "ontology:curate" ]
   }, {
-    "description" : "List every competency question found across project stores (robot-sparql-dir *.rq files, sidecar-manifest JSON) and ontology annotations, with optional filters and coverage checks.",
+    "description" : "List every competency question found in the project's ROBOT-compatible SPARQL directory (robot-sparql-dir *.rq files), with optional filters and coverage checks.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -41664,7 +40773,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "ontology:read" ]
   }, {
-    "description" : "Add or update (by id) a competency question in robot-sparql-dir or sidecar-manifest under the project root (supports Scoping/draft CQs without an executable query).",
+    "description" : "Add or update (by id) a competency question as a ROBOT-compatible .rq file in robot-sparql-dir under the project root (supports Scoping/draft CQs without an executable query).",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -41700,8 +40809,8 @@
       "additionalProperties" : false,
       "properties" : {
         "convention" : {
-          "description" : "Target store: robot-sparql-dir | sidecar-manifest.",
-          "enum" : [ "robot-sparql-dir", "sidecar-manifest", "ontology-annotations" ],
+          "description" : "Target store: robot-sparql-dir.",
+          "enum" : [ "robot-sparql-dir" ],
           "type" : "string"
         },
         "domain" : {
@@ -42310,7 +41419,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:curate" ]
   }, {
-    "description" : "Remove a competency question by id from robot-sparql-dir or sidecar-manifest.",
+    "description" : "Remove a competency question by id from robot-sparql-dir.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -42346,8 +41455,8 @@
       "additionalProperties" : false,
       "properties" : {
         "convention" : {
-          "description" : "Optional store to disambiguate.",
-          "enum" : [ "robot-sparql-dir", "sidecar-manifest", "ontology-annotations" ],
+          "description" : "Optional store convention (robot-sparql-dir).",
+          "enum" : [ "robot-sparql-dir" ],
           "type" : "string"
         },
         "id" : {
@@ -42411,7 +41520,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:curate" ]
   }, {
-    "description" : "Execute configured or ontology-embedded competency questions over asserted, entailed, or both graphs with optional report obfuscation.",
+    "description" : "Execute configured competency questions from robot-sparql-dir over asserted, entailed, or both graphs with optional report obfuscation.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -42447,8 +41556,8 @@
       "additionalProperties" : false,
       "properties" : {
         "convention" : {
-          "description" : "Optional CQ source convention.",
-          "enum" : [ "robot-sparql-dir", "sidecar-manifest", "ontology-annotations" ],
+          "description" : "Optional CQ source convention (robot-sparql-dir).",
+          "enum" : [ "robot-sparql-dir" ],
           "type" : "string"
         },
         "domain" : {
@@ -43948,8 +43057,8 @@
           "type" : "boolean"
         },
         "cq_convention" : {
-          "description" : "Optional CQ store convention for suite-scoped CQs.",
-          "enum" : [ "robot-sparql-dir", "sidecar-manifest", "ontology-annotations" ],
+          "description" : "Optional CQ store convention for suite-scoped CQs (robot-sparql-dir).",
+          "enum" : [ "robot-sparql-dir" ],
           "maxLength" : 64,
           "minLength" : 1,
           "type" : "string"

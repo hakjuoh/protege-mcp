@@ -279,8 +279,9 @@ public final class TestSuiteAuthoringService {
         }
         if (cqConvention != null && !cqConvention.isBlank()) {
             String conv = cqConvention.trim();
-            if (!Set.of("robot-sparql-dir", "sidecar-manifest", "ontology-annotations").contains(conv)) {
-                throw new IllegalArgumentException("Unsupported cq_convention: " + cqConvention);
+            if (!"robot-sparql-dir".equals(conv)) {
+                throw new IllegalArgumentException("Unsupported cq_convention: " + cqConvention
+                        + " (use 'robot-sparql-dir')");
             }
             newEntry.put("cq_convention", conv);
         }

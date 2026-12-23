@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import io.github.hakjuoh.protege_mcp.template.codec.EmitOptions;
 import io.github.hakjuoh.protege_mcp.template.codec.OntologyVocabularyContext;
 import io.github.hakjuoh.protege_mcp.template.codec.OttrFormatCodec;
-import io.github.hakjuoh.protege_mcp.template.codec.PatternIrFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.RobotFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateContext;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateEmission;
@@ -95,7 +94,7 @@ class RobotBidirectionalAndCrossFormatTest {
         assertEquals(3, tsvCompiled.axiomTypeCounts().get("annotation_assertion")); // 2 labels + 1 def
 
         TemplateEmission csv = robot.emit(bundle, ctx,
-                new EmitOptions("standard_library", true, "stottr", EmitOptions.DELIM_CSV, "yaml"));
+                new EmitOptions("standard_library", true, EmitOptions.DELIM_CSV));
         assertTrue(csv.success());
         TemplateCompiler.Result csvCompiled = robot.compile(
                 TemplateSourceInput.fromBytes("out.csv", csv.templateText().getBytes(StandardCharsets.UTF_8)),
@@ -206,18 +205,5 @@ class RobotBidirectionalAndCrossFormatTest {
                 ctx, diags);
         assertTrue(fromRobot.isPresent(), () -> diags.toString());
         assertEquals("en-us", fromRobot.get().entities().get(0).labelLang());
-
-        // 2. Pattern IR auto-populates used prefixes (ex, owl, xsd) and omits unused prefix
-        PatternIrFormatCodec irCodec = new PatternIrFormatCodec();
-        TemplateEmission emittedIr = irCodec.emit(propPattern, ctx, EmitOptions.defaults());
-        assertTrue(emittedIr.success(), () -> emittedIr.diagnostics().toString());
-        assertTrue(emittedIr.templateText().contains("ex: http://example.org/"));
-        assertFalse(emittedIr.templateText().contains("unused:"));
-
-        // Standalone compile of emitted Pattern IR with EMPTY context prefixes succeeds!
-        TemplateCompiler.Result standaloneIr = irCodec.compile(
-                TemplateSourceInput.fromInlineText("prop.pattern.yaml", emittedIr.templateText(), List.of()),
-                TemplateContext.of(Map.of()), 1000);
-        assertTrue(standaloneIr.success(), () -> standaloneIr.diagnostics().toString());
     }
 }

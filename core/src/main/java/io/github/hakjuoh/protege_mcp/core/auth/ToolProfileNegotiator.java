@@ -30,7 +30,7 @@ public final class ToolProfileNegotiator {
     public static final String ERROR_SESSION_PROFILE_MISMATCH = "session_profile_mismatch";
 
     private static final Set<String> EXTERNAL_TERM_TOOLS = Set.of(
-            "search_external_terms", "inspect_external_term", "propose_term_reuse");
+            "search_external_terms", "inspect_external_term");
 
     /**
      * Live interactive UI tools that are advertised and callable only within an active

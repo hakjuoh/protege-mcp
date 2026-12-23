@@ -26,7 +26,6 @@ import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
 import io.github.hakjuoh.protege_mcp.template.TemplateToolService;
 import io.github.hakjuoh.protege_mcp.template.codec.EmitOptions;
 import io.github.hakjuoh.protege_mcp.template.codec.OttrFormatCodec;
-import io.github.hakjuoh.protege_mcp.template.codec.PatternIrFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.RobotFormatCodec;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateContext;
 import io.github.hakjuoh.protege_mcp.template.codec.TemplateEmission;
@@ -160,26 +159,6 @@ class TemplateMatcherAndVerifierTest {
         assertEquals(8, robotReport.matchedAxioms());
         assertEquals(1.0, robotReport.fidelityRatio());
         assertFalse(robotReport.reviewRequired());
-
-        // Verify Pattern IR round-trip fidelity = 1.0 as well (including slot labels, annotations,
-        // and prefix expansion in super/classes when entities already exist in the active ontology)!
-        PatternIrFormatCodec patternIr = new PatternIrFormatCodec();
-        TemplateEmission irEmitted = patternIr.emit(populated, ctx, EmitOptions.defaults());
-        assertTrue(irEmitted.success(), () -> irEmitted.diagnostics().toString());
-        TemplateCompiler.Result irCompiled = patternIr.compile(
-                TemplateSourceInput.fromInlineText("out.yaml", irEmitted.templateText(), List.of()),
-                ctx, 1000);
-        assertTrue(irCompiled.success(), () -> irCompiled.diagnostics().toString());
-
-        TemplateRoundTripVerifier.VerificationReport irReport =
-                TemplateRoundTripVerifier.verify(ont, irCompiled.operations());
-        assertEquals(2, irReport.verifiedEntities());
-        assertEquals(8, irReport.matchedAxioms());
-        assertTrue(irReport.missingInTemplate().isEmpty(), () -> "Missing: " + irReport.missingInTemplate());
-        assertTrue(irReport.extraInTemplate().isEmpty(), () -> "Extra: " + irReport.extraInTemplate());
-        assertTrue(irReport.buildErrors().isEmpty(), () -> "Build errors: " + irReport.buildErrors());
-        assertEquals(1.0, irReport.fidelityRatio());
-        assertFalse(irReport.reviewRequired());
     }
 
     @Test
@@ -248,7 +227,7 @@ class TemplateMatcherAndVerifierTest {
 
         TemplateToolService.ExportResult exported = TemplateToolService.export(
                 TemplateSourceInput.fromBundle("<inline>", schema, Map.of(), null),
-                null, "pattern_ir", TemplateContext.of(prefixes, ont), EmitOptions.defaults(),
+                null, "ottr", TemplateContext.of(prefixes, ont), EmitOptions.defaults(),
                 List.of(), "ex:TrainingAlgorithm", false, true, true,
                 null, null, null, null, null, false);
         assertTrue(exported.exported());
@@ -276,7 +255,7 @@ class TemplateMatcherAndVerifierTest {
                 "axioms", List.of(Map.of("type", "sub_class_of", "sub", "{{@entity}}", "super", "ex:TrainingAlgorithm"))));
         TemplateToolService.ExportResult badExport = TemplateToolService.export(
                 TemplateSourceInput.fromBundle("<inline>", badSchema, Map.of(), null),
-                null, "pattern_ir", TemplateContext.of(prefixes, ont), EmitOptions.defaults(),
+                null, "ottr", TemplateContext.of(prefixes, ont), EmitOptions.defaults(),
                 List.of(), "ex:TrainingAlgorithm", false, true, true,
                 null, null, null, null, null, false);
         assertFalse(badExport.exported());
@@ -453,48 +432,43 @@ class TemplateMatcherAndVerifierTest {
         TemplateContext ctx = TemplateContext.of(prefixes, ont);
         TemplateSourceInput src = TemplateSourceInput.fromBundle("<inline>", schema, Map.of(), null);
 
-        // Pre-create ONLY the 3rd target file to verify that 1st and 2nd targets are NOT written on conflict!
+        // Pre-create ONLY the 2nd target file to verify that 1st target is NOT written on conflict!
         Path templatesDir = projectRoot.resolve("templates");
         Files.createDirectories(templatesDir);
         Path ottrPath = templatesDir.resolve("proc.stottr");
         Path ottrInstPath = templatesDir.resolve("proc.instances.stottr");
         Path robotPath = templatesDir.resolve("proc.robot.tsv");
-        Path yamlPath = templatesDir.resolve("proc.pattern.yaml");
-        Files.writeString(yamlPath, "existing-yaml");
+        Files.writeString(robotPath, "existing-robot");
 
         List<TemplateToolService.ExportTarget> targets = List.of(
                 new TemplateToolService.ExportTarget("ottr", EmitOptions.defaults(),
                         "templates/proc.stottr", ottrPath, "templates/proc.instances.stottr", ottrInstPath),
                 new TemplateToolService.ExportTarget("robot", EmitOptions.defaults(),
-                        "templates/proc.robot.tsv", robotPath, null, null),
-                new TemplateToolService.ExportTarget("pattern_ir", EmitOptions.defaults(),
-                        "templates/proc.pattern.yaml", yamlPath, null, null));
+                        "templates/proc.robot.tsv", robotPath, null, null));
 
         TemplateToolService.ArtifactExistsException ex = assertThrows(
                 TemplateToolService.ArtifactExistsException.class,
                 () -> TemplateToolService.exportBatch(
                         src, null, targets, ctx, List.of(), "ex:Process", false, true, true, projectRoot, false));
         assertEquals(Boolean.TRUE, ex.details().get("effects_prevented"));
-        assertEquals(List.of("templates/proc.pattern.yaml"), ex.details().get("existing_paths"));
+        assertEquals(List.of("templates/proc.robot.tsv"), ex.details().get("existing_paths"));
         // Atomic pre-validation guarantee: earlier targets in the batch MUST NOT have been written!
         assertFalse(Files.exists(ottrPath));
         assertFalse(Files.exists(ottrInstPath));
-        assertFalse(Files.exists(robotPath));
-        assertEquals("existing-yaml", Files.readString(yamlPath));
+        assertEquals("existing-robot", Files.readString(robotPath));
 
-        // Now pass overwrite=true -> all 4 files written and existing yaml replaced!
+        // Now pass overwrite=true -> all 3 files written and existing robot file replaced!
         TemplateToolService.ExportResult overwritten = TemplateToolService.exportBatch(
                 src, null, targets, ctx, List.of(), "ex:Process", false, true, true, projectRoot, true);
         assertTrue(overwritten.exported());
-        assertEquals(3, overwritten.response().get("exported_count"));
+        assertEquals(2, overwritten.response().get("exported_count"));
         assertEquals(0, overwritten.response().get("failed_count"));
         assertTrue(Files.exists(ottrPath));
         assertTrue(Files.exists(ottrInstPath));
-        assertTrue(Files.exists(robotPath));
-        assertTrue(Files.readString(yamlPath).contains("ProcessPattern"));
+        assertTrue(Files.readString(robotPath).contains("ex:Milling"));
 
-        // Partial capability batch: 2-placeholder class expression succeeds in OTTR & Pattern IR,
-        // fails closed in ROBOT -> top-level exported=true, exported_count=2, failed_count=1, review_required=true.
+        // Partial capability batch: 2-placeholder class expression succeeds in OTTR,
+        // fails closed in ROBOT -> top-level exported=true, exported_count=1, failed_count=1, review_required=true.
         PatternBundle multiParam = PatternBundle.fromMap(Map.of(
                 "id", "TwoVarPattern",
                 "prefixes", prefixes,
@@ -513,18 +487,15 @@ class TemplateMatcherAndVerifierTest {
                         "templates/twovar.stottr", templatesDir.resolve("twovar.stottr"),
                         "templates/twovar.instances.stottr", templatesDir.resolve("twovar.instances.stottr")),
                 new TemplateToolService.ExportTarget("robot", EmitOptions.defaults(),
-                        "templates/twovar.robot.tsv", templatesDir.resolve("twovar.robot.tsv"), null, null),
-                new TemplateToolService.ExportTarget("pattern_ir", EmitOptions.defaults(),
-                        "templates/twovar.pattern.yaml", templatesDir.resolve("twovar.pattern.yaml"), null, null));
+                        "templates/twovar.robot.tsv", templatesDir.resolve("twovar.robot.tsv"), null, null));
         TemplateToolService.ExportResult partial = TemplateToolService.exportBatch(
                 TemplateSourceInput.fromBundle("<inline>", multiParam, Map.of(), null), null, partialTargets, ctx,
                 List.of(), null, false, false, true, projectRoot, true);
         assertTrue(partial.exported());
-        assertEquals(2, partial.response().get("exported_count"));
+        assertEquals(1, partial.response().get("exported_count"));
         assertEquals(1, partial.response().get("failed_count"));
         assertEquals(Boolean.TRUE, partial.response().get("review_required"));
         assertTrue(Files.exists(templatesDir.resolve("twovar.stottr")));
-        assertTrue(Files.exists(templatesDir.resolve("twovar.pattern.yaml")));
         assertFalse(Files.exists(templatesDir.resolve("twovar.robot.tsv")));
     }
 

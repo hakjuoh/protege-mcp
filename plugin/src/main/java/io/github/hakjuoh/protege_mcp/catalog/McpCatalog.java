@@ -23,7 +23,6 @@ import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.GroundingSignalToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.JobToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
@@ -183,8 +182,6 @@ public final class McpCatalog {
                 schema = JobToolSchemas.input(name);
             } else if (TemplateToolSchemas.NAMES.contains(name)) {
                 schema = TemplateToolSchemas.input(name, true);
-            } else if (GroundingSignalToolSchemas.NAMES.contains(name)) {
-                schema = GroundingSignalToolSchemas.input(true);
             } else if (RefactorToolSchemas.NAMES.contains(name)) {
                 schema = RefactorToolSchemas.input(name);
             } else if (UiContextToolSchemas.NAMES.contains(name)) {
@@ -229,10 +226,6 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (TemplateToolSchemas.NAMES.contains(name)) {
                 outputSchema = TemplateToolSchemas.output(name);
-                ToolSchemaValidator.validateTypedOutput(outputSchema,
-                        path + ".generated_output_schema");
-            } else if (GroundingSignalToolSchemas.NAMES.contains(name)) {
-                outputSchema = GroundingSignalToolSchemas.output();
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (RefactorToolSchemas.NAMES.contains(name)) {

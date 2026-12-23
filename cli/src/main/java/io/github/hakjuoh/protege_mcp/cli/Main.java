@@ -39,7 +39,6 @@ import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessReleaseResults;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
-import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
@@ -49,8 +48,6 @@ import io.github.hakjuoh.protege_mcp.core.release.HeadlessReleaseService;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.ImportLockService;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
-import io.github.hakjuoh.protege_mcp.external.ExternalReuseLedger;
-import io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.template.TemplateLimits;
@@ -130,8 +127,6 @@ public final class Main {
                     return release(args, out);
                 case "template":
                     return template(args, out);
-                case "export-grounding-signals":
-                    return exportGroundingSignals(args, out);
                 case "serve":
                     return serve(args, in, out);
                 default:
@@ -212,8 +207,7 @@ public final class Main {
         try (WorkspaceSnapshot snapshot = workspace.capture()) {
             qc = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,
                     LocalDate.now(ZoneOffset.UTC),
-                    new HeadlessProjectQcService.Options(
-                            graphMode, obfuscate, EntailmentCacheKeyProvider.fromEnvironment(), parallel));
+                    new HeadlessProjectQcService.Options(graphMode, obfuscate, parallel));
         } catch (IOException captureFailure) {
             return renderCaptureFailure(policy, captureFailure, format, opts, noExternal, out,
                     writeStdout, outputFiles);
@@ -1055,57 +1049,6 @@ public final class Main {
         }
     }
 
-    private static int exportGroundingSignals(String[] args, PrintStream out) throws Exception {
-        Options opts = parse(args,
-                Set.of("--project", "--output", "--expected-target-digest", "--format",
-                        "--signal-types", "--since-sequence", "--since-export-digest"),
-                Set.of("--dry-run", "--overwrite", "--reconcile-active", "--no-network"));
-        String projectArg = required(opts, "--project");
-        String outputArg = opts.values.get("--output");
-        String expectedDigest = opts.values.get("--expected-target-digest");
-        String format = opts.values.getOrDefault("--format", "json").toLowerCase(Locale.ROOT);
-        if (!"json".equals(format) && !"jsonl".equals(format)) {
-            throw new IllegalArgumentException("--format must be json or jsonl");
-        }
-        String rawTypes = opts.values.get("--signal-types");
-        List<String> signalTypes = (rawTypes == null || rawTypes.isBlank())
-                ? List.of()
-                : java.util.Arrays.stream(rawTypes.split(","))
-                        .map(String::trim).filter(s -> !s.isEmpty()).toList();
-        Long sinceSeq = opts.values.containsKey("--since-sequence")
-                ? Long.parseLong(opts.values.get("--since-sequence"))
-                : null;
-        String sinceDigest = opts.values.get("--since-export-digest");
-        boolean reconcileActive = opts.flags.contains("--reconcile-active");
-        boolean dryRun = opts.flags.contains("--dry-run") || outputArg == null;
-        boolean overwrite = opts.flags.contains("--overwrite");
-        Path policyPath = Path.of(projectArg);
-        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
-        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-            throw new IllegalArgumentException("valid project policy is required at " + policyPath);
-        }
-        Path root = policy.projectRoot().toRealPath();
-        Path source = GroundingSignalStore.resolveStorePath(policy, root);
-        Path dest = outputArg == null
-                ? source
-                : root.resolve(outputArg).normalize();
-        if (!dest.startsWith(root)) {
-            throw new IllegalArgumentException("--output escapes project root: " + outputArg);
-        }
-        List<ExternalReuseLedger.Entry> reuseEntries = ExternalReuseLedger.verifiedEntries(policy);
-        GroundingSignalStore.ExportResult exported = GroundingSignalStore.export(
-                root, source, dest, dryRun, overwrite, expectedDigest, reuseEntries,
-                new GroundingSignalStore.ExportOptions(
-                        signalTypes, sinceSeq, sinceDigest, reconcileActive));
-        if ("jsonl".equals(format)) {
-            out.print(exported.jsonl());
-            return 0;
-        }
-        JSON.writeValue(out, exported.toMap(root));
-        out.println();
-        return 0;
-    }
-
     private static String usage() {
         return String.join("\n",
                 "Usage:",
@@ -1116,10 +1059,9 @@ public final class Main {
                 "  protege-mcp-cli imports lock --project FILE [--dry-run] [--output FILE] [--no-network]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
-                "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--no-network]",
-                "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]",
-                "  protege-mcp-cli template export --source FILE --format ottr|robot|pattern_ir --project FILE [--from-format auto] [--library FILE] [--output FILE] [--instances-output FILE] [--overwrite] [--no-network]",
-                "  protege-mcp-cli export-grounding-signals --project FILE [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--no-network]",
+                "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]",
+                "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]",
+                "  protege-mcp-cli template export --source FILE --format ottr|robot --project FILE [--from-format auto] [--library FILE] [--output FILE] [--instances-output FILE] [--overwrite] [--no-network]",
                 "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE] [--output-schema full|compact|off]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",
                 "      primary ontology artifact after sha256 + containment verification).",

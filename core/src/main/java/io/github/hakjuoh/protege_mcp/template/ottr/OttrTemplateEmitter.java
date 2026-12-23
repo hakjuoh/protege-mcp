@@ -22,8 +22,8 @@ import io.github.hakjuoh.protege_mcp.template.ir.PatternBundle.PatternEntitySlot
 import io.github.hakjuoh.protege_mcp.template.ir.PatternBundle.PatternParam;
 
 /**
- * Deterministic serializer from canonical {@link PatternBundle} to strict Lutra-compatible stOTTR
- * template definitions and optional stOTTR or tabular OTTR instance files.
+ * Deterministic serializer from internal {@link PatternBundle} to strict Lutra-compatible stOTTR
+ * template definitions and optional split stOTTR instance files.
  */
 public final class OttrTemplateEmitter {
 
@@ -194,20 +194,15 @@ public final class OttrTemplateEmitter {
 
         String instancesText = null;
         if (!bundle.instances().isEmpty()) {
-            if (EmitOptions.INSTANCES_TABULAR.equals(opts.instanceFormat())) {
-                instancesText = emitTabularInstances(tplName, emittedParams, bundle.instances(),
-                        prefixes, context.vocabulary().defaultNamespace());
+            String instCalls = emitStOttrInstances(tplName, emittedParams, bundle.instances(),
+                    prefixes, context.vocabulary().defaultNamespace());
+            if (opts.splitInstances()) {
+                StringBuilder instSb = new StringBuilder();
+                appendUsedPrefixes(instSb, prefixes, instCalls);
+                instSb.append(instCalls);
+                instancesText = instSb.toString();
             } else {
-                String instCalls = emitStOttrInstances(tplName, emittedParams, bundle.instances(),
-                        prefixes, context.vocabulary().defaultNamespace());
-                if (opts.splitInstances()) {
-                    StringBuilder instSb = new StringBuilder();
-                    appendUsedPrefixes(instSb, prefixes, instCalls);
-                    instSb.append(instCalls);
-                    instancesText = instSb.toString();
-                } else {
-                    defBody.append("\n").append(instCalls);
-                }
+                defBody.append("\n").append(instCalls);
             }
         }
 
@@ -696,34 +691,6 @@ public final class OttrTemplateEmitter {
             }
             sb.append(tplName).append("(").append(String.join(", ", args)).append(") .\n");
         }
-        return sb.toString();
-    }
-
-    private static String emitTabularInstances(
-            String tplName,
-            List<EmittedParam> params,
-            List<Map<String, Object>> instances,
-            Map<String, String> prefixes,
-            String defaultNs) {
-        StringBuilder body = new StringBuilder();
-        body.append(tplName).append("\n");
-        List<String> headers = params.stream().map(ep -> "?" + ep.varName()).toList();
-        body.append(String.join("\t", headers)).append("\n");
-        for (Map<String, Object> row : instances) {
-            List<String> cells = new ArrayList<>();
-            for (EmittedParam ep : params) {
-                cells.add(escapeTsv(renderInstanceArg(ep, row, prefixes, defaultNs)));
-            }
-            body.append(String.join("\t", cells)).append("\n");
-        }
-        StringBuilder sb = new StringBuilder();
-        Set<String> used = collectUsedPrefixes(body.toString(), prefixes);
-        for (Map.Entry<String, String> e : prefixes.entrySet()) {
-            if (used.contains(e.getKey())) {
-                sb.append("# prefix ").append(e.getKey()).append(": <").append(e.getValue()).append(">\n");
-            }
-        }
-        sb.append(body);
         return sb.toString();
     }
 

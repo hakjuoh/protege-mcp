@@ -1,0 +1,10 @@
+# id: CQ-PIPE-03
+# text: Does CatalogItem have both PrimaryComponent and SecondaryComponent subclasses?
+# query_lang: sparql
+# graph_mode: asserted
+# tier: release
+# expected: count >= 2
+
+PREFIX ex: <https://example.org/eval/pipeline#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?sub WHERE { ?sub rdfs:subClassOf ex:CatalogItem . FILTER(?sub IN (ex:PrimaryComponent, ex:SecondaryComponent)) }

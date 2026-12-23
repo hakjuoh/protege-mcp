@@ -150,19 +150,15 @@ public final class CompetencyQuestionTools {
                 if (item instanceof Map<?, ?> m && suiteId.equals(String.valueOf(m.get("id")))) {
                     String suiteConv = m.get("convention") == null ? convention : String.valueOf(m.get("convention"));
                     CqStore store = CqStores.byId(suiteConv == null ? Cq.CONV_ROBOT : suiteConv);
-                    java.nio.file.Path targetPath = null;
-                    if (!Cq.CONV_ANNOTATIONS.equals(store.conventionId())) {
-                        Object rawPath = m.get("path");
-                        String relPath = rawPath == null ? null : String.valueOf(rawPath).trim();
-                        if (relPath == null || relPath.isEmpty()) {
-                            throw new ToolArgException("Competency-question suite '" + suiteId
-                                    + "' does not configure a target 'path' for convention "
-                                    + store.conventionId() + ".");
-                        }
-                        targetPath = resolveConfinedSuitePath(policy, relPath, suiteId);
+                    Object rawPath = m.get("path");
+                    String relPath = rawPath == null ? null : String.valueOf(rawPath).trim();
+                    if (relPath == null || relPath.isEmpty()) {
+                        throw new ToolArgException("Competency-question suite '" + suiteId
+                                + "' does not configure a target 'path' for convention "
+                                + store.conventionId() + ".");
                     }
-                    CqContext writeCtx = c.withTargetPath(store.conventionId(),
-                            targetPath == null ? null : targetPath.toFile());
+                    java.nio.file.Path targetPath = resolveConfinedSuitePath(policy, relPath, suiteId);
+                    CqContext writeCtx = c.withTargetPath(store.conventionId(), targetPath.toFile());
                     return new ResolvedWriteTarget(store.conventionId(), targetPath,
                             describeTarget(store, writeCtx));
                 }
@@ -229,7 +225,7 @@ public final class CompetencyQuestionTools {
                 String suiteConv = m.get("convention") == null ? Cq.CONV_ROBOT : String.valueOf(m.get("convention"));
                 String relPath = m.get("path") == null ? null : String.valueOf(m.get("path")).trim();
                 java.nio.file.Path targetPath = null;
-                if (!Cq.CONV_ANNOTATIONS.equals(suiteConv) && relPath != null && !relPath.isEmpty()) {
+                if (relPath != null && !relPath.isEmpty()) {
                     targetPath = resolveConfinedSuitePath(policy, relPath, suiteId == null ? "" : suiteId);
                 }
                 String suiteDomain = m.get("domain") == null ? null : String.valueOf(m.get("domain"));
@@ -241,13 +237,9 @@ public final class CompetencyQuestionTools {
         }
         Object rawConv = cqs.get("convention");
         if (rawConv instanceof String conv && !conv.isBlank()) {
-            if (Cq.CONV_ANNOTATIONS.equals(conv)) {
-                out.add(new PolicyCqTarget(conv, null, null, null, null, null));
-            } else {
-                List<java.nio.file.Path> assetPaths = policy.assets().getOrDefault("cqs", List.of());
-                for (java.nio.file.Path p : assetPaths) {
-                    out.add(new PolicyCqTarget(conv, p, null, null, null, null));
-                }
+            List<java.nio.file.Path> assetPaths = policy.assets().getOrDefault("cqs", List.of());
+            for (java.nio.file.Path p : assetPaths) {
+                out.add(new PolicyCqTarget(conv, p, null, null, null, null));
             }
         }
         return out;
@@ -329,9 +321,6 @@ public final class CompetencyQuestionTools {
     private static java.nio.file.Path defaultPathForConvention(CqContext c, String convention) {
         if (Cq.CONV_ROBOT.equals(convention) && c.cqsDir() != null) {
             return c.cqsDir().toPath();
-        }
-        if (Cq.CONV_MANIFEST.equals(convention) && c.manifestFile() != null) {
-            return c.manifestFile().toPath();
         }
         return null;
     }
@@ -645,15 +634,7 @@ public final class CompetencyQuestionTools {
     // ================================================================== helpers
 
     private static String describeTarget(CqStore store, CqContext c) {
-        switch (store.conventionId()) {
-            case Cq.CONV_ROBOT:
-                return c.cqsDir() == null ? "cqs/" : c.cqsDir().toString();
-            case Cq.CONV_MANIFEST:
-                return c.manifestFile() == null ? "sidecar manifest" : c.manifestFile().toString();
-            case Cq.CONV_ANNOTATIONS:
-            default:
-                return "the active ontology (annotations)";
-        }
+        return c.cqsDir() == null ? "cqs/" : c.cqsDir().toString();
     }
 
     private static void authorizeSidecars(ToolContext ctx,
@@ -672,7 +653,6 @@ public final class CompetencyQuestionTools {
                 return out;
             }
             if (c.cqsDir() != null) out.add(c.cqsDir().toPath());
-            if (c.manifestFile() != null) out.add(c.manifestFile().toPath());
             return out;
         });
         for (java.nio.file.Path path : paths) {

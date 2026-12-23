@@ -100,7 +100,7 @@ class PolicyDetailsDialogTest {
         assertTrue(panel.statusLabel().getText().contains("No project policy"));
         assertFalse(panel.yamlArea().getText().isBlank());
 
-        panel.generateStarter("general");
+        panel.generateStarter();
         assertTrue(panel.saveButton().isEnabled());
         assertFalse(panel.yamlArea().getText().isBlank());
 

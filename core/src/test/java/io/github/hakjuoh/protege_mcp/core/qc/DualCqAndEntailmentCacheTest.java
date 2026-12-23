@@ -56,10 +56,6 @@ class DualCqAndEntailmentCacheTest {
                     convention: robot-sparql-dir
                     path: cqs
                     graph_mode: both
-                  entailment_cache:
-                    enabled: true
-                    path: .protege-mcp/cache/entailments
-                    key_env: PROTEGE_MCP_TEST_CACHE_KEY
                 """;
     }
 
@@ -99,7 +95,7 @@ class DualCqAndEntailmentCacheTest {
     }
 
     @Test
-    void dualCqComputesInferredDeltaAndEncryptedCacheHitsInvalidatesAndDetectsTamper(@TempDir Path dir)
+    void dualCqComputesInferredDeltaAcrossAssertedAndEntailedGraphs(@TempDir Path dir)
             throws Exception {
         Files.createDirectories(dir.resolve(".protege-mcp"));
         Files.createDirectories(dir.resolve("cqs"));
@@ -117,18 +113,14 @@ class DualCqAndEntailmentCacheTest {
 
         AtomicInteger reasonerCalls = new AtomicInteger();
         OWLReasonerFactory countingHermiT = new CountingReasonerFactory(new ReasonerFactory(), reasonerCalls);
-        EntailmentCacheKeyProvider keyProvider = EntailmentCacheKeyProvider.fromLookup(
-                name -> "PROTEGE_MCP_TEST_CACHE_KEY".equals(name) ? KEY_HEX : null, null);
         HeadlessProjectQcService.Options opts = new HeadlessProjectQcService.Options(
-                GraphMode.BOTH, false, keyProvider);
+                GraphMode.BOTH, false);
 
-        // 1. Cold run: invokes reasoner, asserts asserted_count=0, entailed_count=1, delta=+1
         HeadlessProjectQcService.Result cold = HeadlessProjectQcService.run(
                 new FilesystemProjectWorkspace(policyPath), countingHermiT, 25,
                 LocalDate.now(ZoneOffset.UTC), opts);
         assertEquals(GateStatus.PASS, cold.report().gate(), () -> String.valueOf(cold.output()));
         assertEquals(1, reasonerCalls.get());
-        assertEquals(false, cold.output().get("cache_hit"));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> stages = (List<Map<String, Object>>) cold.output().get("stages");
@@ -145,75 +137,14 @@ class DualCqAndEntailmentCacheTest {
         assertEquals(false, cq.get("asserted_passed"));
         assertEquals(true, cq.get("entailed_passed"));
 
-        // Byte-scan cache directory: zero plaintext secrets or ontology/entailment strings on disk
-        Path cacheDir = dir.resolve(".protege-mcp/cache/entailments");
-        List<Path> cacheFiles;
-        try (Stream<Path> s = Files.list(cacheDir)) {
-            cacheFiles = s.filter(p -> p.getFileName().toString().endsWith(".enc")).toList();
-        }
-        assertEquals(1, cacheFiles.size());
-        String rawDisk = new String(Files.readAllBytes(cacheFiles.get(0)), StandardCharsets.ISO_8859_1);
-        assertFalse(rawDisk.contains(KEY_HEX));
-        assertFalse(rawDisk.contains("CompliantBatch"));
-        assertFalse(rawDisk.contains("batchA"));
-
-        // 2. Warm run: cache hit skips reasoner completely
-        HeadlessProjectQcService.Result warm = HeadlessProjectQcService.run(
-                new FilesystemProjectWorkspace(policyPath), countingHermiT, 25,
-                LocalDate.now(ZoneOffset.UTC), opts);
-        assertEquals(GateStatus.PASS, warm.report().gate());
-        assertEquals(1, reasonerCalls.get(), "Warm cache hit must not re-invoke reasoner");
-        assertEquals(true, warm.output().get("cache_hit"));
-
-        // 3. Wrong key fails closed with GCM tag mismatch (GateStatus.ERROR)
-        HeadlessProjectQcService.Options wrongKeyOpts = new HeadlessProjectQcService.Options(
-                GraphMode.BOTH, false, EntailmentCacheKeyProvider.fromLookup(
-                        name -> "PROTEGE_MCP_TEST_CACHE_KEY".equals(name) ? WRONG_KEY_HEX : null, null));
-        HeadlessProjectQcService.Result wrongKeyRes = HeadlessProjectQcService.run(
-                new FilesystemProjectWorkspace(policyPath), countingHermiT, 25,
-                LocalDate.now(ZoneOffset.UTC), wrongKeyOpts);
-        assertEquals(GateStatus.ERROR, wrongKeyRes.report().gate());
-
-        // 4. Ontology drift invalidates cache -> misses and re-runs reasoner (count becomes 2)
+        // Ontology drift reflects updated entailed count
         Files.writeString(dir.resolve("ontology.ttl"),
                 ontologyTtl(":batchB a :Batch ; :satisfiesRequirement :spec1 .\n"));
         HeadlessProjectQcService.Result drifted = HeadlessProjectQcService.run(
                 new FilesystemProjectWorkspace(policyPath), countingHermiT, 25,
                 LocalDate.now(ZoneOffset.UTC), opts);
         assertEquals(GateStatus.PASS, drifted.report().gate());
-        assertEquals(false, drifted.output().get("cache_hit"));
         assertEquals(2, reasonerCalls.get());
-
-        // 5. 1-byte tamper in encrypted cache file fails closed with EntailmentCacheException
-        List<Path> updatedFiles;
-        try (Stream<Path> s = Files.list(cacheDir)) {
-            updatedFiles = s.filter(p -> p.getFileName().toString().endsWith(".enc")).toList();
-        }
-        Path newest = updatedFiles.get(0);
-        byte[] bytes = Files.readAllBytes(newest);
-        bytes[bytes.length - 1] ^= 0x01;
-        Files.write(newest, bytes);
-
-        EncryptedEntailmentCache directCache = new EncryptedEntailmentCache(
-                dir, EntailmentCacheConfig.fromPolicy(
-                        io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
-                                policyPath, null, null, null, true)),
-                keyProvider);
-        String keyName = newest.getFileName().toString().replace(".enc", "");
-        EntailmentCacheException tamper = assertThrows(EntailmentCacheException.class,
-                () -> directCache.get(keyName));
-        assertEquals("cache_integrity_error", tamper.code());
-
-        // 6. Oversized cache entry exceeding max_total_bytes fails closed without allocating heap
-        EntailmentCacheConfig smallCap = new EntailmentCacheConfig(
-                true, cacheDir, "PROTEGE_MCP_TEST_CACHE_KEY", null, 64, 65_536L);
-        EncryptedEntailmentCache cappedCache = new EncryptedEntailmentCache(dir, smallCap, keyProvider);
-        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(newest.toFile(), "rw")) {
-            raf.setLength(smallCap.maxTotalBytes() + 1L);
-        }
-        EntailmentCacheException oversized = assertThrows(EntailmentCacheException.class,
-                () -> cappedCache.get(keyName));
-        assertEquals("cache_entry_too_large", oversized.code());
     }
 
     private static final class CountingReasonerFactory implements OWLReasonerFactory {

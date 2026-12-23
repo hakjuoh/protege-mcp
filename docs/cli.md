@@ -21,12 +21,11 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar --help
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate-policy --project .protege-mcp/project.yaml [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--output-json FILE] [--output-junit FILE] [--output-sarif FILE] [--output-markdown FILE] [--parallel N] [--graph-mode auto|asserted|entailed|both] [--obfuscate] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar imports lock --project .protege-mcp/project.yaml [--dry-run] [--output FILE] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--include-grounding-signals] [--limit N] [--no-network] [--no-external]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr|pattern_ir] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr|pattern_ir [--source FILE] [--output FILE] [--dry-run] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar export-grounding-signals --project .protege-mcp/project.yaml [--output FILE] [--dry-run] [--overwrite] [--expected-target-digest SHA] [--format json|jsonl] [--since-sequence N] [--since-export-digest SHA] [--signal-type TYPE] [--reconcile-active] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr [--source FILE] [--output FILE] [--dry-run] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
@@ -46,8 +45,7 @@ One classification is shared across inference-dependent stages, required missing
 closed, source drift is rejected, and reports contain project-relative paths. JSON is the default;
 Markdown, JUnit, and SARIF are also supported. `--graph-mode` (`auto|asserted|entailed|both`) controls
 whether CQs and SHACL evaluate asserted triples, reasoner-entailed triples, or both with inferred-only
-deltas (optionally backed by the project-confined AES-256-GCM entailment cache when configured in
-`project.yaml`); `--obfuscate` strips private ABox instance IRIs, literal values, raw rows, and local paths
+deltas; `--obfuscate` strips private ABox instance IRIs, literal values, raw rows, and local paths
 across JSON, JUnit, and SARIF while preserving question IDs, verdicts, and aggregate counts.
 
 The repository continuously executes one versioned ontology project through the plugin and headless
@@ -91,30 +89,26 @@ paths, sizes, and hashes are verified before comparison.
 
 Under `--format json`, `validate` and `release` emit structured JSON diagnostics on stdout (for example `imports_lock_verification_failed` / `imports_lock_missing` / `imports_lock_stale`) even when import-lock verification fails before normal stage completion.
 
-`template inspect` parses an OTTR (stOTTR or tabular instance sheet, using the Lutra-conformant expander
-and bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard library), ROBOT TSV/CSV, or Pattern IR template,
+`template inspect` parses an stOTTR (using the Lutra-conformant expander
+and bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard library) or ROBOT TSV/CSV template,
 resolves prefixes and optional external `--library` definitions, and reports template structure, row/entity
 counts, and source-located diagnostic findings.
 
-`template compile` deterministically compiles an OTTR, ROBOT, or Pattern IR template into normalized
+`template compile` deterministically compiles an stOTTR or ROBOT template into normalized
 ontology change operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, etc.). When
 `--output` is provided and `--dry-run` is not set, writes the operations artifact to disk with atomic safety.
 
-`template export` deterministically serializes a Pattern IR bundle or ontology pattern extraction into
-OTTR, ROBOT, or Pattern IR output (supporting cross-format conversion `ROBOT <-> Pattern IR <-> OTTR`).
-
-`export-grounding-signals` exports deterministic, redacted, revision-bound JSON Lines training signals
-recorded from mapping triage, reuse proposals, and class minting (`--dry-run` by default, or atomic write
-to a project-confined `--output` path with optional `--overwrite` and `--expected-target-digest` CAS).
+`template export` deterministically serializes a parsed template or ontology pattern extraction into
+stOTTR (`ottr`) or ROBOT (`robot`) output (supporting cross-format conversion `ROBOT <-> stOTTR`).
 
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**57 tools** under the default
+only the project-confined headless operations that share completed core services (**56 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
-- `validate_project_policy`
+- `get_project_policy`
 - `get_reasoner_capabilities`
 - `validate_rules`
 - `materialize_inferences`
@@ -140,7 +134,6 @@ only the project-confined headless operations that share completed core services
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
-- `export_grounding_signals`
 - `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`, `lock_mode`)
 - `summarize_ontology`
 - `get_ontology_context`
@@ -207,7 +200,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the fifty-eight supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the fifty-six supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
@@ -250,7 +243,7 @@ plain ontology-file operand is unchanged.
 The headless CLI performs no network access — project imports resolve only through project-confined local
 module, catalog, and lock mappings, while asserted `diff` never dereferences imports. `--no-network` is
 accepted on `validate`, `imports lock`, `release`, `diff`, `template inspect`, `template compile`, and
-`export-grounding-signals` as a redundant affirmation of `network=deny` and is recorded in the output.
+`template export` as a redundant affirmation of `network=deny` and is recorded in the output.
 
 ### `--no-external`
 

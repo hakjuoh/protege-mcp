@@ -117,10 +117,10 @@ final class HeadlessCompetencyQuestionStore {
                     "add_competency_question requires a valid project_root.", false);
         }
         String convention = optText(args, "convention");
-        if ("ontology-annotations".equalsIgnoreCase(convention)) {
-            throw failure("ontology_annotations_unsupported_in_headless",
-                    "Headless stdio cannot mutate ontology annotations; use 'robot-sparql-dir' "
-                            + "or 'sidecar-manifest'.", false);
+        if (convention != null && !"robot-sparql-dir".equalsIgnoreCase(convention)) {
+            throw failure("invalid_request",
+                    "Unsupported CQ convention '" + convention + "'; only 'robot-sparql-dir' is supported.",
+                    false);
         }
         String text = optText(args, "text");
         String query = optText(args, "query");
@@ -167,12 +167,7 @@ final class HeadlessCompetencyQuestionStore {
         List<String> relatedEntities = stringList(args, "related_entities");
 
         LoadedCqs existing = loadAll(policy, projectRoot, activeOntology);
-        String targetConv = resolveWriteConvention(convention, existing, policy);
-        if ("ontology-annotations".equalsIgnoreCase(targetConv)) {
-            throw failure("ontology_annotations_unsupported_in_headless",
-                    "Project only has ontology-annotations CQs; pass convention='robot-sparql-dir' "
-                            + "or 'sidecar-manifest' in headless mode.", false);
-        }
+        String targetConv = "robot-sparql-dir";
         String id = optText(args, "id");
         if (id == null) {
             id = mintCqId(existing.entries, resolveDefaultSparqlDir(policy, projectRoot));
@@ -184,19 +179,9 @@ final class HeadlessCompetencyQuestionStore {
                     storedQuery, HeadlessEntitySupport.prefixes(activeOntology));
         }
 
-        UpsertResult upserted;
-        if ("sidecar-manifest".equalsIgnoreCase(targetConv)) {
-            upserted = upsertSidecarManifestCq(policy, projectRoot, id, storedQuery, text, type,
-                    status, tier, graphModeStr, suite, domain, queryLang, includeInferred,
-                    rawExpected != null ? rawExpected : expectedStr, tags, sourceDoc, stakeholder,
-                    relatedEntities);
-            targetConv = "sidecar-manifest";
-        } else {
-            upserted = upsertRobotSparqlCq(policy, projectRoot, id, storedQuery, text, type,
-                    status, tier, graphModeStr, suite, domain, queryLang, includeInferred,
-                    expectedStr, tags, sourceDoc, stakeholder, relatedEntities);
-            targetConv = "robot-sparql-dir";
-        }
+        UpsertResult upserted = upsertRobotSparqlCq(policy, projectRoot, id, storedQuery, text, type,
+                status, tier, graphModeStr, suite, domain, queryLang, includeInferred,
+                expectedStr, tags, sourceDoc, stakeholder, relatedEntities);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", id);
@@ -219,50 +204,32 @@ final class HeadlessCompetencyQuestionStore {
             throw failure("invalid_request", "'id' is required.", false);
         }
         String convention = optText(args, "convention");
-        if ("ontology-annotations".equalsIgnoreCase(convention)) {
-            throw failure("ontology_annotations_unsupported_in_headless",
-                    "Headless stdio cannot mutate ontology annotations.", false);
+        if (convention != null && !"robot-sparql-dir".equalsIgnoreCase(convention)) {
+            throw failure("invalid_request",
+                    "Unsupported CQ convention '" + convention + "'; only 'robot-sparql-dir' is supported.",
+                    false);
         }
         LoadedCqs existing = loadAll(policy, projectRoot, activeOntology);
         List<Entry> matches = existing.entries.stream()
-                .filter(e -> id.equals(e.question.id())
-                        && (convention == null || convention.equalsIgnoreCase(e.convention)))
+                .filter(e -> id.equals(e.question.id()))
                 .toList();
         if (matches.isEmpty()) {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("removed", false);
             out.put("id", id);
-            out.put("convention", convention == null ? "none" : convention);
+            out.put("convention", "robot-sparql-dir");
             return out;
         }
-        Set<String> conventions = new LinkedHashSet<>();
-        matches.forEach(m -> conventions.add(m.convention));
-        if (conventions.size() > 1 && convention == null) {
-            throw failure("ambiguous_cq_id",
-                    "Competency question '" + id + "' exists in multiple conventions ("
-                            + String.join(", ", conventions) + "). Pass convention=.", false);
-        }
-        Entry target = matches.get(0);
-        if ("ontology-annotations".equalsIgnoreCase(target.convention)) {
-            throw failure("ontology_annotations_unsupported_in_headless",
-                    "Competency question '" + id + "' is stored in ontology annotations; "
-                            + "headless stdio cannot mutate ontology annotations.", false);
-        }
         boolean removed = false;
-        if ("robot-sparql-dir".equals(target.convention)) {
-            for (Entry match : matches) {
-                if ("robot-sparql-dir".equals(match.convention) && match.sourcePath != null
-                        && Files.deleteIfExists(match.sourcePath)) {
-                    removed = true;
-                }
+        for (Entry match : matches) {
+            if (match.sourcePath != null && Files.deleteIfExists(match.sourcePath)) {
+                removed = true;
             }
-        } else if ("sidecar-manifest".equals(target.convention) && target.sourcePath != null) {
-            removed = removeFromSidecarManifest(target.sourcePath, id);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("removed", removed);
         out.put("id", id);
-        out.put("convention", target.convention);
+        out.put("convention", "robot-sparql-dir");
         return out;
     }
 
@@ -278,29 +245,20 @@ final class HeadlessCompetencyQuestionStore {
         List<CompetencyQuestionService.Question> questions;
         String defaultTier = "release";
         if (convention != null) {
-            if ("ontology-annotations".equals(convention)) {
-                questions = ValidationAssetLoader.loadQuestions(
-                        "ontology-annotations", List.of(), activeOntology);
-            } else if (policyConfiguresCqs(policy)) {
+            if (!"robot-sparql-dir".equals(convention)) {
+                throw failure("invalid_request",
+                        "Unsupported CQ convention '" + convention + "'; only 'robot-sparql-dir' is supported.",
+                        false);
+            }
+            if (policyConfiguresCqs(policy)) {
                 questions = ValidationAssetLoader.loadQuestions(policy, policy.assets(), activeOntology);
-            } else if ("robot-sparql-dir".equals(convention)) {
+            } else {
                 questions = ValidationAssetLoader.loadQuestions(
                         "robot-sparql-dir",
                         List.of(resolveDefaultSparqlDir(policy, projectRoot)),
                         activeOntology);
-            } else if ("sidecar-manifest".equals(convention)) {
-                questions = ValidationAssetLoader.loadQuestions(
-                        "sidecar-manifest",
-                        List.of(resolveDefaultSidecarFile(policy, projectRoot)),
-                        activeOntology);
-            } else {
-                throw failure("invalid_project_policy",
-                        "Convention '" + convention + "' requires a valid project policy.", false);
             }
         } else if (policy != null && policy.valid() && !policyConfiguresCqs(policy)) {
-            // A valid policy with no competency_questions block (the state headless add_competency_question
-            // leaves behind): run what add/list see in the default locations instead of failing with
-            // an opaque internal_error from the policy-driven loader.
             questions = loadAll(policy, projectRoot, activeOntology).entries.stream()
                     .map(Entry::question).toList();
         } else if (policy != null && policy.valid()) {
@@ -312,8 +270,8 @@ final class HeadlessCompetencyQuestionStore {
                 defaultTier = "provisional";
             }
         } else {
-            questions = ValidationAssetLoader.loadQuestions(
-                    "ontology-annotations", List.of(), activeOntology);
+            questions = loadAll(policy, projectRoot, activeOntology).entries.stream()
+                    .map(Entry::question).toList();
         }
 
         Set<String> wantedIds = new LinkedHashSet<>();
@@ -375,44 +333,11 @@ final class HeadlessCompetencyQuestionStore {
                 }
             }
         }
-        Path sidecar = resolveDefaultSidecarFile(policy, projectRoot);
-        if (sidecar != null && Files.isRegularFile(sidecar, LinkOption.NOFOLLOW_LINKS)) {
-            conventions.add("sidecar-manifest");
-            try {
-                for (CompetencyQuestionService.Question q : ValidationAssetLoader.loadQuestions(
-                        "sidecar-manifest", List.of(sidecar), activeOntology)) {
-                    entries.add(new Entry(q, "sidecar-manifest", sidecar));
-                }
-            } catch (RuntimeException ex) {
-                skipped.add(Map.of("convention", "sidecar-manifest",
-                        "path", projectRoot.relativize(sidecar).toString().replace('\\', '/'),
-                        "reason", String.valueOf(ex.getMessage())));
-            }
-        }
-        if (activeOntology != null) {
-            try {
-                List<CompetencyQuestionService.Question> embedded = ValidationAssetLoader.loadQuestions(
-                        "ontology-annotations", List.of(), activeOntology);
-                if (!embedded.isEmpty()) {
-                    conventions.add("ontology-annotations");
-                    for (CompetencyQuestionService.Question q : embedded) {
-                        entries.add(new Entry(q, "ontology-annotations", null));
-                    }
-                }
-            } catch (RuntimeException ex) {
-                skipped.add(Map.of("convention", "ontology-annotations",
-                        "reason", String.valueOf(ex.getMessage())));
-            }
-        }
         return new LoadedCqs(entries, conventions, skipped);
     }
 
     private Path resolveDefaultSparqlDir(ProjectPolicy policy, Path projectRoot) {
         return resolveDefaultCqPath(policy, projectRoot, "robot-sparql-dir", "sparql");
-    }
-
-    private Path resolveDefaultSidecarFile(ProjectPolicy policy, Path projectRoot) {
-        return resolveDefaultCqPath(policy, projectRoot, "sidecar-manifest", "competency-questions.json");
     }
 
     private static boolean sameLocation(Path a, Path b) {
@@ -448,27 +373,6 @@ final class HeadlessCompetencyQuestionStore {
             }
         }
         return projectRoot == null ? null : projectRoot.resolve(defaultRelative).normalize();
-    }
-
-    private String resolveWriteConvention(String requested, LoadedCqs existing, ProjectPolicy policy) {
-        if (requested != null && !requested.isBlank()) {
-            return requested.toLowerCase(Locale.ROOT);
-        }
-        if (policy != null && policy.valid()) {
-            Object rawVal = policy.effective().get("validation");
-            if (rawVal instanceof Map<?, ?> val
-                    && val.get("competency_questions") instanceof Map<?, ?> cqs
-                    && cqs.get("convention") instanceof String conv && !conv.isBlank()) {
-                return conv.toLowerCase(Locale.ROOT);
-            }
-        }
-        if (existing.conventionsFound.contains("robot-sparql-dir")) {
-            return "robot-sparql-dir";
-        }
-        if (existing.conventionsFound.contains("sidecar-manifest")) {
-            return "sidecar-manifest";
-        }
-        return "robot-sparql-dir";
     }
 
     private static String mintCqId(List<Entry> entries, Path sparqlDir) {
@@ -522,95 +426,6 @@ final class HeadlessCompetencyQuestionStore {
         }
         atomicWriteString(target, sb.toString());
         return new UpsertResult(target, created);
-    }
-
-    private UpsertResult upsertSidecarManifestCq(ProjectPolicy policy, Path projectRoot, String id, String query,
-            String text, String type, String status, String tier, String graphMode, String suite,
-            String domain, String queryLang, boolean includeInferred, Object expected,
-            List<String> tags, String sourceDoc, String stakeholder, List<String> relatedEntities)
-            throws IOException {
-        Path file = resolveDefaultSidecarFile(policy, projectRoot);
-        if (file == null || !file.startsWith(projectRoot)) {
-            throw failure("invalid_project_policy", "Resolved sidecar manifest escapes project_root.", false);
-        }
-        if (file.getParent() != null) {
-            Files.createDirectories(file.getParent());
-        }
-        Map<String, Object> manifest = new LinkedHashMap<>();
-        List<Map<String, Object>> items = new ArrayList<>();
-        if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            Object parsed = JSON.readValue(file.toFile(), Object.class);
-            if (parsed instanceof Map<?, ?> m) {
-                m.forEach((k, v) -> manifest.put(String.valueOf(k), v));
-                if (m.get("questions") instanceof List<?> qs) {
-                    for (Object q : qs) {
-                        if (q instanceof Map<?, ?> qm) {
-                            Map<String, Object> copy = new LinkedHashMap<>();
-                            qm.forEach((k, v) -> copy.put(String.valueOf(k), v));
-                            items.add(copy);
-                        }
-                    }
-                }
-            }
-        }
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("id", id);
-        if (text != null) entry.put("text", text);
-        if (type != null) entry.put("type", type);
-        entry.put("status", status);
-        if (tier != null) entry.put("tier", tier.toLowerCase(Locale.ROOT));
-        if (graphMode != null) entry.put("graph_mode", graphMode.toLowerCase(Locale.ROOT));
-        if (suite != null) entry.put("suite", suite);
-        if (domain != null) entry.put("domain", domain);
-        entry.put("query_lang", queryLang);
-        entry.put("include_inferred", includeInferred);
-        entry.put("expected", expected);
-        if (!tags.isEmpty()) entry.put("tags", tags);
-        if (sourceDoc != null) entry.put("source_doc", sourceDoc);
-        if (stakeholder != null) entry.put("stakeholder", stakeholder);
-        if (!relatedEntities.isEmpty()) entry.put("related_entities", relatedEntities);
-        if (query != null && !query.isBlank()) entry.put("query", query);
-
-        int idx = -1;
-        for (int i = 0; i < items.size(); i++) {
-            if (id.equals(items.get(i).get("id"))) {
-                idx = i;
-                break;
-            }
-        }
-        boolean created = idx < 0;
-        if (idx >= 0) items.set(idx, entry);
-        else items.add(entry);
-        manifest.put("questions", items);
-        atomicWriteString(file, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(manifest) + "\n");
-        return new UpsertResult(file, created);
-    }
-
-    private boolean removeFromSidecarManifest(Path file, String id) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            return false;
-        }
-        Object parsed = JSON.readValue(file.toFile(), Object.class);
-        if (!(parsed instanceof Map<?, ?> m) || !(m.get("questions") instanceof List<?> qs)) {
-            return false;
-        }
-        Map<String, Object> manifest = new LinkedHashMap<>();
-        m.forEach((k, v) -> manifest.put(String.valueOf(k), v));
-        List<Object> kept = new ArrayList<>();
-        boolean removed = false;
-        for (Object q : qs) {
-            if (q instanceof Map<?, ?> qm && id.equals(qm.get("id"))) {
-                removed = true;
-            } else {
-                kept.add(q);
-            }
-        }
-        if (!removed) {
-            return false;
-        }
-        manifest.put("questions", kept);
-        atomicWriteString(file, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(manifest) + "\n");
-        return true;
     }
 
     private static void atomicWriteString(Path target, String content) throws IOException {

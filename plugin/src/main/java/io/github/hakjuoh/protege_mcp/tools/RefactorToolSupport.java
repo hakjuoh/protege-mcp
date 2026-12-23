@@ -109,32 +109,4 @@ final class RefactorToolSupport {
         }
         return false;
     }
-
-    static void emitCompensatingSignal(OWLModelManager mm, String signalType,
-            String subjectIri, Map<String, Object> metadata) {
-        try {
-            java.io.File docFolder = SidecarPaths.documentFolder(
-                    mm.getOWLOntologyManager(), mm.getActiveOntology());
-            if (docFolder == null) {
-                return;
-            }
-            java.nio.file.Path docFile = SidecarPaths.toFile(
-                    mm.getOWLOntologyManager().getOntologyDocumentIRI(mm.getActiveOntology())).toPath();
-            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
-                    io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(null, docFile);
-            if (policy == null || !policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-                return;
-            }
-            java.nio.file.Path root = policy.projectRoot().toRealPath();
-            java.nio.file.Path store = io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore
-                    .resolveStorePath(policy, root);
-            io.github.hakjuoh.protege_mcp.grounding.GroundingSignalStore.append(root, store,
-                    List.of(new io.github.hakjuoh.protege_mcp.grounding.GroundingSignalRecord(
-                            1, signalType, "retract",
-                            subjectIri, null, null, null, null, List.of(),
-                            null, null, null, null, null, null, null, null, metadata)));
-        } catch (java.io.IOException | RuntimeException ignored) {
-            // Best-effort compensating signal.
-        }
-    }
 }

@@ -6,19 +6,11 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 
 #### `search_external_terms`
 - **When to Use:** Use when looking for existing standard terms in external domain ontologies (OLS4, BioPortal, AgroPortal) to avoid reinventing vocabularies.
-- **Related Tools:** `inspect_external_term`, `propose_term_reuse`, `search_entities`.
+- **Related Tools:** `inspect_external_term`, `search_entities`, `add_mapping`.
 
 #### `inspect_external_term`
-- **When to Use:** Use to evaluate the semantic fit of an external term before proposing it for reuse.
-- **Related Tools:** `search_external_terms`, `propose_term_reuse`, `accept_reuse_proposal`.
-
-#### `propose_term_reuse`
-- **When to Use:** Use when establishing a governed term reuse plan for human or policy review.
-- **Related Tools:** `inspect_external_term`, `accept_reuse_proposal`, `search_external_terms`.
-
-#### `accept_reuse_proposal`
-- **When to Use:** Use after human review to finalize the incorporation of an external term into the project.
-- **Related Tools:** `propose_term_reuse`, `create_entity`, `add_mapping`.
+- **When to Use:** Use to inspect bounded direct evidence (labels, synonyms, descriptions, provenance) for an external term before reusing its IRI or creating a mapping.
+- **Related Tools:** `search_external_terms`, `create_entity`, `add_mapping`.
 
 #### `list_mappings`
 - **When to Use:** Use when inspecting SSSOM 1.0 alignment tables, cross-ontology mappings, and mapping metadata.
@@ -54,7 +46,7 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 
 #### `commit_mapping_triage`
 - **When to Use:** Use after triage review to atomically promote accepted candidate mappings and discard rejected ones under dual-revision CAS.
-- **Related Tools:** `preview_mapping_triage`, `validate_mappings`, `list_mappings`, `export_grounding_signals`.
+- **Related Tools:** `preview_mapping_triage`, `validate_mappings`, `list_mappings`.
 
 #### `update_mapping`
 - **When to Use:** Use to edit an existing SSSOM mapping row under optimistic revision-CAS concurrency.
@@ -67,10 +59,6 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 #### `extract_mappings_from_ontology`
 - **When to Use:** Use to extract existing `oboInOwl:hasDbXref` and `skos:*Match` annotations from the ontology into the staged SSSOM candidate store.
 - **Related Tools:** `stage_mapping_candidates`, `preview_mapping_triage`, `commit_mapping_triage`.
-
-#### `export_grounding_signals`
-- **When to Use:** Use to export deterministic, redacted, revision-bound JSON Lines training signals from committed triage decisions, reuse proposals, and minted terms.
-- **Related Tools:** `commit_mapping_triage`, `accept_reuse_proposal`, `create_terms`, `commit_change_set`.
 
 #### `inspect_imports`
 - **When to Use:** Use when diagnosing unresolved imports, inspecting modular dependencies, or verifying import closures.
@@ -165,20 +153,12 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 ## Governance Policy, Diffs & Cross-Framework Bridges
 
 #### `get_project_policy`
-- **When to Use:** Use to inspect project governance rules, required QC stages, reasoner assignments, and namespace policies from `.protege-mcp/project.yaml`.
-- **Related Tools:** `validate_project_policy`, `write_project_policy`, `run_project_qc`.
-
-#### `validate_project_policy`
-- **When to Use:** Use after editing `.protege-mcp/project.yaml` to ensure syntax, schema, and referenced file assets are valid.
-- **Related Tools:** `get_project_policy`, `write_project_policy`, `run_project_qc`.
+- **When to Use:** Use to inspect and validate project governance rules, required QC stages, reasoner assignments, and namespace policies from `.protege-mcp/project.yaml` (pass `require_policy=true` when a missing policy should fail).
+- **Related Tools:** `write_project_policy`, `run_project_qc`.
 
 #### `write_project_policy`
-- **When to Use:** Use when creating, replacing, or patching sections of `.protege-mcp/project.yaml` while preserving comments and structure.
-- **Related Tools:** `get_project_policy`, `validate_project_policy`, `write_project_policy_template`.
-
-#### `write_project_policy_template`
-- **When to Use:** Use when initializing a new ontology project with a standard starter `.protege-mcp/project.yaml` template.
-- **Related Tools:** `get_project_policy`, `write_project_policy`, `validate_project_policy`.
+- **When to Use:** Use when scaffolding a neutral starter (`scaffold=true`), replacing (`yaml`), or patching (`patch`) `.protege-mcp/project.yaml` while preserving comments and structure.
+- **Related Tools:** `get_project_policy`, `run_project_qc`.
 
 #### `semantic_diff`
 - **When to Use:** Use to evaluate asserted, inferred, or combined axiom differences between loaded ontologies or a baseline file before merging or releasing.

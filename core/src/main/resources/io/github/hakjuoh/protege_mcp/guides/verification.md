@@ -50,7 +50,7 @@ Use these tools to run OWL reasoners, explain entailments or inconsistencies, au
 
 #### `run_project_qc`
 - **When to Use:** Use as the primary quality gate before saving, committing major changes, or preparing a release. Runs strict policy-backed QC when `.protege-mcp/project.yaml` is present, or ad-hoc multi-stage QC (`stages`, `invariants`, `shacl_shapes`, `owl_profile`, governance checks) when invoked with explicit parameters.
-- **Related Tools:** `get_project_policy`, `run_release_gate`, `validate_project_policy`, `validate_ontology`.
+- **Related Tools:** `get_project_policy`, `run_release_gate`, `validate_ontology`.
 
 #### `shacl_validate`
 - **When to Use:** Use when enforcing structural graph constraints, property cardinalities, and value constraints via SHACL shapes files.

@@ -10,10 +10,6 @@ import java.util.Set;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprint;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
 import io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService;
-import io.github.hakjuoh.protege_mcp.core.qc.EncryptedEntailmentCache;
-import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheConfig;
-import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheException;
-import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.ModuleGovernanceService;
 import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig;
@@ -97,65 +93,8 @@ final class QcSuiteOrchestrator {
     static QcSuiteExecution execute(QcSuiteTools.CapturedExecution captured) {
         QcSuiteStageExecutor.Phase1 p1 = captured.phase1();
         QcRunConfig config = captured.config();
-        boolean needInferred = p1.needInferred
-                || config.graphMode == GraphMode.ENTAILED
-                || config.graphMode == GraphMode.BOTH;
-        EntailmentCacheConfig cacheConfig = EntailmentCacheConfig.fromPolicy(config.policy);
-        EncryptedEntailmentCache cache = new EncryptedEntailmentCache(
-                config.policy == null ? null : config.policy.projectRoot(),
-                cacheConfig, EntailmentCacheKeyProvider.fromEnvironment());
-        String cacheKey = null;
-        boolean cacheHit = false;
-        String cacheError = null;
-        if (cache.isEnabled() && needInferred && p1.validationSnapshot != null) {
-            String reasonerSig = (p1.selectedReasoner == null ? "" : p1.selectedReasoner) + "|"
-                    + config.profileName + "|" + config.timeout;
-            cacheKey = EncryptedEntailmentCache.computeCacheKey(
-                    p1.closureFingerprint, config.policy.digest(), reasonerSig);
-            try {
-                var hit = cache.get(cacheKey);
-                if (hit.isPresent()) {
-                    p1.validationSnapshot = p1.validationSnapshot.withPrebuiltInferences(hit.get(), null);
-                    cacheHit = true;
-                }
-            } catch (IOException e) {
-                cacheError = e instanceof EntailmentCacheException ece
-                        ? ece.code() + ": " + ece.getMessage() : e.getMessage();
-            }
-        }
-        QcSuiteStageExecutor.ReasoningOutcome reasoning;
-        if (cacheError != null) {
-            reasoning = new QcSuiteStageExecutor.ReasoningOutcome(
-                    QcStageResult.errored(QcSuiteStageExecutor.REASONER, cacheError),
-                    p1.validationSnapshot);
-        } else if (cacheHit && !p1.needDl) {
-            Map<String, Object> cachedDetails = new LinkedHashMap<>();
-            cachedDetails.put("consistent", true);
-            cachedDetails.put("cache_hit", true);
-            reasoning = new QcSuiteStageExecutor.ReasoningOutcome(
-                    config.stages.contains(QcSuiteStageExecutor.REASONER)
-                            ? new QcStageResult(QcSuiteStageExecutor.REASONER, true,
-                                    QcSuiteTools.PASS, cachedDetails, null)
-                            : null,
-                    p1.validationSnapshot);
-        } else {
-            reasoning = QcSuiteStageExecutor.runIsolatedReasoner(p1, config);
-            p1.validationSnapshot = reasoning.snapshot();
-            if (cache.isEnabled() && cacheKey != null && needInferred
-                    && p1.validationSnapshot != null
-                    && p1.validationSnapshot.queries().inferredAvailable()
-                    && (reasoning.stage() == null || QcSuiteTools.PASS.equals(reasoning.stage().verdict))) {
-                try {
-                    cache.put(cacheKey, p1.validationSnapshot.queries().inferredTurtle());
-                } catch (IOException e) {
-                    String err = e instanceof EntailmentCacheException ece
-                            ? ece.code() + ": " + ece.getMessage() : e.getMessage();
-                    reasoning = new QcSuiteStageExecutor.ReasoningOutcome(
-                            QcStageResult.errored(QcSuiteStageExecutor.REASONER, err),
-                            p1.validationSnapshot);
-                }
-            }
-        }
+        QcSuiteStageExecutor.ReasoningOutcome reasoning = QcSuiteStageExecutor.runIsolatedReasoner(p1, config);
+        p1.validationSnapshot = reasoning.snapshot();
         List<QcStageResult> results = new ArrayList<>();
         if (config.stages.contains(QcSuiteStageExecutor.INTEROPERABILITY)) {
             results.add(QcSuiteStageExecutor.interoperabilityStage(
@@ -175,8 +114,7 @@ final class QcSuiteOrchestrator {
             }
             results.add(QcSuiteStageExecutor.governanceStage(p1.validationSnapshot, config.iriPattern,
                     config.requiredNamespaces, config.requiredAnnotations, config.checkOwnership,
-                    config.policyGovernance, projectChecks, config.evidencedExternalIris,
-                    config.limit));
+                    config.policyGovernance, projectChecks, config.limit));
         }
         if (config.stages.contains(QcSuiteStageExecutor.STRUCTURAL)) {
             results.add(QcSuiteStageExecutor.structuralStage(p1.validationSnapshot,

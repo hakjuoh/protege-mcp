@@ -601,7 +601,7 @@ public final class ImpactTools {
             return "no project policy could be loaded from policy_path";
         }
         if (!state.policy().valid()) {
-            return "the loaded project policy is invalid (see validate_project_policy); "
+            return "the loaded project policy is invalid (see get_project_policy); "
                     + "policy-driven impact categories fail closed";
         }
         return null;

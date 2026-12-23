@@ -154,7 +154,7 @@ final class OntologySaveService {
                 "note",
                 "The discovered project policy is invalid; this save was authorized by the"
                     + " explicit-path bootstrap (capability-checked, confined to the canonical"
-                    + " project_root, no policy-granted widening). Re-run validate_project_policy"
+                    + " project_root, no policy-granted widening). Re-run get_project_policy"
                     + " once the referenced assets exist.");
         return note;
     }

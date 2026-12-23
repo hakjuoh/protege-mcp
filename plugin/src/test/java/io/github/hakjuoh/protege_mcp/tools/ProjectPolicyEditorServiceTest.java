@@ -38,13 +38,9 @@ class ProjectPolicyEditorServiceTest {
         assertEquals("", missing.sourceHash());
 
         StarterPreview general = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "HermiT", "general", "example-proj");
+                policyPath, ontology, iri, reasoners, "HermiT", "example-proj");
         assertTrue(general.valid(), () -> general.issues().toString());
         assertTrue(general.yaml().contains("example-proj"));
-
-        StarterPreview obo = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "HermiT", "obo", "obo-proj");
-        assertTrue(obo.valid(), () -> obo.issues().toString());
 
         String commented = "# Keep this header comment\n" + general.yaml();
         String patched = ProjectPolicyEditorService.applyStructuredPatch(commented, Map.of(
@@ -123,7 +119,7 @@ class ProjectPolicyEditorServiceTest {
         // 4. save() with createMetadataIfMissing=false and missing ro-crate-metadata.json refuses
         // and does NOT write an invalid policy to disk.
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "HermiT", "general", "proj-1");
+                policyPath, ontology, iri, reasoners, "HermiT", "proj-1");
         SaveResult missingMeta = ProjectPolicyEditorService.save(
                 policyPath, starter.yaml(), "", false, ontology, iri, reasoners);
         assertFalse(missingMeta.saved());
@@ -151,7 +147,7 @@ class ProjectPolicyEditorServiceTest {
         List<String> reasoners = List.of("HermiT");
 
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
-                policyPath, ontology, iri, reasoners, "HermiT", "general", "proj-1");
+                policyPath, ontology, iri, reasoners, "HermiT", "proj-1");
         String withHashId = starter.yaml().replace("project_id: proj-1", "project_id: \"my#proj\"");
         SaveResult savedHash = ProjectPolicyEditorService.save(
                 policyPath, withHashId, "", true, ontology, iri, reasoners);

@@ -102,7 +102,7 @@ final class QcSuiteStageExecutor {
                 && config.policyCqs.stream().anyMatch(cq -> "dl".equalsIgnoreCase(cq.queryLang));
         if (config.stages.contains(CQS)) {
             p1.cqs = config.policyCqs != null ? config.policyCqs
-                    : config.projectMode ? loadAnnotationCqs(mm) : loadCqs(mm, p1.cqLoadSkipped);
+                    : config.projectMode ? List.of() : loadCqs(mm, p1.cqLoadSkipped);
             if (p1.cqs.stream().anyMatch(CompetencyQuestion::needsInferences)) {
                 p1.needInferred = true;
             }
@@ -452,11 +452,10 @@ final class QcSuiteStageExecutor {
     static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             boolean checkOwnership, PolicyGovernanceService.Rules rules,
-            List<Map<String, Object>> projectChecks, Set<String> evidencedExternalIris,
-            int limit) {
+            List<Map<String, Object>> projectChecks, int limit) {
         return governanceStage(GovernanceQcService.evaluate(snapshot.active(), snapshot.closure(),
                 iriPattern, requiredNamespaces, requiredAnnotations, checkOwnership,
-                rules, LocalDate.now(ZoneOffset.UTC), projectChecks, evidencedExternalIris,
+                rules, LocalDate.now(ZoneOffset.UTC), projectChecks,
                 limit, new GovernancePresentation(snapshot.modelManager())));
     }
 
@@ -562,29 +561,6 @@ final class QcSuiteStageExecutor {
         adjusted.attributionIdentities = stage.attributionIdentities;
         adjusted.attributionUnsatIris = stage.attributionUnsatIris;
         return adjusted;
-    }
-
-    static List<CompetencyQuestion> loadAnnotationCqs(OWLModelManager mm) {
-        CqContext c = CqContext.of(mm);
-        CqStore store = CqStores.byId(Cq.CONV_ANNOTATIONS);
-        if (!store.detect(c)) {
-            return new ArrayList<>();
-        }
-        CqStore.LoadResult loaded = store.load(c);
-        if (!loaded.skipped.isEmpty()) {
-            List<String> errors = loaded.skipped.stream()
-                    .map(warning -> warning.source + ": " + warning.reason).toList();
-            throw new ToolArgException("Ontology-annotation competency questions contain unreadable "
-                    + "entries: " + String.join("; ", errors));
-        }
-        Set<String> ids = new LinkedHashSet<>();
-        for (CompetencyQuestion cq : loaded.ok) {
-            if (!ids.add(cq.id)) {
-                throw new ToolArgException("Duplicate ontology-annotation competency-question id: "
-                        + cq.id);
-            }
-        }
-        return new ArrayList<>(loaded.ok);
     }
 
     static QcStageResult shaclOverGraphMode(QcRunConfig config, Phase1 p1, int rowLimit) {

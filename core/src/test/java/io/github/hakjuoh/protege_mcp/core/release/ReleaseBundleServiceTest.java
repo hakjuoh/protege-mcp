@@ -148,7 +148,7 @@ class ReleaseBundleServiceTest {
         }
 
         java.io.IOException thrown = assertThrows(java.io.IOException.class,
-                () -> ReleaseBundleService.collectOptInArtifacts(policy, null, null));
+                () -> ReleaseBundleService.collectOptInArtifacts(policy));
         org.junit.jupiter.api.Assertions.assertTrue(
                 thrown.getMessage().contains("mappings.sssom.tsv")
                         && thrown.getMessage().contains("exceeds the maximum allowed size"),

@@ -33,7 +33,6 @@ import io.github.hakjuoh.protege_mcp.contracts.GateStatus;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService;
-import io.github.hakjuoh.protege_mcp.core.qc.EntailmentCacheKeyProvider;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.QcStageExecution;
@@ -68,12 +67,6 @@ class AlignmentPipelineCliTest {
 
         Path policyPath = project.resolve(".protege-mcp/project.yaml");
         String basePolicyYaml = Files.readString(policyPath);
-        String cachedPolicyYaml = basePolicyYaml
-                + "  entailment_cache:\n"
-                + "    enabled: true\n"
-                + "    path: .protege-mcp/cache/entailments\n"
-                + "    key_env: TEST_KEY\n";
-        Files.writeString(policyPath, cachedPolicyYaml);
         ProjectPolicy initialPolicy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
         assertTrue(initialPolicy.valid(), () -> "Policy invalid: " + initialPolicy.issues());
 
@@ -116,24 +109,15 @@ class AlignmentPipelineCliTest {
                 HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 1_048_576, 1_048_576);
         String sssomRevision = String.valueOf(committed.get("mapping_revision"));
 
-        // 3. Dual QC (asserted + entailed) with AES-256-GCM cache (cold vs warm) + obfuscated outputs
-        ProjectPolicy cachedPolicy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
-        assertTrue(cachedPolicy.valid(), () -> "Policy invalid: " + cachedPolicy.issues());
-        String keyB64 = Base64.getEncoder().encodeToString(new byte[32]);
-        EntailmentCacheKeyProvider keyProvider = cfg -> Base64.getDecoder().decode(keyB64);
+        // 3. Dual QC (asserted + entailed) + obfuscated outputs
         HeadlessProjectQcService.Options qcOpts = new HeadlessProjectQcService.Options(
-                GraphMode.BOTH, true, keyProvider);
+                GraphMode.BOTH, true);
         FilesystemProjectWorkspace ws = new FilesystemProjectWorkspace(policyPath);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
         HeadlessProjectQcService.Result cold = HeadlessProjectQcService.run(
                 ws, new ReasonerFactory(), 50, today, qcOpts);
-        HeadlessProjectQcService.Result warm = HeadlessProjectQcService.run(
-                ws, new ReasonerFactory(), 50, today, qcOpts);
         assertNotEquals(GateStatus.FAIL, cold.report().gate());
-        assertEquals(cold.report().gate(), warm.report().gate());
-        assertEquals(Boolean.FALSE, cold.output().get("cache_hit"));
-        assertEquals(Boolean.TRUE, warm.output().get("cache_hit"));
 
         // Verify CQ-PIPE-01 dual delta (+1 inferred ApprovedEntry)
         Map<String, Object> cqDetails = cold.report().stages().stream()
@@ -209,19 +193,6 @@ class AlignmentPipelineCliTest {
                 30_000L, 50);
         assertEquals(QcStageVerdict.FAIL, cleanOutcome.verdict(), () -> String.valueOf(cleanOutcome));
         Files.writeString(policyPath, basePolicyYaml);
-
-        // 4. CLI export-grounding-signals (deterministic + redacted + revision-bound)
-        String signals1 = runCli(0, "export-grounding-signals",
-                "--project", policyPath.toString(), "--format", "jsonl");
-        String signals2 = runCli(0, "export-grounding-signals",
-                "--project", policyPath.toString(), "--format", "jsonl");
-        assertEquals(signals1, signals2);
-        assertTrue(signals1.contains(sssomRevision));
-        assertTrue(signals1.contains("mapping_triage_accepted"));
-        assertTrue(signals1.contains("mapping_triage_rejected"));
-        for (String canary : CANARIES) {
-            assertFalse(signals1.contains(canary), "Signals leaked canary " + canary);
-        }
     }
 
     private static String runCli(int expectedExit, String... argv) {

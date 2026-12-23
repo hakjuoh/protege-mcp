@@ -188,18 +188,8 @@ public final class QcSuiteTools {
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             boolean checkOwnership, PolicyGovernanceService.Rules rules,
             List<Map<String, Object>> projectChecks, int limit) {
-        return governanceStage(snapshot, iriPattern, requiredNamespaces, requiredAnnotations,
-                checkOwnership, rules, projectChecks, Set.of(), limit);
-    }
-
-    static QcStageResult governanceStage(IsolatedValidationSnapshot snapshot, Pattern iriPattern,
-            List<String> requiredNamespaces, List<String> requiredAnnotations,
-            boolean checkOwnership, PolicyGovernanceService.Rules rules,
-            List<Map<String, Object>> projectChecks, Set<String> evidencedExternalIris,
-            int limit) {
         return QcSuiteStageExecutor.governanceStage(snapshot, iriPattern, requiredNamespaces,
-                requiredAnnotations, checkOwnership, rules, projectChecks, evidencedExternalIris,
-                limit);
+                requiredAnnotations, checkOwnership, rules, projectChecks, limit);
     }
 
     static QcStageResult invariantsStage(SuiteSnapshot snap,
@@ -231,10 +221,6 @@ public final class QcSuiteTools {
 
     static QcStageResult withCqLoadWarnings(QcStageResult stage, List<String> skipped) {
         return QcSuiteStageExecutor.withCqLoadWarnings(stage, skipped);
-    }
-
-    static List<CompetencyQuestion> loadAnnotationCqs(OWLModelManager mm) {
-        return QcSuiteStageExecutor.loadAnnotationCqs(mm);
     }
 
     static QcStageResult shaclStage(byte[] dataTurtle, String shapesText, String shapesPath,

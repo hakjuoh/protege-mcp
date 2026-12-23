@@ -35,13 +35,13 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
-/** End-to-end tests for write_project_policy_template over the headless Protégé adapter. */
+/** End-to-end tests for write_project_policy (scaffold=true) and get_project_policy. */
 class WriteProjectPolicyTemplateTest {
 
     @Test
     void anonymousStarterDoesNotCreateAFalseLogicalOntologyBinding() {
         ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(
-                ProjectPolicyTemplate.GENERAL, "anonymous-project", null);
+                "anonymous-project", null);
 
         assertTrue(template.yaml().contains("workspace:"));
         assertTrue(template.yaml().contains("files: [ontology.ttl]"));
@@ -83,10 +83,10 @@ class WriteProjectPolicyTemplateTest {
     void generalTemplateIsImmediatelyValidForSavedOntology(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
 
-        Map<String, Object> result = structured(call(ctx, Map.of("profile", "general")));
+        Map<String, Object> result = structured(call(ctx, Map.of()));
 
         assertEquals(true, result.get("written"), () -> result.toString());
-        assertEquals("general", result.get("profile"));
+        assertEquals("scaffold", result.get("update_mode"));
         Path policyPath = Path.of((String) result.get("path"));
         assertTrue(policyPath.endsWith(POLICY_RELATIVE), () -> "path: " + policyPath);
         String yaml = Files.readString(policyPath);
@@ -155,29 +155,11 @@ class WriteProjectPolicyTemplateTest {
     }
 
     @Test
-    void oboTemplateLoadsValidAfterItsNamedAssetsExist(@TempDir Path temp) throws Exception {
-        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-
-        Map<String, Object> result = structured(call(ctx, Map.of("profile", "obo")));
-
-        assertEquals(true, result.get("written"), () -> result.toString());
-        assertEquals("obo", result.get("profile"));
-        Path policyPath = temp.resolve(POLICY_RELATIVE);
-        String yaml = Files.readString(policyPath);
-        assertTrue(yaml.contains("root_artifact: ontology.ttl"), yaml);
-        assertFalse(yaml.contains("reasoning:"), yaml);
-
-        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
-        assertTrue(policy.valid(), () -> "obo: " + policy.issues());
-    }
-
-    @Test
     void templateLoadsWithBoundedFeatureDefaults(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
 
-        Map<String, Object> result = structured(call(ctx,
-                Map.of("profile", "general")));
+        Map<String, Object> result = structured(call(ctx, Map.of()));
 
         assertEquals(true, result.get("written"), () -> result.toString());
         assertEquals(io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.currentRange(), result.get("plugin_version"));
@@ -217,7 +199,7 @@ class WriteProjectPolicyTemplateTest {
                         + "validation:\n  required_stages: [structural]\n");
         String digest = ProjectPolicyLoader.load(policyPath, null).digest();
 
-        Map<String, Object> report = structured(call(ctx, "validate_project_policy", Map.of()));
+        Map<String, Object> report = structured(call(ctx, "get_project_policy", Map.of("require_policy", true)));
 
         assertEquals(true, report.get("valid"), report::toString);
         assertEquals(">=0.9.0", report.get("plugin_version"));
@@ -234,7 +216,7 @@ class WriteProjectPolicyTemplateTest {
                         .replace("plugin_version: '>=0.9.0'", "plugin_version: 1"));
 
         Map<String, Object> report = structured(call(ctx(temp, ONTOLOGY_IRI),
-                "validate_project_policy", Map.of()));
+                "get_project_policy", Map.of("require_policy", true)));
 
         assertEquals(false, report.get("valid"));
         assertFalse(report.containsKey("plugin_version"), report::toString);
@@ -256,7 +238,7 @@ class WriteProjectPolicyTemplateTest {
                         + canary + "'}\n");
 
         Map<String, Object> report = structured(call(ctx(temp, ONTOLOGY_IRI),
-                "validate_project_policy", Map.of()));
+                "get_project_policy", Map.of("require_policy", true)));
 
         assertEquals(false, report.get("valid"));
         assertFalse(report.containsKey("policy"), report::toString);
@@ -362,14 +344,15 @@ class WriteProjectPolicyTemplateTest {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
         assertEquals(true, structured(call(ctx, Map.of("project_id", "same"))).get("written"));
         Path policyPath = temp.resolve(POLICY_RELATIVE);
+        Files.writeString(policyPath, "# stale-marker\n" + Files.readString(policyPath));
 
         Map<String, Object> result = structured(call(ctx,
-                Map.of("project_id", "same", "profile", "obo", "overwrite", true)));
+                Map.of("project_id", "same", "overwrite", true)));
 
         assertEquals(true, result.get("written"), () -> result.toString());
         String after = Files.readString(policyPath);
         assertTrue(after.contains("project_id: same"), after);
-        assertTrue(after.contains("#   format: obo"), after);
+        assertFalse(after.contains("# stale-marker"), after);
     }
 
     @Test
@@ -420,39 +403,9 @@ class WriteProjectPolicyTemplateTest {
     }
 
     private static CallToolResult call(ToolContext ctx, Map<String, Object> args) {
-        return call(ctx, "write_project_policy_template", args);
-    }
-
-    @Test
-    void iofProfileWritesActivePrefixesDefinitionsAndScaffoldsRecommendedInvariants(
-            @TempDir Path temp) throws Exception {
-        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        Map<String, Object> result = structured(call(ctx, Map.of("profile", "iof")));
-        assertEquals(true, result.get("written"), () -> result.toString());
-        assertEquals("iof", result.get("profile"));
-        assertEquals(true, result.get("valid"), () -> result.toString());
-
-        String yaml = Files.readString(temp.resolve(POLICY_RELATIVE));
-        assertTrue(yaml.contains("prefixes:\n"), yaml);
-        assertTrue(yaml.contains("iof-av: https://spec.industrialontologies.org/ontology/annotation/"), yaml);
-        assertTrue(yaml.contains("iof-ind: https://spec.industrialontologies.org/ontology/individual/"), yaml);
-        assertTrue(yaml.contains("annotations:\n"), yaml);
-        assertTrue(yaml.contains("required_languages: [en-US]"), yaml);
-        assertTrue(yaml.contains("iof-av:naturalLanguageDefinition"), yaml);
-        assertTrue(yaml.contains("iof-av:firstOrderLogicDefinition"), yaml);
-        assertTrue(yaml.contains("https://spec.industrialontologies.org/ontology/individual/Provisional"), yaml);
-        assertTrue(yaml.contains("https://spec.industrialontologies.org/ontology/individual/Released"), yaml);
-        assertTrue(yaml.contains("required_stages: [interoperability, profile, governance, structural, invariants]")
-                || yaml.contains("required_stages: [interoperability, reasoner, profile, governance, structural, invariants]"),
-                yaml);
-        assertTrue(yaml.contains("  invariants:\n    paths: [quality/invariants/*.rq]"), yaml);
-
-        @SuppressWarnings("unchecked")
-        List<String> invariantsCreated = (List<String>) result.get("invariants_created");
-        assertEquals(4, invariantsCreated.size(), () -> String.valueOf(invariantsCreated));
-        for (String rel : invariantsCreated) {
-            assertTrue(Files.isRegularFile(temp.resolve(rel)), () -> "missing invariant: " + rel);
-        }
+        Map<String, Object> scaffoldArgs = new java.util.LinkedHashMap<>(args);
+        scaffoldArgs.putIfAbsent("scaffold", true);
+        return call(ctx, "write_project_policy", scaffoldArgs);
     }
 
     private static CallToolResult call(ToolContext ctx, String tool, Map<String, Object> args) {

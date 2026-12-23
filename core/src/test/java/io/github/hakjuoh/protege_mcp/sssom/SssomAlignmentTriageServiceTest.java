@@ -73,7 +73,7 @@ class SssomAlignmentTriageServiceTest {
         Map<String, Object> metadata = Map.of("mapping_set_id", NS + "set",
                 "license", "https://creativecommons.org/licenses/by/4.0/");
         Map<String, Object> staged = SssomAlignmentTriageService.stage(candidateStore, emptyCandRev,
-                null, rows, List.of(), metadata, Map.of("ex", NS),
+                null, rows, metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         assertSchema("stage_mapping_candidates", staged);
@@ -89,7 +89,7 @@ class SssomAlignmentTriageServiceTest {
         Collections.reverse(shuffled);
         String revAfterFirst = (String) staged.get("candidate_revision");
         Map<String, Object> restaged = SssomAlignmentTriageService.stage(candidateStore,
-                revAfterFirst, null, shuffled, List.of(), metadata, Map.of("ex", NS),
+                revAfterFirst, null, shuffled, metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         assertSchema("stage_mapping_candidates", restaged);
@@ -154,7 +154,7 @@ class SssomAlignmentTriageServiceTest {
                         row("ex:c1", NS + "A", "skos:exactMatch", NS + "B", "0.95"),
                         row("ex:c2", NS + "A", "skos:exactMatch", NS + "C", "0.80"),
                         row("ex:c3", NS + "D", "skos:closeMatch", NS + "E", "0.90")),
-                List.of(), metadata, Map.of("ex", NS),
+                metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         String stagedRev = (String) staged.get("candidate_revision");
@@ -248,7 +248,6 @@ class SssomAlignmentTriageServiceTest {
                 List.of(
                         row("ex:edge1", NS + "A", "skos:broadMatch", NS + "B", "0.90"),
                         row("ex:edge2", NS + "B", "skos:broadMatch", NS + "A", "0.70")),
-                List.of(),
                 Map.of("mapping_set_id", NS + "set",
                         "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS),
@@ -458,7 +457,6 @@ class SssomAlignmentTriageServiceTest {
                 List.of(
                         row("ex:m1", NS + "A", "skos:exactMatch", NS + "B", "0.90"),
                         row("ex:m2", NS + "C", "skos:exactMatch", NS + "D", "0.80")),
-                List.of(),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#",
                         "owl", "http://www.w3.org/2002/07/owl#"),
@@ -495,7 +493,7 @@ class SssomAlignmentTriageServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void previewCursorFiltersReasonerConflictAndMintCandidatesWorkEndToEnd(@TempDir Path tempRoot)
+    void previewCursorFiltersAndReasonerConflictWorkEndToEnd(@TempDir Path tempRoot)
             throws Exception {
         Path root = tempRoot.toRealPath();
         Path canonicalPath = root.resolve("mappings.sssom.tsv");
@@ -516,9 +514,6 @@ class SssomAlignmentTriageServiceTest {
                         row("ex:m1", NS + "A", "owl:equivalentClass", NS + "B", "0.95"),
                         row("ex:m2", NS + "C", "skos:exactMatch", NS + "D", "0.85"),
                         row("ex:m3", NS + "E", "skos:closeMatch", NS + "F", "0.55")),
-                List.of(new MintCandidateRecord(
-                        "mint:1", "New Class", NS + "NewClass", NS + "A",
-                        "A new domain class.", "ex:m1", NS + "A", "skos:exactMatch", 0.9, Map.of())),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#",
                         "owl", "http://www.w3.org/2002/07/owl#"),
@@ -527,7 +522,6 @@ class SssomAlignmentTriageServiceTest {
                 entities,
                 SssomMappingStore.MutationGuard.none());
         assertSchema("stage_mapping_candidates", staged);
-        assertEquals(1, staged.get("mint_candidate_count"));
 
         // Page 1 with limit=1 and minConfidence=0.80 -> returns 1 of 2 filtered items + revision-bound next_cursor
         Map<String, Object> page1 = SssomAlignmentTriageService.preview(
@@ -541,7 +535,6 @@ class SssomAlignmentTriageServiceTest {
         String cursor = String.valueOf(page1.get("next_cursor"));
         assertTrue(cursor.startsWith("rev:") && cursor.endsWith(":1"), () -> "cursor=" + cursor);
         assertEquals(1, ((List<?>) page1.get("recommended_accept")).size());
-        assertEquals(1, ((List<?>) page1.get("mint_candidates")).size());
 
         // Stale revision-bound cursor fails closed
         assertThrows(IllegalArgumentException.class, () -> SssomAlignmentTriageService.preview(
@@ -584,22 +577,20 @@ class SssomAlignmentTriageServiceTest {
         assertThrows(IllegalArgumentException.class, () -> SssomAlignmentTriageService.commit(
                 canonicalStore, candidateStore, mapRev, nextCandRev,
                 List.of("ex:m2"), List.of("ex:m3"), Map.of("ex:m3", "not_a_valid_code"),
-                List.of(), List.of(),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
                 policy, entities, SssomMappingStore.MutationGuard.none()));
 
-        // Commit with valid reject_reasons and accept_mint_ids
+        // Commit with valid reject_reasons
         Map<String, Object> committed = SssomAlignmentTriageService.commit(
                 canonicalStore, candidateStore, mapRev, nextCandRev,
                 List.of("ex:m2"), List.of("ex:m3"), Map.of("ex:m3", "too_broad"),
-                List.of("mint:1"), List.of(),
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS, "skos", "http://www.w3.org/2004/02/skos/core#"),
                 policy, entities, SssomMappingStore.MutationGuard.none());
         assertSchema("commit_mapping_triage", committed);
-        assertEquals(1, committed.get("minted_count"));
-        assertTrue(MintCandidateStore.read(root).isEmpty());
+        assertEquals(1, committed.get("promoted_count"));
+        assertEquals(1, committed.get("rejected_count"));
     }
 
     @Test
@@ -636,7 +627,7 @@ class SssomAlignmentTriageServiceTest {
         }
         SssomEntityIndex entities = new SssomEntityIndex(iriPool, Set.of());
         String emptyCandRev = candidateStore.read(policy, entities).mappingRevision();
-        SssomAlignmentTriageService.stage(candidateStore, emptyCandRev, null, rows, List.of(),
+        SssomAlignmentTriageService.stage(candidateStore, emptyCandRev, null, rows,
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS), SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
@@ -683,7 +674,7 @@ class SssomAlignmentTriageServiceTest {
         SssomEntityIndex entities = new SssomEntityIndex(
                 Set.of(NS + "A", NS + "B", NS + "Z"), Set.of());
         String emptyRev = candidateStore.read(policy, entities).mappingRevision();
-        SssomAlignmentTriageService.stage(candidateStore, emptyRev, null, rows, List.of(),
+        SssomAlignmentTriageService.stage(candidateStore, emptyRev, null, rows,
                 Map.of("mapping_set_id", NS + "set", "license", "https://creativecommons.org/licenses/by/4.0/"),
                 Map.of("ex", NS), SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
@@ -822,78 +813,6 @@ class SssomAlignmentTriageServiceTest {
     }
 
     @Test
-    void mintOnlyStageAndCommitEnforceExpectedRevisionsAndAdvanceCandidateRevision() throws Exception {
-        Path project = Files.createDirectories(temporary.resolve("mint-cas")).toRealPath();
-        Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
-        Path candidatesPath = project.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
-        Files.createDirectories(canonicalPath.getParent());
-
-        SssomMappingStore canonicalStore = new SssomMappingStore(project, canonicalPath);
-        SssomMappingStore candidateStore = new SssomMappingStore(project, candidatesPath);
-        SssomValidationPolicy policy = strictPolicy();
-        SssomEntityIndex entities = SssomEntityIndex.unavailable();
-
-        Map<String, Object> initial = SssomAlignmentTriageService.preview(
-                canonicalStore, candidateStore, policy, entities, 10, 10);
-        String mapRev = (String) initial.get("mapping_revision");
-        String candRev0 = (String) initial.get("candidate_revision");
-        String bogusRev = "sha256:" + "0".repeat(64);
-
-        MintCandidateRecord mint1 = new MintCandidateRecord(
-                "m1", "NewTerm", NS + "NewTerm", null, null, null, null, null, null, Map.of());
-
-        // Mint-only stage with stale revision must fail closed.
-        SssomStoreException staleStage = assertThrows(SssomStoreException.class,
-                () -> SssomAlignmentTriageService.stage(
-                        candidateStore, bogusRev, null, List.of(), List.of(mint1),
-                        Map.of(), Map.of(), SssomMappingStore.ImportMode.REPLACE,
-                        policy, entities, SssomMappingStore.MutationGuard.none()));
-        assertEquals("candidate_revision_conflict", staleStage.code());
-        assertTrue(MintCandidateStore.read(project).isEmpty());
-
-        // Mint-only stage with current revision succeeds and advances candidate_revision.
-        Map<String, Object> staged = SssomAlignmentTriageService.stage(
-                candidateStore, candRev0, null, List.of(), List.of(mint1),
-                Map.of(), Map.of(), SssomMappingStore.ImportMode.REPLACE,
-                policy, entities, SssomMappingStore.MutationGuard.none());
-        String candRev1 = (String) staged.get("candidate_revision");
-        assertNotEquals(candRev0, candRev1, "staging mints must advance candidate_revision");
-
-        // Second agent using candRev0 is rejected as stale.
-        SssomStoreException concurrentStage = assertThrows(SssomStoreException.class,
-                () -> SssomAlignmentTriageService.stage(
-                        candidateStore, candRev0, null, List.of(), List.of(mint1),
-                        Map.of(), Map.of(), SssomMappingStore.ImportMode.REPLACE,
-                        policy, entities, SssomMappingStore.MutationGuard.none()));
-        assertEquals("candidate_revision_conflict", concurrentStage.code());
-
-        // Mint-only commit with stale mapping or candidate revision must fail closed.
-        SssomStoreException staleMapCommit = assertThrows(SssomStoreException.class,
-                () -> SssomAlignmentTriageService.commit(
-                        canonicalStore, candidateStore, bogusRev, candRev1,
-                        List.of(), List.of(), Map.of(), List.of("m1"), List.of(),
-                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
-        assertEquals("mapping_revision_conflict", staleMapCommit.code());
-        SssomStoreException staleCandCommit = assertThrows(SssomStoreException.class,
-                () -> SssomAlignmentTriageService.commit(
-                        canonicalStore, candidateStore, mapRev, candRev0,
-                        List.of(), List.of(), Map.of(), List.of("m1"), List.of(),
-                        Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none()));
-        assertEquals("candidate_revision_conflict", staleCandCommit.code());
-        assertEquals(1, MintCandidateStore.read(project).size());
-
-        // Mint-only commit with current revisions succeeds and advances candidate_revision.
-        Map<String, Object> committed = SssomAlignmentTriageService.commit(
-                canonicalStore, candidateStore, mapRev, candRev1,
-                List.of(), List.of(), Map.of(), List.of("m1"), List.of(),
-                Map.of(), Map.of(), policy, entities, SssomMappingStore.MutationGuard.none());
-        assertEquals(Boolean.TRUE, committed.get("committed"));
-        assertEquals(1, committed.get("minted_count"));
-        assertNotEquals(candRev1, committed.get("candidate_revision"));
-        assertTrue(MintCandidateStore.read(project).isEmpty());
-    }
-
-    @Test
     void commitRefusesAcceptingMultipleMembersOfSameConflictGroupInOneCall() throws Exception {
         Path project = Files.createDirectories(temporary.resolve("conflict-group-guard")).toRealPath();
         Path canonicalPath = project.resolve(".protege-mcp/mappings.sssom.tsv");
@@ -917,7 +836,7 @@ class SssomAlignmentTriageServiceTest {
                         row("ex:close-2", NS + "B", "skos:closeMatch", NS + "X", "0.80"),
                         row("ex:exact-1", NS + "C", "skos:exactMatch", NS + "Y", "0.95"),
                         row("ex:exact-2", NS + "D", "skos:exactMatch", NS + "Y", "0.85")),
-                List.of(), metadata, Map.of("ex", NS),
+                metadata, Map.of("ex", NS),
                 SssomMappingStore.ImportMode.REPLACE, policy, entities,
                 SssomMappingStore.MutationGuard.none());
         String stagedRev = String.valueOf(staged.get("candidate_revision"));

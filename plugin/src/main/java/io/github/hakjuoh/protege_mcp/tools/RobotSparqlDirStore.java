@@ -25,9 +25,8 @@ import java.util.Locale;
  *   SELECT ... WHERE { ... }
  * </pre>
  *
- * <p>An {@code id}/{@code text} fall back to the filename for a headerless ROBOT file. Values awkward in a
- * comment (an EXACT_ROWS declared set) are encoded compactly on the header line; a project needing richer
- * fidelity uses {@code sidecar-manifest}. Reads are bounded to the resolved folder.
+ * <p>An {@code id}/{@code text} fall back to the filename for a headerless ROBOT file. Reads are
+ * bounded to the resolved folder.
  */
 final class RobotSparqlDirStore implements CqStore {
 
@@ -93,7 +92,7 @@ final class RobotSparqlDirStore implements CqStore {
         File dir = ctx.cqsDir();
         if (dir == null) {
             throw new ToolArgException("The active ontology has no saved file document, so a cqs/ folder "
-                    + "cannot be located. Save it first, or use convention=ontology-annotations.");
+                    + "cannot be located. Save it first with save_ontology.");
         }
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new ToolArgException("Could not create the cqs/ folder: " + dir);

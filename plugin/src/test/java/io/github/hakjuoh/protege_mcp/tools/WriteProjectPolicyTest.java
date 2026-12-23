@@ -191,8 +191,7 @@ class WriteProjectPolicyTest {
     void generalPatchUpdatesMultipleSectionsAndPreservesUnrelatedContent(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        Map<String, Object> template = structured(call(ctx, "write_project_policy_template",
-                Map.of()));
+        Map<String, Object> template = structured(call(ctx, Map.of("scaffold", true)));
         assertEquals(true, template.get("valid"), template::toString);
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         String before = Files.readString(policyPath);
@@ -243,7 +242,7 @@ class WriteProjectPolicyTest {
     void invalidGeneralPatchLeavesExistingPolicyUnchanged(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        structured(call(ctx, "write_project_policy_template", Map.of()));
+        structured(call(ctx, Map.of("scaffold", true)));
         Path policyPath = temp.resolve(POLICY_RELATIVE);
         String before = Files.readString(policyPath);
 
@@ -306,7 +305,7 @@ class WriteProjectPolicyTest {
     void patchWithoutPathUpdatesTheDiscoveredParentPolicyInsteadOfShadowingIt(@TempDir Path temp)
             throws Exception {
         // The governing policy lives at the project root; the ontology is saved two levels below it.
-        structured(call(ctx(temp, ONTOLOGY_IRI), "write_project_policy_template", Map.of()));
+        structured(call(ctx(temp, ONTOLOGY_IRI), Map.of("scaffold", true)));
         Path rootPolicy = temp.resolve(POLICY_RELATIVE);
         Path nestedDir = Files.createDirectories(temp.resolve("src/ontology"));
         ToolContext nested = ctx(nestedDir, ONTOLOGY_IRI);
@@ -327,7 +326,7 @@ class WriteProjectPolicyTest {
     @Test
     void patchAcceptsWarnSeverityAliasInFailOnAndStructuralOverrides(@TempDir Path temp) throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
-        structured(call(ctx, "write_project_policy_template", Map.of()));
+        structured(call(ctx, Map.of("scaffold", true)));
 
         Map<String, Object> result = structured(call(ctx, Map.of("patch", Map.of(
                 "validation", Map.of(

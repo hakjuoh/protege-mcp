@@ -65,7 +65,7 @@ class DirectAccessPolicyResolveTest {
 
         // Through a registered handler the refusal surfaces as a guarded MCP error result.
         CallToolResult result = call(ProjectPolicyTools::register, ctx, noPrincipal,
-                "validate_project_policy", Map.of());
+                "get_project_policy", Map.of("require_policy", true));
         assertEquals(Boolean.TRUE, result.isError(), () -> String.valueOf(result.content()));
         assertTrue(String.valueOf(result.content()).contains(DirectAccessPolicy.PROJECT_READ),
                 () -> String.valueOf(result.content()));
@@ -124,7 +124,7 @@ class DirectAccessPolicyResolveTest {
         assertFalse(rules.policy().valid(), "a module naming a missing file invalidates the policy");
 
         CallToolResult validate = call(ProjectPolicyTools::register, ctx, exchange,
-                "validate_project_policy", Map.of());
+                "get_project_policy", Map.of("require_policy", true));
         assertFalse(Boolean.TRUE.equals(validate.isError()),
                 () -> "validate_project_policy must report, not refuse: "
                         + String.valueOf(validate.content()));
@@ -176,7 +176,7 @@ class DirectAccessPolicyResolveTest {
                 Capability.ONTOLOGY_READ.value(), DirectAccessPolicy.PROJECT_READ)));
 
         CallToolResult validate = call(ProjectPolicyTools::register, ctx, exchange,
-                "validate_project_policy", Map.of("policy_path", candidate.toString()));
+                "get_project_policy", Map.of("policy_path", candidate.toString(), "require_policy", true));
         assertFalse(Boolean.TRUE.equals(validate.isError()),
                 () -> "an in-project candidate policy must validate, not be refused: "
                         + String.valueOf(validate.content()));
@@ -189,7 +189,7 @@ class DirectAccessPolicyResolveTest {
         ProjectPolicyFixtures.writePolicy(outside,
                 ProjectPolicyFixtures.minimalPolicy("outside", ONTOLOGY_IRI));
         CallToolResult refused = call(ProjectPolicyTools::register, ctx, exchange,
-                "validate_project_policy", Map.of("policy_path", outside.toString()));
+                "get_project_policy", Map.of("policy_path", outside.toString(), "require_policy", true));
         assertEquals(Boolean.TRUE, refused.isError(), () -> String.valueOf(refused.content()));
         assertTrue(String.valueOf(refused.content()).contains("outside project_root"),
                 () -> String.valueOf(refused.content()));
@@ -219,7 +219,7 @@ class DirectAccessPolicyResolveTest {
                 Capability.ONTOLOGY_READ.value(), DirectAccessPolicy.PROJECT_READ)));
 
         CallToolResult validate = call(ProjectPolicyTools::register, ctx, exchange,
-                "validate_project_policy", Map.of("policy_path", ".protege-mcp/project.yaml"));
+                "get_project_policy", Map.of("policy_path", ".protege-mcp/project.yaml", "require_policy", true));
         assertFalse(Boolean.TRUE.equals(validate.isError()),
                 () -> "the conventional relative policy_path must reach diagnostics, not error: "
                         + String.valueOf(validate.content()));

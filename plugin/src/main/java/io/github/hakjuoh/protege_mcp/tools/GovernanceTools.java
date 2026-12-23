@@ -90,30 +90,11 @@ public final class GovernanceTools {
                     }
 
                     final int timeoutMs = timeout;
-                    Set<String> evidencedExternalIris = Collections.emptySet();
-                    Map<String, Object> reuseFailureRow = null;
-                    if (iriPattern != null || !requiredNamespaces.isEmpty()) {
-                        ActiveLocation location = ctx.access().compute(GovernanceTools::activeLocation, timeoutMs);
-                        if (location.documentPath != null) {
-                            io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
-                                    io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
-                                            null, location.documentPath, location.ontologyIri, List.of());
-                            if (policy.loaded() && policy.valid()) {
-                                var reuseVerification = io.github.hakjuoh.protege_mcp.external
-                                        .ExternalReuseLedger.verify(policy);
-                                evidencedExternalIris = reuseVerification.verifiedIris();
-                                reuseFailureRow = io.github.hakjuoh.protege_mcp.external
-                                        .ExternalReuseLedger.ledgerFailureRow(
-                                                reuseVerification, limit, false);
-                            }
-                        }
-                    }
-                    final Set<String> finalEvidencedIris = evidencedExternalIris;
                     // Phase 1 (model thread, bounded): the per-entity/axiom checks (they need Protégé
                     // rendering) plus a flat imports-closure snapshot for the off-EDT profile check.
                     Phase1 p1 = ctx.access().compute(mm -> phase1(mm, includeImports, iriPattern,
                             requiredNamespaces, requiredAnnotations, checkOwnership, profile, limit,
-                            finalEvidencedIris, entityTypes), timeoutMs);
+                            entityTypes), timeoutMs);
 
                     List<Map<String, Object>> checks = new ArrayList<>();
                     int totalViolations = 0;
@@ -123,10 +104,6 @@ public final class GovernanceTools {
                                 p1.profileSnapshot, p1.ownedAxioms, p1.ownedAnnotations, limit);
                         totalViolations += (int) profileCheck.get("count");
                         checks.add(profileCheck);
-                    }
-                    if (reuseFailureRow != null) {
-                        totalViolations += ((Number) reuseFailureRow.get("count")).intValue();
-                        checks.add(reuseFailureRow);
                     }
                     // The per-entity/axiom findings were already rendered on the EDT in phase 1 (they
                     // need Protégé's renderer, which is only safe there) — just collect them here.
@@ -147,18 +124,6 @@ public final class GovernanceTools {
                             .put("checks", checks);
                     if (!p1.notes.isEmpty()) {
                         json.put("notes", p1.notes);
-                    }
-                    if (!finalEvidencedIris.isEmpty()) {
-                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
-                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
-                                        .record("external_terms.reuse_ledger",
-                                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_ENFORCED,
-                                                "verified_iris=" + finalEvidencedIris.size(),
-                                                io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_REUSE_LEDGER_REASON);
-                        List<Map<String, Object>> effectsList = policyEffects.buildMaps();
-                        if (!effectsList.isEmpty()) {
-                            json.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD, effectsList);
-                        }
                     }
                     return json
                             .put("note", "Governance rules are project policy, not logical consistency: "
@@ -223,12 +188,12 @@ public final class GovernanceTools {
             List<String> requiredNamespaces, List<String> requiredAnnotations, boolean checkOwnership,
             Profiles profile, int limit) {
         return phase1(mm, includeImports, iriPattern, requiredNamespaces, requiredAnnotations,
-                checkOwnership, profile, limit, Collections.emptySet(), Collections.emptySet());
+                checkOwnership, profile, limit, Collections.emptySet());
     }
 
     private static Phase1 phase1(OWLModelManager mm, boolean includeImports, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations, boolean checkOwnership,
-            Profiles profile, int limit, Set<String> evidencedExternalIris, Set<String> entityTypes) {
+            Profiles profile, int limit, Set<String> entityTypes) {
         OWLOntology active = mm.getActiveOntology();
         Set<OWLOntology> closure = active.getImportsClosure();
         Set<OWLOntology> scope = includeImports
@@ -245,7 +210,7 @@ public final class GovernanceTools {
         // HERE on the EDT (mm.getRendering is not thread-safe).
         List<Map<String, Object>> rendered = io.github.hakjuoh.protege_mcp.core.qc.GovernanceQcService
                 .evaluateIntrinsicChecks(active, scope, closure, iriPattern, requiredNamespaces,
-                        requiredAnnotations, checkOwnership, evidencedExternalIris, entityTypes,
+                        requiredAnnotations, checkOwnership, entityTypes,
                         limit, new GovernancePresentation(mm), notes, null);
         OWLOntology snapshot = profile != null
                 ? flatten(active.getOntologyID(), closure) : null;
@@ -386,7 +351,6 @@ public final class GovernanceTools {
         final Set<OWLAxiom> axioms = new LinkedHashSet<>();
         final List<String> details = new ArrayList<>();
         final List<Map<String, Object>> byAnnotation = new ArrayList<>();
-        int evidencedReusedTerms;
 
         GovFinding(OWLModelManager mm, String id, String severity, String title, String suggestion) {
             this.mm = mm;
@@ -431,9 +395,6 @@ public final class GovernanceTools {
                     .put("count", count())
                     .put("identity_digest", QcFindingIdentity.digest(identities))
                     .put("suggestion", suggestion);
-            if (evidencedReusedTerms > 0) {
-                json.put("evidenced_reused_terms", evidencedReusedTerms);
-            }
             if (!entities.isEmpty()) {
                 json.put("by_entity_type", GovernanceSummary.countByEntityType(entities));
             }

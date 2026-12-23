@@ -85,7 +85,7 @@ class HeadlessToolServiceContractTest {
 
             Map<String, Object> result = new HeadlessToolService(policyPath,
                     new StructuralReasonerFactory(), Clock.systemUTC()).execute(
-                            "validate_project_policy", Map.of(),
+                            "get_project_policy", Map.of(),
                             HeadlessToolService.DEFAULT_CAPABILITIES, 1024, 4096);
 
             assertEquals(true, result.get("valid"), result::toString);

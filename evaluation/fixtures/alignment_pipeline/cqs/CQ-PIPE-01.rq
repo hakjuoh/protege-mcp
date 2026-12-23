@@ -1,0 +1,10 @@
+# id: CQ-PIPE-01
+# text: Are there catalog items inferred as ApprovedEntry only after OWL reasoning?
+# query_lang: sparql
+# graph_mode: both
+# tier: release
+# expected: count >= 0
+
+PREFIX ex: <https://example.org/eval/pipeline#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?item WHERE { ?item rdf:type ex:ApprovedEntry }

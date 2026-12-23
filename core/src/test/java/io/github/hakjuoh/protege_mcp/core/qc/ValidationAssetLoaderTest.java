@@ -95,60 +95,6 @@ class ValidationAssetLoaderTest {
     }
 
     @Test
-    void loadsManifestExactRowsAndRejectsFutureVersions(@TempDir Path directory) throws Exception {
-        Path manifest = directory.resolve("cqs.json");
-        Files.writeString(manifest, """
-                {"version":1,"questions":[{"id":"cq-1","query":"SELECT ?s WHERE {}",
-                "include_inferred":false,"expected":{"kind":"exactRows","rows":[
-                {"s":"https://example.org/A"}]}}]}
-                """);
-
-        List<CompetencyQuestionService.Question> questions = ValidationAssetLoader.loadQuestions(
-                ValidationAssetLoader.MANIFEST, List.of(manifest), null);
-        Map<String, Object> cell = cast(questions.get(0).expected().rows().get(0).get("s"));
-        assertEquals("uri", cell.get("type"));
-
-        Files.writeString(manifest, "{\"version\":2,\"questions\":[]}");
-        assertThrows(ValidationAssetLoader.AssetException.class,
-                () -> ValidationAssetLoader.loadQuestions(
-                        ValidationAssetLoader.MANIFEST, List.of(manifest), null));
-    }
-
-    @Test
-    void emptyManifestQueryLanguageKeepsTheSparqlDefault(@TempDir Path directory)
-            throws Exception {
-        Path manifest = directory.resolve("cqs.json");
-        Files.writeString(manifest, "{\"version\":1,\"questions\":["
-                + "{\"id\":\"cq\",\"query_lang\":\"\",\"query\":\"ASK {}\"}]}");
-
-        List<CompetencyQuestionService.Question> questions = ValidationAssetLoader.loadQuestions(
-                ValidationAssetLoader.MANIFEST, List.of(manifest), null);
-
-        assertEquals("cq", questions.get(0).id());
-    }
-
-    @Test
-    void loadsOntologyAnnotationQuestionsAndFailsClosedOnMalformedEntries() throws Exception {
-        var manager = OWLManager.createOWLOntologyManager();
-        var ontology = manager.createOntology(IRI.create("https://example.org/test"));
-        var data = manager.getOWLDataFactory();
-        var property = data.getOWLAnnotationProperty(
-                IRI.create(ValidationAssetLoader.CQ_ANNOTATION_IRI));
-        manager.applyChange(new AddOntologyAnnotation(ontology, data.getOWLAnnotation(property,
-                data.getOWLLiteral("{\"id\":\"cq\",\"query\":\"ASK {}\"}"))));
-
-        List<CompetencyQuestionService.Question> questions = ValidationAssetLoader.loadQuestions(
-                ValidationAssetLoader.ANNOTATIONS, List.of(), ontology);
-        assertEquals("cq", questions.get(0).id());
-
-        manager.applyChange(new AddOntologyAnnotation(ontology, data.getOWLAnnotation(property,
-                data.getOWLLiteral("not json"))));
-        assertThrows(ValidationAssetLoader.AssetException.class,
-                () -> ValidationAssetLoader.loadQuestions(
-                        ValidationAssetLoader.ANNOTATIONS, List.of(), ontology));
-    }
-
-    @Test
     void rejectsDuplicateQuestionIdsAcrossAssets(@TempDir Path directory) throws Exception {
         Files.writeString(directory.resolve("a.rq"), "# id: duplicate\nASK {}\n");
         Files.writeString(directory.resolve("b.rq"), "# id: duplicate\nASK {}\n");

@@ -1,0 +1,7 @@
+# id: CQ-2
+# text: Are TemperatureSensor and Actuator discovered as subclasses of Device via prefixed Manchester DL query?
+# query_lang: dl
+# include_inferred: true
+# expected: count >= 3
+
+ex:Device

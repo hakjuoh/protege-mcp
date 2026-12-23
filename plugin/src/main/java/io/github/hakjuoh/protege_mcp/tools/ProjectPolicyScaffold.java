@@ -26,8 +26,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 
-import io.github.hakjuoh.protege_mcp.policy.PolicyPreset;
-import io.github.hakjuoh.protege_mcp.policy.PolicyPresetRegistry;
 import io.github.hakjuoh.protege_mcp.policy.ProjectInteroperability;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
@@ -42,7 +40,7 @@ final class ProjectPolicyScaffold {
     }
 
     static Scaffold prepare(Path target, Path documentPath, String ontologyIri,
-            List<String> installedReasoners, String selectedReasoner, String profile,
+            List<String> installedReasoners, String selectedReasoner,
             String configuredProjectId) {
         if (documentPath == null || !Files.isRegularFile(documentPath)) {
             throw new ToolArgException("The active ontology must be saved to a regular local file "
@@ -65,20 +63,14 @@ final class ProjectPolicyScaffold {
                 : ProjectPolicyTemplate.deriveProjectId(projectRoot, ontologyIri);
         String rootArtifact = portableRelative(projectRoot.relativize(document));
         String reasoner = reasoner(installedReasoners, selectedReasoner);
-        ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(profile, projectId,
-                ontologyIri, rootArtifact, reasoner, projectRoot);
+        ProjectPolicyTemplate.Template template = ProjectPolicyTemplate.render(projectId,
+                ontologyIri, rootArtifact, reasoner);
         byte[] policyBytes = template.yaml().getBytes(StandardCharsets.UTF_8);
         byte[] metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
-        PolicyPreset preset = PolicyPresetRegistry.load(projectRoot).find(profile).orElse(null);
-        Map<String, String> invariantTextFiles = ProjectPolicyTemplate.recommendedInvariantFiles(preset);
-        Map<String, byte[]> invariantFiles = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : invariantTextFiles.entrySet()) {
-            invariantFiles.put(entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
-        }
-        return new Scaffold(projectRoot, projectId, profile, template.pluginVersion(), rootArtifact, template,
-                policyBytes, projectRoot.resolve(RO_CRATE_METADATA), metadataBytes, catalogBoundary,
-                Map.copyOf(invariantFiles));
+        return new Scaffold(projectRoot, projectId, ProjectPolicyTemplate.GENERAL, template.pluginVersion(),
+                rootArtifact, template, policyBytes, projectRoot.resolve(RO_CRATE_METADATA),
+                metadataBytes, catalogBoundary);
     }
 
     private static String reasoner(List<String> installed, String selected) {
@@ -263,7 +255,6 @@ final class ProjectPolicyScaffold {
 
     record Scaffold(Path projectRoot, String projectId, String profile, String pluginVersion,
             String rootArtifact, ProjectPolicyTemplate.Template template, byte[] policyBytes,
-            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary,
-            Map<String, byte[]> recommendedInvariantFiles) {
+            Path metadataPath, byte[] metadataBytes, CatalogBoundaryHint catalogBoundary) {
     }
 }

@@ -4,24 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The fixed in-package registry of competency-question storage conventions and the selection rules for
- * mutating calls. Not a {@code ServiceLoader}: classpath discovery is fragile under Protégé's OSGi/TCCL
- * classloading (the same reason SPARQL rejects SERVICE), so the providers are listed here explicitly.
- *
- * <p>Write selection precedence (plan §3.2): an explicit {@code convention} always wins (it may create a
- * second store alongside an existing one); else the single detected convention is followed; else multiple
- * detected requires an explicit choice; else the default {@link Cq#CONV_ROBOT} is created — falling back to
- * {@link Cq#CONV_ANNOTATIONS} when the ontology has no saved document to place a file next to.
+ * Registry of supported competency-question stores ({@code robot-sparql-dir} {@code .rq} files).
  */
 final class CqStores {
 
     private CqStores() {
     }
 
-    private static final List<CqStore> ALL = List.of(
-            new SidecarManifestStore(),
-            new RobotSparqlDirStore(),
-            new OntologyAnnotationsStore());
+    private static final List<CqStore> ALL = List.of(new RobotSparqlDirStore());
 
     static List<CqStore> all() {
         return ALL;
@@ -33,7 +23,7 @@ final class CqStores {
                 return s;
             }
         }
-        throw new ToolArgException("Unknown convention '" + conventionId + "'. Use one of: " + ids(ALL) + ".");
+        throw new ToolArgException("Unknown convention '" + conventionId + "'. Use: " + ids(ALL) + ".");
     }
 
     /** The conventions whose CQs are present in {@code ctx}, in registry order. */
@@ -47,32 +37,18 @@ final class CqStores {
         return out;
     }
 
-    /** Pick the store an {@code add}/{@code remove} should operate on (see the precedence above). */
+    /** Pick the store an {@code add}/{@code remove} should operate on. */
     static CqStore selectForWrite(CqContext ctx, String requestedConvention) {
-        if (requestedConvention != null) {
-            CqStore s = byId(requestedConvention);
-            if (!s.isWritable(ctx)) {
-                throw new ToolArgException(cannotWrite(s));
-            }
-            return s;
+        CqStore store = requestedConvention != null ? byId(requestedConvention) : byId(Cq.CONV_ROBOT);
+        if (!store.isWritable(ctx)) {
+            throw new ToolArgException(cannotWrite(store));
         }
-        List<CqStore> detected = detected(ctx);
-        if (detected.size() == 1) {
-            return detected.get(0);
-        }
-        if (detected.size() > 1) {
-            throw new ToolArgException("Multiple CQ conventions are present (" + ids(detected)
-                    + "). Pass convention= to choose which one to write to.");
-        }
-        // None detected: default to the ROBOT dir, or the ontology-annotations fallback if unsaved.
-        CqStore robot = byId(Cq.CONV_ROBOT);
-        return robot.isWritable(ctx) ? robot : byId(Cq.CONV_ANNOTATIONS);
+        return store;
     }
 
     private static String cannotWrite(CqStore s) {
         return "convention=" + s.conventionId() + " needs the active ontology saved to a local file "
-                + "(there is no folder to write in). Save it with save_ontology, or use "
-                + "convention=" + Cq.CONV_ANNOTATIONS + " to store CQs inside the ontology.";
+                + "(there is no folder to write in). Save it first with save_ontology.";
     }
 
     private static String ids(List<CqStore> stores) {

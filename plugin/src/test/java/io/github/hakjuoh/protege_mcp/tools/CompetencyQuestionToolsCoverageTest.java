@@ -228,18 +228,6 @@ class CompetencyQuestionToolsCoverageTest {
     }
 
     @Test
-    void listSpansMultipleConventions(@TempDir File dir) throws Exception {
-        OWLModelManager mm = saved(dir);
-        CqContext c = CqContext.of(mm);
-        new RobotSparqlDirStore().upsert(c, cq("CQ-1", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty()));
-        new SidecarManifestStore().upsert(c, cq("CQ-2", "SELECT ?s WHERE { ?s a ?t }", Expectation.empty()));
-        Map<String, Object> r = listCq(mm);
-        assertEquals(2, r.get("count"));
-        assertTrue(((List<?>) r.get("conventions_found")).containsAll(
-                List.of(Cq.CONV_ROBOT, Cq.CONV_MANIFEST)));
-    }
-
-    @Test
     void listIsolatesAMalformedEntry(@TempDir File dir) throws Exception {
         OWLModelManager mm = saved(dir);
         CqContext c = CqContext.of(mm);
@@ -332,18 +320,6 @@ class CompetencyQuestionToolsCoverageTest {
         Map<String, Object> r = removeCq(ctx, args("id", "nope"));
         assertTrue(r.containsKey("error"));
         assertTrue(String.valueOf(r.get("error")).contains("No competency question"));
-    }
-
-    @Test
-    void removeAmbiguousIdAcrossStoresRequiresConvention(@TempDir File dir) throws Exception {
-        OWLModelManager mm = saved(dir);
-        CqContext c = CqContext.of(mm);
-        new RobotSparqlDirStore().upsert(c, cq("dupe", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty()));
-        new SidecarManifestStore().upsert(c, cq("dupe", "SELECT ?s WHERE { ?s a ?t }", Expectation.nonEmpty()));
-        Map<String, Object> r = removeCq(new ToolContext(HeadlessAccess.over(mm), null), args("id", "dupe"));
-        assertTrue(r.containsKey("error"));
-        assertTrue(String.valueOf(r.get("error")).contains("several conventions"),
-                "the same id in two stores forces an explicit convention");
     }
 
     // ------------------------------------------------------------------ build / nextId / describeTarget
@@ -528,14 +504,10 @@ class CompetencyQuestionToolsCoverageTest {
     }
 
     @Test
-    void describeTargetNamesEachConvention(@TempDir File dir) throws Exception {
+    void describeTargetNamesRobotDir(@TempDir File dir) throws Exception {
         CqContext c = CqContext.of(saved(dir));
         assertTrue(describeTarget(new RobotSparqlDirStore(), c).contains("cqs"),
                 "robot-sparql-dir points at the cqs/ folder");
-        assertTrue(describeTarget(new SidecarManifestStore(), c).contains("cqs.json"),
-                "sidecar-manifest points at the <basename>-cqs.json file");
-        assertEquals("the active ontology (annotations)",
-                describeTarget(new OntologyAnnotationsStore(), c));
     }
 
     // ------------------------------------------------------------------ fixtures
