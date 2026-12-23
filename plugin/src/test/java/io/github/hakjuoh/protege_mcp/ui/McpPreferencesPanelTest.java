@@ -142,6 +142,48 @@ class McpPreferencesPanelTest {
         }
     }
 
+    @Test
+    void outputSchemaProfileRoundTripsThroughPreferencesPanel() throws Exception {
+        String previous = McpConfig.prefs().getString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE, "");
+        McpConfig.prefs().putString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE, "compact");
+        McpPreferencesPanel panel = new McpPreferencesPanel();
+        try {
+            panel.initialise();
+            javax.swing.JComboBox<?> combo = comboBoxes(panel).stream()
+                    .filter(box -> "compact".equals(box.getSelectedItem()) && box.getItemCount() == 3)
+                    .findFirst().orElseThrow();
+            org.junit.jupiter.api.Assertions.assertEquals("compact", combo.getSelectedItem());
+
+            combo.setSelectedItem("off");
+            panel.applyChanges();
+            org.junit.jupiter.api.Assertions.assertEquals("off",
+                    McpConfig.prefs().getString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE, ""));
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile.OFF,
+                    McpConfig.load().getOutputSchemaProfile());
+        } finally {
+            McpConfig.prefs().putString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE, previous);
+            panel.dispose();
+        }
+    }
+
+    private static List<javax.swing.JComboBox<?>> comboBoxes(Component root) {
+        List<javax.swing.JComboBox<?>> boxes = new ArrayList<>();
+        collectComboBoxes(root, boxes);
+        return boxes;
+    }
+
+    private static void collectComboBoxes(Component component, List<javax.swing.JComboBox<?>> boxes) {
+        if (component instanceof javax.swing.JComboBox<?> box) {
+            boxes.add(box);
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                collectComboBoxes(child, boxes);
+            }
+        }
+    }
+
     private static List<JTextArea> textAreas(Component root) {
         List<JTextArea> areas = new ArrayList<>();
         collectTextAreas(root, areas);

@@ -53,6 +53,19 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus stateless `preview_changes`, `get_ui_context`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |
 
+### Output schema profiles
+
+**Settings ▸ MCP ▸ Output schema profile** (`outputSchemaProfile`, applied on next server start) controls how
+much `outputSchema` JSON is advertised in `tools/list` without affecting server-side contract validation:
+
+| Value | Wire behavior in `tools/list` | Effect |
+| --- | --- | --- |
+| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility (~2 MB `tools/list` across the full catalog). |
+| `compact` | Caps each tool's advertised `outputSchema` at 4 KiB (preserving top-level shape when compact, replacing larger nested schemas with a compact object schema). | Reduces `tools/list` wire size by ~80% while keeping tool names, descriptions, and input schemas intact. |
+| `off` | Omits `outputSchema` from `tools/list` advertisements. | Smallest `tools/list` payload (~85% reduction) for context-constrained clients. |
+
+Server-side validation against the full strict output contracts always runs regardless of the selected profile.
+
 ---
 
 ## Conventions

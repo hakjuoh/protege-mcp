@@ -23,6 +23,7 @@ import org.protege.editor.core.prefs.Preferences;
 import org.protege.editor.core.ui.preferences.PreferencesPanel;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
+import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer;
 import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
@@ -54,6 +55,7 @@ public class McpPreferencesPanel extends PreferencesPanel {
     private JCheckBox confirmWritesCheck;
     private JCheckBox unrestrictedNoPolicyPathsCheck;
     private JComboBox<String> toolProfileCombo;
+    private JComboBox<String> outputSchemaProfileCombo;
 
     private TerminologyRegistriesPanel terminologyRegistriesPanel;
     private boolean initialScrollPositioned;
@@ -175,6 +177,15 @@ public class McpPreferencesPanel extends PreferencesPanel {
         toolProfileCombo.setEditable(false);
         toolProfileCombo.setSelectedItem(
                 ToolProfile.fromConfig(p.getString(McpConfig.KEY_TOOL_PROFILE, "")).id());
+        outputSchemaProfileCombo = new JComboBox<>(new String[] {
+                OutputSchemaProfile.FULL.id(),
+                OutputSchemaProfile.COMPACT.id(),
+                OutputSchemaProfile.OFF.id()
+        });
+        outputSchemaProfileCombo.setEditable(false);
+        outputSchemaProfileCombo.setSelectedItem(
+                OutputSchemaProfile.fromConfig(
+                        p.getString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE, "")).id());
 
         ResponsivePreferencesLayoutPanel panel = new ResponsivePreferencesLayoutPanel();
         panel.addGroup("Connection");
@@ -218,6 +229,8 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroupComponent(confirmWritesCheck);
         panel.addGroupComponent(unrestrictedNoPolicyPathsCheck);
         panel.addGroupComponent(PreferencesRows.labelled("Tool profile:", toolProfileCombo));
+        panel.addGroupComponent(PreferencesRows.labelled(
+                "Output schema profile:", outputSchemaProfileCombo));
         panel.addHelpText(
                 "Read-only, write confirmation, loopback bearer-token enforcement, and the "
                         + "no-policy path compatibility switch apply immediately, without a restart. "
@@ -231,7 +244,11 @@ public class McpPreferencesPanel extends PreferencesPanel {
                         + "Tool profile (full [default], authoring, qc-only, read-only) sets the "
                         + "server-wide ceiling on the next server start; individual sessions may "
                         + "narrow within that ceiling via ?tool_profile=, X-Protege-Tool-Profile, "
-                        + "or MCP initialize metadata without restarting.");
+                        + "or MCP initialize metadata without restarting. "
+                        + "Output schema profile (full [default], compact, off) controls how much "
+                        + "outputSchema metadata is advertised in tools/list on the next server "
+                        + "start (compact caps per-tool outputSchema at 4 KiB and off omits it to "
+                        + "shrink tools/list wire size while keeping server-side validation intact).");
 
         JPanel container = new JPanel(new BorderLayout());
         container.add(panel, BorderLayout.NORTH);
@@ -314,6 +331,9 @@ public class McpPreferencesPanel extends PreferencesPanel {
                 unrestrictedNoPolicyPathsCheck.isSelected());
         String selectedProfile = String.valueOf(toolProfileCombo.getSelectedItem());
         p.putString(McpConfig.KEY_TOOL_PROFILE, ToolProfile.parse(selectedProfile).id());
+        String selectedOutputProfile = String.valueOf(outputSchemaProfileCombo.getSelectedItem());
+        p.putString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE,
+                OutputSchemaProfile.parse(selectedOutputProfile).id());
         io.github.hakjuoh.protege_mcp.broker.BrokerLink.get().pokeHeartbeat();
     }
 

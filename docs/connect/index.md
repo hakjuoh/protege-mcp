@@ -57,6 +57,7 @@ http://127.0.0.1:8123/mcp
 | **Safety** | **Confirm each write with a dialog** | off | Immediately | Pop a confirmation dialog in Protégé before each edit is applied (fails closed). |
 | **Safety** | **Allow unrestricted local-admin paths when no project policy is loaded** | on | Immediately | Compatibility switch for caller-selected local paths and document URLs when no `.protege-mcp/project.yaml` policy is loaded. Turn off to require a project policy (`path_mode=policy_required`) — see [Project policy](../project-policy.html). |
 | **Safety** | **Tool profile** | `full` | Next start | Filter the advertised and callable MCP tool surface to `full`, `authoring`, `qc-only`, or `read-only` — see [Tool profiles](../tools/#tool-profiles). |
+| **Safety** | **Output schema profile** | `full` | Next start | Scale `outputSchema` advertisements in `tools/list` (`full` advertises complete schemas; `compact` caps per-tool `outputSchema` at 4 KiB; `off` omits `outputSchema` from `tools/list`). Server-side output validation always remains active — see [Output schema profiles](../tools/#output-schema-profiles). |
 
 #### Externals tab
 
