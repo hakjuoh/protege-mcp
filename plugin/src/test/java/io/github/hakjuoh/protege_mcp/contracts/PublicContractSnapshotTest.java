@@ -172,6 +172,23 @@ class PublicContractSnapshotTest {
                 + difference(runtime, documented) + ", extra=" + difference(documented, runtime));
     }
 
+    @Test
+    void authorDefinitionQcDocsMatchShippedPreflightGuidance() throws IOException {
+        String content = Files.readString(PROMPT_DOC, StandardCharsets.UTF_8);
+        int start = content.indexOf("## `author_definition_qc`");
+        assertTrue(start >= 0, "author_definition_qc section must exist in docs/prompts.md");
+        int end = content.indexOf("\n## `", start + 1);
+        String section = end < 0 ? content.substring(start) : content.substring(start, end);
+        assertFalse(section.contains("preview_change_set(strict=true, gates=[\"reasoner\"])"),
+                "author_definition_qc docs must not prescribe reasoner-only preflight gates");
+        assertTrue(section.contains("preview_change_set(strict=true)"),
+                "author_definition_qc docs must prescribe default preflight gates");
+        assertTrue(section.contains("runs no reasoner"),
+                "author_definition_qc docs must note that preview_changes runs no reasoner");
+        assertTrue(section.contains("inspect only the live ontology"),
+                "author_definition_qc docs must note that explanations inspect the live ontology");
+    }
+
     private static Map<String, Object> captureTools(String productVersion) throws IOException {
         List<SyncToolSpecification> specs = ToolCatalog.buildAll(new ToolContext(null, null));
         Set<String> names = specs.stream().map(s -> s.tool().name())

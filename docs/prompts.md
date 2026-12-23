@@ -247,7 +247,7 @@ Runs the full quality gate over the active ontology — reasoner, OWL 2 profile,
 
 ## `author_definition_qc`
 
-Drafts a non-circular Aristotelian (genus + differentia) definition paired with matching OWL class axioms, and verifies with `preview_change_set(strict=true, gates=["reasoner"])`, a `get_explanations` repair loop, governance, QC, and competency-question alignment before committing.
+Drafts a non-circular Aristotelian (genus + differentia) definition paired with matching OWL class axioms, and verifies both together with `preview_change_set(strict=true)` using the default preflight gates, live-ontology diagnosis on any preview conflict, and post-commit governance, QC, and competency-question checks.
 
 **Arguments**
 
@@ -263,8 +263,8 @@ Drafts a non-circular Aristotelian (genus + differentia) definition paired with 
 1. Call `get_ontology_context`, `get_entity_context(entity, include_logical_renderings=true, fol_style="definition_body")` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `skos:definition`, `dcterms:description`, or project-declared definition/logic annotations derived from `logical_renderings`) and label conventions.
 2. Inspect sibling subclasses under the parent genus class so the distinguishing differentiae separate the target from siblings without circularity, disjunctive catch-alls, or negative-only phrasing.
 3. Draft `"A <genus> that <differentiae>."` alongside minimal candidate OWL axioms (`SubClassOf` / `EquivalentClasses` restrictions grounded via `search_entities`).
-4. Dry-run and check alignment before writing with `preview_change_set(strict=true, gates=["reasoner"])` (or `preview_changes` with `strict=true`), running `get_explanations` in a repair loop on any unsatisfiable class or inconsistency, plus `validate_ontology(include_quality_smells=true)` (checking `circular_definition` and `unformalized_definition_mention`), `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
-5. Present the candidate definition, candidate axioms, and QC findings clearly and wait for approval before writing with `commit_change_set` / `apply_changes` / `add_annotation`.
+4. Dry-run and check alignment before writing by putting **both** the drafted definition annotation (`annotation_assertion`) and the candidate OWL axioms into `preview_change_set(strict=true)` using the default preflight gates (do not narrow to `gates=["reasoner"]` alone, which skips profile, governance, and structural checks). `preview_changes` only lists what would be added and runs no reasoner, so do not treat it as an alignment check. Because `get_explanations` and `explain_inconsistency` inspect only the live ontology rather than an uncommitted preview snapshot, diagnose and repair any preview-reported unsatisfiable class or inconsistency using the live axioms of the involved classes (`get_axioms_for_entity` / `get_explanations` on live entailments) and re-preview until clean.
+5. Present the candidate definition, candidate axioms, and preview gate results clearly and wait for approval before applying with `commit_change_set` (or, if change-set tools are unavailable, `apply_changes` with `verify="rollback"` plus `add_annotation`). After committing, run post-commit verification on the live ontology: `validate_ontology(include_quality_smells=true)` (checking `circular_definition` and `unformalized_definition_mention`), `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
 
 ---
 
