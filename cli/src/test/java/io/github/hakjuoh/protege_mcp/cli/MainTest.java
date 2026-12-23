@@ -43,6 +43,29 @@ class MainTest {
     }
 
     @Test
+    void workflowsGuideOnlyReferencesSupportedCliSubcommands() throws Exception {
+        Path workflows = Files.isRegularFile(Path.of("docs", "workflows.md"))
+                ? Path.of("docs", "workflows.md")
+                : Path.of("..", "docs", "workflows.md");
+        assertTrue(Files.isRegularFile(workflows), () -> "missing " + workflows.toAbsolutePath());
+        String content = Files.readString(workflows, StandardCharsets.UTF_8);
+        assertFalse(content.contains("protege-mcp-cli qc"),
+                "docs/workflows.md must not prescribe the nonexistent qc subcommand");
+        Set<String> supported = Set.of("validate-policy", "validate", "imports", "release",
+                "diff", "template", "export-grounding-signals", "serve", "--version", "--help");
+        var matcher = java.util.regex.Pattern.compile("protege-mcp-cli\\s+([a-z0-9-]+)")
+                .matcher(content);
+        int matches = 0;
+        while (matcher.find()) {
+            matches++;
+            String subcommand = matcher.group(1);
+            assertTrue(supported.contains(subcommand),
+                    () -> "unsupported CLI subcommand in docs/workflows.md: " + subcommand);
+        }
+        assertTrue(matches >= 1, "expected at least one CLI invocation in docs/workflows.md");
+    }
+
+    @Test
     void helpPrintsUsageOnStdoutAndExitsZero() {
         for (String alias : new String[] {"--help", "-h", "help"}) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();

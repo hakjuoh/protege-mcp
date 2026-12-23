@@ -144,8 +144,8 @@ Use this pipeline to move from ad-hoc checks to a version-controlled, CI-enforce
 3. **Lock local imports**: run [`write_import_lock`](tools/workspace-documents.html#write_import_lock) so
    `imports.lock.json` pins every local dependency by SHA-256.
 4. **Run the strict project gate**: call [`run_project_qc`](tools/policy-release.html#run_project_qc) (or
-   `protege-mcp-cli qc --project .protege-mcp/project.yaml` in [Ontology CI](ci.html)). Treat
-   `gate=error` as an incomplete audit, never as a policy pass or fail.
+   `protege-mcp-cli validate --project .protege-mcp/project.yaml --output-json qc.json --output-junit qc.junit.xml --output-sarif qc.sarif --no-network --no-external`
+   in [Ontology CI](ci.html)). Treat `gate=error` as an incomplete audit, never as a policy pass or fail.
 5. **Preview & write the release bundle**: run [`run_release_gate`](tools/policy-release.html#run_release_gate)
    (optionally with `baseline_manifest` for an asserted diff), then call
    [`prepare_release`](tools/policy-release.html#prepare_release) with `dry_run=true` first and `dry_run=false`
