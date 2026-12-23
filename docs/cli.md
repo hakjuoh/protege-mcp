@@ -110,7 +110,7 @@ to a project-confined `--output` path with optional `--overwrite` and `--expecte
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**49 tools** under the default
+only the project-confined headless operations that share completed core services (**58 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -162,6 +162,15 @@ only the project-confined headless operations that share completed core services
 - `list_competency_questions`
 - `remove_competency_question`
 - `run_competency_questions`
+- `analyze_cq_coverage`
+- `scaffold_abox_fixture`
+- `add_test_suite`
+- `add_conflict_suite`
+- `validate_fol_alignment`
+- `diagnose_missing_inference`
+- `simulate_framework_merge`
+- `preview_bridge_module`
+- `compile_bridge_module`
 
 Call `get_headless_capabilities` to inspect the effective capability profile, active `tool_profile` (negotiated per session via `initialize._meta.tool_profile` or `capabilities.experimental["protege-mcp/tool-profile"]` within `--tool-profile` ceiling), protocol limits,
 the supported set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, Swing widgets,
@@ -199,7 +208,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the forty-nine supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the fifty-eight supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,

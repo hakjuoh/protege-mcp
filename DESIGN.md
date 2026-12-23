@@ -397,9 +397,10 @@ The executable CLI supports:
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains forty-nine tools (including full 3-tool template parity with the live
+The stdio surface contains fifty-eight tools (including full 3-tool template parity with the live
 server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
-plus project, release, SSSOM triage, grounding, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
+plus suite/coverage authoring, FOL alignment, missing-inference abduction, cross-framework bridge,
+project, release, SSSOM triage, grounding, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
 session load, and isolated change-set preview tools, dynamically narrowable per session within the
 configured server `tool-profile` ceiling):
 
@@ -452,6 +453,15 @@ configured server `tool-profile` ceiling):
 - `list_competency_questions`
 - `remove_competency_question`
 - `run_competency_questions`
+- `analyze_cq_coverage`
+- `scaffold_abox_fixture`
+- `add_test_suite`
+- `add_conflict_suite`
+- `validate_fol_alignment`
+- `diagnose_missing_inference`
+- `simulate_framework_merge`
+- `preview_bridge_module`
+- `compile_bridge_module`
 
 It reports the live-only tools that are unavailable. The policy/project is fixed at startup; requests are
 offline and project-confined, `load_ontology` and `preview_change_set` operate strictly in memory or on
@@ -532,7 +542,7 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the forty-nine project, release, template, triage, grounding, CQ, and core parity
+- The headless stdio server intentionally exposes only the fifty-eight project, release, template, suite/coverage, FOL/abduction/bridge, triage, grounding, CQ, and core parity
   tools above, not the live 134-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 

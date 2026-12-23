@@ -28,9 +28,12 @@ import java.util.function.Supplier;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.AddAxiom;
+import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
 import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
@@ -162,6 +165,77 @@ final class HeadlessSessionWorkspace {
     ProjectPolicy policy() throws IOException {
         ensureLoaded();
         return loadedPolicy;
+    }
+
+    Path projectRoot() throws IOException {
+        ensureLoaded();
+        return projectRoot;
+    }
+
+    Path policyPath() {
+        return policyPath;
+    }
+
+    OWLOntology isolatedActiveCopy() throws IOException {
+        ensureLoaded();
+        try {
+            OWLOntologyManager copyMgr = OWLManager.createOWLOntologyManager();
+            return cloneClosure(copyMgr, activeOntology, activeOntology.getImportsClosure());
+        } catch (OWLOntologyCreationException e) {
+            throw failure("workspace_copy_failed",
+                    "Could not copy active ontology closure: " + e.getMessage(), false);
+        }
+    }
+
+    Map<String, String> collectPrefixes() throws IOException {
+        ensureLoaded();
+        Map<String, String> prefixMap = new LinkedHashMap<>();
+        OWLDocumentFormat format = manager.getOntologyFormat(activeOntology);
+        if (format instanceof PrefixDocumentFormat pFormat) {
+            for (Map.Entry<String, String> e : pFormat.getPrefixName2PrefixMap().entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) {
+                    prefixMap.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        if (loadedPolicy != null && loadedPolicy.effective() != null
+                && loadedPolicy.effective().get("prefixes") instanceof Map<?, ?> pMap) {
+            for (Map.Entry<?, ?> e : pMap.entrySet()) {
+                if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                    prefixMap.put(k, v);
+                }
+            }
+        }
+        return java.util.Collections.unmodifiableMap(prefixMap);
+    }
+
+    List<io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService.CqInput> loadCoverageCqs()
+            throws IOException {
+        ensureLoaded();
+        return competencyQuestions.loadCoverageInputs(loadedPolicy, projectRoot, activeOntology);
+    }
+
+    void refreshPolicy(ProjectPolicy updated) {
+        if (updated != null) {
+            this.loadedPolicy = updated;
+        }
+    }
+
+    OWLOntology findSessionOntology(String ref) throws IOException {
+        ensureLoaded();
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        String trimmed = ref.trim();
+        for (OWLOntology ont : activeOntology.getImportsClosure()) {
+            var ontIri = ont.getOntologyID().getOntologyIRI();
+            var verIri = ont.getOntologyID().getVersionIRI();
+            if ((ontIri.isPresent() && trimmed.equals(ontIri.get().toString()))
+                    || (verIri.isPresent() && trimmed.equals(verIri.get().toString()))) {
+                return ont;
+            }
+        }
+        return null;
     }
 
     Map<String, Object> reasonerState() {
@@ -1949,7 +2023,7 @@ final class HeadlessSessionWorkspace {
         return b;
     }
 
-    private static int integer(Map<String, Object> a, String key, int fallback, int min, int max) {
+    static int integer(Map<String, Object> a, String key, int fallback, int min, int max) {
         Object v = a.get(key);
         if (v == null) {
             return fallback;

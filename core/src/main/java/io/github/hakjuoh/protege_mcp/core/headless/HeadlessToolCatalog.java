@@ -10,15 +10,20 @@ import java.util.Set;
 
 import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
-import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
-import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
-import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
-import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.GroundingSignalToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
+import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.TestSuiteAuthoringToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 
 /** Public MCP metadata for the deliberately small, project-confined headless subset. */
 public final class HeadlessToolCatalog {
@@ -195,7 +200,67 @@ public final class HeadlessToolCatalog {
         for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
             definitions.add(parityDefinition(parityTool));
         }
+        definitions.add(typedDefinition("analyze_cq_coverage",
+                CoverageAuditToolSchemas.description("analyze_cq_coverage"),
+                CoverageAuditToolSchemas.input("analyze_cq_coverage"),
+                CoverageAuditToolSchemas.output("analyze_cq_coverage"),
+                true, false));
+        definitions.add(typedDefinition("scaffold_abox_fixture",
+                TestSuiteAuthoringToolSchemas.description("scaffold_abox_fixture"),
+                TestSuiteAuthoringToolSchemas.input("scaffold_abox_fixture"),
+                TestSuiteAuthoringToolSchemas.output("scaffold_abox_fixture"),
+                true, true));
+        definitions.add(typedDefinition("add_test_suite",
+                TestSuiteAuthoringToolSchemas.description("add_test_suite"),
+                TestSuiteAuthoringToolSchemas.input("add_test_suite"),
+                TestSuiteAuthoringToolSchemas.output("add_test_suite"),
+                true, true));
+        definitions.add(typedDefinition("add_conflict_suite",
+                TestSuiteAuthoringToolSchemas.description("add_conflict_suite"),
+                TestSuiteAuthoringToolSchemas.input("add_conflict_suite"),
+                TestSuiteAuthoringToolSchemas.output("add_conflict_suite"),
+                true, true));
+        definitions.add(typedDefinition("validate_fol_alignment",
+                FolAlignmentToolSchemas.description("validate_fol_alignment"),
+                FolAlignmentToolSchemas.input("validate_fol_alignment"),
+                FolAlignmentToolSchemas.output("validate_fol_alignment"),
+                false, false));
+        definitions.add(typedDefinition("diagnose_missing_inference",
+                MissingInferenceToolSchemas.description("diagnose_missing_inference"),
+                MissingInferenceToolSchemas.input("diagnose_missing_inference"),
+                MissingInferenceToolSchemas.output("diagnose_missing_inference"),
+                false, false));
+        definitions.add(typedDefinition("simulate_framework_merge",
+                CrossFrameworkBridgeToolSchemas.description("simulate_framework_merge"),
+                CrossFrameworkBridgeToolSchemas.input("simulate_framework_merge"),
+                CrossFrameworkBridgeToolSchemas.output("simulate_framework_merge"),
+                true, false));
+        definitions.add(typedDefinition("preview_bridge_module",
+                CrossFrameworkBridgeToolSchemas.description("preview_bridge_module"),
+                CrossFrameworkBridgeToolSchemas.input("preview_bridge_module"),
+                CrossFrameworkBridgeToolSchemas.output("preview_bridge_module"),
+                true, false));
+        definitions.add(typedDefinition("compile_bridge_module",
+                CrossFrameworkBridgeToolSchemas.description("compile_bridge_module"),
+                CrossFrameworkBridgeToolSchemas.input("compile_bridge_module"),
+                CrossFrameworkBridgeToolSchemas.output("compile_bridge_module"),
+                true, true));
         return Collections.unmodifiableList(definitions);
+    }
+
+    private static Definition typedDefinition(String name, String description,
+            Map<String, Object> inputSchema, Map<String, Object> outputSchema,
+            boolean projectRead, boolean projectWrite) {
+        LinkedHashSet<String> required = new LinkedHashSet<>(ToolCapabilityCatalog.required(name));
+        if (projectRead) {
+            required.add(Capability.FILESYSTEM_PROJECT_READ.value());
+        }
+        if (projectWrite) {
+            required.add(Capability.FILESYSTEM_PROJECT_READ.value());
+            required.add(Capability.FILESYSTEM_PROJECT_WRITE.value());
+        }
+        return new Definition(name, description, inputSchema, outputSchema,
+                ToolContractSchemas.errorSchema(), Collections.unmodifiableSet(required));
     }
 
     private static Definition parityDefinition(String name) {

@@ -61,6 +61,24 @@ final class HeadlessCompetencyQuestionStore {
     private record UpsertResult(Path path, boolean created) {
     }
 
+    List<io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService.CqInput> loadCoverageInputs(
+            ProjectPolicy policy, Path projectRoot, OWLOntology activeOntology) throws IOException {
+        LoadedCqs loaded = loadAll(policy, projectRoot, activeOntology);
+        List<io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService.CqInput> out =
+                new ArrayList<>(loaded.entries.size());
+        for (Entry entry : loaded.entries) {
+            CompetencyQuestionService.Question q = entry.question;
+            out.add(new io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService.CqInput(
+                    q.id(),
+                    q.status(),
+                    q.text(),
+                    q.queryLang(),
+                    q.query(),
+                    q.relatedEntities() == null ? List.of() : List.copyOf(q.relatedEntities())));
+        }
+        return out;
+    }
+
     Map<String, Object> list(Map<String, Object> args, ProjectPolicy policy, Path projectRoot,
             OWLOntology activeOntology) throws IOException {
         List<String> filterTags = stringList(args, "tags");

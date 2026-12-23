@@ -44699,5 +44699,4109 @@
       "type" : "object"
     },
     "required_capabilities" : [ "ontology:read" ]
+  }, {
+    "description" : "Compute a bounded traceability matrix across the owned TBox signature (classes, object properties, and data properties) versus competency questions, SHACL shapes, positive test suites, and negative conflict suites. Surfaces uncovered classes and properties, draft competency questions, and orphaned related_entities.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "entity_type" : {
+          "description" : "Filter matrix rows by entity type (default all).",
+          "enum" : [ "all", "class", "object_property", "data_property" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "include_imports" : {
+          "description" : "Include imported ontologies when collecting owned TBox entities (default false).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Maximum entity_matrix rows to return per page (default 100, max 500).",
+          "maximum" : 500,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "offset" : {
+          "description" : "Zero-based pagination offset for entity_matrix (default 0).",
+          "maximum" : 100000,
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "only_uncovered" : {
+          "description" : "When true, return only uncovered entities in entity_matrix (default false).",
+          "type" : "boolean"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for locating SHACL shapes, test suites, and conflict suites.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths or glob patterns to include in coverage scanning.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "analyze_cq_coverage",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "draft_cqs" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "status" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "text" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "status" ],
+              "type" : "object"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
+          "entity_matrix" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "covered" : {
+                  "type" : "boolean"
+                },
+                "covered_by_conflict_suites" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "covered_by_cqs" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "covered_by_shacl" : {
+                  "items" : {
+                    "maxLength" : 512,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "covered_by_test_suites" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type", "covered", "covered_by_cqs", "covered_by_shacl", "covered_by_test_suites", "covered_by_conflict_suites" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "limit" : {
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "offset" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "orphaned_related_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "cq_id" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "reference" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "cq_id", "reference" ],
+              "type" : "object"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "summary" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "active_cqs" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "class_coverage_ratio" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "conflict_suite_covered_classes" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "conflict_suites_scanned" : {
+                "maximum" : 1000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "covered_classes" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "covered_properties" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "cq_covered_classes" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "draft_cq_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "orphaned_related_entity_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "property_coverage_ratio" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "shacl_covered_classes" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "shacl_files_scanned" : {
+                "maximum" : 1000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "test_suite_covered_classes" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "test_suites_scanned" : {
+                "maximum" : 1000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_classes" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_cqs" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_data_properties" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_object_properties" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "required" : [ "total_classes", "total_object_properties", "total_data_properties", "covered_classes", "covered_properties", "class_coverage_ratio", "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count" ],
+            "type" : "object"
+          },
+          "total_matching_entities" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "uncovered_classes" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
+          "uncovered_properties" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          }
+        },
+        "required" : [ "summary", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ]
+  }, {
+    "description" : "Scaffold a project-confined ABox fixture ontology from typed individual specifications, validating TBox term references, optionally enforcing AllDifferent (non-UNA), running isolated reasoner/SHACL checks, and atomically writing a round-trip verified RDF/OWL file when dry_run=false and confirm=true.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "all_different" : {
+          "description" : "Add owl:AllDifferent across all scaffolded individuals (default true).",
+          "type" : "boolean"
+        },
+        "allow_undeclared" : {
+          "description" : "Allow referencing TBox classes/properties not yet declared in the active closure (default false).",
+          "type" : "boolean"
+        },
+        "confirm" : {
+          "description" : "Must be true when dry_run=false to write the fixture file.",
+          "type" : "boolean"
+        },
+        "dry_run" : {
+          "description" : "When true (default), return serialized preview and isolated check results without writing.",
+          "type" : "boolean"
+        },
+        "extra_assertions" : {
+          "description" : "Additional ABox assertions (object/data property assertions or negative assertions) linking scaffolded individuals.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "datatype" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "individuals" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "kind" : {
+                "description" : "Assertion kind.",
+                "enum" : [ "negative_object_property_assertion", "negative_data_property_assertion", "same_individual", "different_individuals" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lang" : {
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "object" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "property" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "subject" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "value" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "kind" ],
+            "type" : "object"
+          },
+          "maxItems" : 200,
+          "type" : "array"
+        },
+        "format" : {
+          "description" : "Serialization format for the ABox fixture (default turtle).",
+          "enum" : [ "turtle", "rdf_xml", "owl_xml", "manchester", "functional" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "imports_active" : {
+          "description" : "Add owl:imports pointing to the active ontology IRI (default true).",
+          "type" : "boolean"
+        },
+        "individuals" : {
+          "description" : "Individuals to scaffold with their asserted types, property assertions, and annotations.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotations" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 4096,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "value" ],
+                  "type" : "object"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "data_properties" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 4096,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "value" ],
+                  "type" : "object"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              },
+              "id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "label" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "object_properties" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 4096,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "value" ],
+                  "type" : "object"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              },
+              "types" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 32,
+                "type" : "array"
+              }
+            },
+            "required" : [ "id" ],
+            "type" : "object"
+          },
+          "maxItems" : 200,
+          "type" : "array"
+        },
+        "ontology_iri" : {
+          "description" : "Optional ontology IRI for the generated ABox fixture.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "output" : {
+          "description" : "Project-confined output file path (required when dry_run=false).",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "overwrite" : {
+          "description" : "Allow overwriting an existing fixture file (default false).",
+          "type" : "boolean"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for project-root confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths to validate the scaffolded fixture against.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 32,
+          "type" : "array"
+        },
+        "timeout_ms" : {
+          "description" : "Isolated reasoner/SHACL check budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        }
+      },
+      "required" : [ "individuals" ],
+      "type" : "object"
+    },
+    "name" : "scaffold_abox_fixture",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "all_different_applied" : {
+            "type" : "boolean"
+          },
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bytes" : {
+            "maximum" : 100000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "checks" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "shacl_checked" : {
+                "type" : "boolean"
+              },
+              "shacl_conforms" : {
+                "type" : "boolean"
+              },
+              "shacl_violation_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unsatisfiable_class_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "required" : [ "checked", "shacl_checked" ],
+            "type" : "object"
+          },
+          "format" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "individual_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "output_path" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "preview_truncated" : {
+            "type" : "boolean"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "round_trip_class" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "serialized_preview" : {
+            "maxLength" : 32768,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "sha256" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "unresolved_references" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "written" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "ontology_iri", "format", "individual_count", "axiom_count", "all_different_applied", "unresolved_references", "serialized_preview", "preview_truncated", "round_trip_class", "sha256", "bytes", "checks", "written", "review_required" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:read" ]
+  }, {
+    "description" : "Register a positive validation.test_suites entry in .protege-mcp/project.yaml, validating the patched policy against schema rules, optionally running an isolated HermiT/SHACL/CQ dry-run check, and atomically updating project.yaml when dry_run=false and confirm=true.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "confirm" : {
+          "description" : "Must be true when dry_run=false to write project.yaml.",
+          "type" : "boolean"
+        },
+        "cq_convention" : {
+          "description" : "Optional CQ store convention for suite-scoped CQs.",
+          "enum" : [ "robot-sparql-dir", "sidecar-manifest", "ontology-annotations" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "cq_path" : {
+          "description" : "Optional relative path to suite CQs.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "data_paths" : {
+          "description" : "Project-relative paths or glob patterns to positive ABox fixture files.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "description" : {
+          "description" : "Optional suite description.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "domain" : {
+          "description" : "Optional domain grouping label.",
+          "maxLength" : 256,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "dry_run" : {
+          "description" : "When true (default), validate and verify without writing project.yaml.",
+          "type" : "boolean"
+        },
+        "graph_mode" : {
+          "description" : "Graph evaluation mode (default auto).",
+          "enum" : [ "auto", "asserted", "entailed", "both" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "id" : {
+          "description" : "Unique test suite identifier (^[A-Za-z0-9._-]+$).",
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "overwrite" : {
+          "description" : "Replace an existing suite with the same id (default false).",
+          "type" : "boolean"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit project policy path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "private_data" : {
+          "description" : "Whether fixture data is private (default true).",
+          "type" : "boolean"
+        },
+        "require_passing" : {
+          "description" : "Refuse writing if verify=true and the suite fails (default true).",
+          "type" : "boolean"
+        },
+        "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths evaluated against this test suite.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 32,
+          "type" : "array"
+        },
+        "tier" : {
+          "description" : "Gate severity tier (default release).",
+          "enum" : [ "release", "provisional" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Isolated suite verification budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "verify" : {
+          "description" : "Run an isolated dry-run verification of the suite before saving (default true).",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "id", "data_paths" ],
+      "type" : "object"
+    },
+    "name" : "add_test_suite",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "policy_digest" : {
+            "anyOf" : [ {
+              "maxLength" : 128,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "policy_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "policy_valid" : {
+            "type" : "boolean"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "suite_id" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "suite_kind" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "verification_details" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "detected_by" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "finding_code" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "passed" : {
+                "type" : "boolean"
+              },
+              "rule_id" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "shacl_violation_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "status" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "verdict" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "violation_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "type" : "object"
+          },
+          "verification_passed" : {
+            "type" : "boolean"
+          },
+          "verification_verdict" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "verified" : {
+            "type" : "boolean"
+          },
+          "written" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "suite_id", "suite_kind", "policy_path", "policy_valid", "written", "dry_run", "verified", "review_required" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:admin" ]
+  }, {
+    "description" : "Register a negative validation.conflict_suites entry in .protege-mcp/project.yaml, validating the patched policy, optionally verifying that the invalid fixture triggers the expected reasoner inconsistency or SHACL violation, and atomically updating project.yaml when dry_run=false and confirm=true.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "confirm" : {
+          "description" : "Must be true when dry_run=false to write project.yaml.",
+          "type" : "boolean"
+        },
+        "description" : {
+          "description" : "Optional conflict suite description.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "dry_run" : {
+          "description" : "When true (default), validate and verify without writing project.yaml.",
+          "type" : "boolean"
+        },
+        "expected_failure" : {
+          "description" : "Expected failure mode proving the negative fixture is rejected.",
+          "enum" : [ "inconsistent", "shacl_violation", "either" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "id" : {
+          "description" : "Unique conflict suite identifier (^[A-Za-z0-9._-]+$).",
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "overwrite" : {
+          "description" : "Replace an existing suite with the same id (default false).",
+          "type" : "boolean"
+        },
+        "path" : {
+          "description" : "Project-relative path to the negative ABox fixture.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "policy_path" : {
+          "description" : "Optional explicit project policy path.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "private_data" : {
+          "description" : "Whether fixture data is private (default true).",
+          "type" : "boolean"
+        },
+        "require_passing" : {
+          "description" : "Refuse writing if verify=true and the bad fixture is accepted (default true).",
+          "type" : "boolean"
+        },
+        "shacl_paths" : {
+          "description" : "Optional project-relative SHACL shape file paths evaluated when expected_failure involves shacl_violation.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 32,
+          "type" : "array"
+        },
+        "tier" : {
+          "description" : "Gate severity tier (default release).",
+          "enum" : [ "release", "provisional" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Isolated conflict verification budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "verify" : {
+          "description" : "Run an isolated dry-run verification of the conflict suite before saving (default true).",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "id", "path", "expected_failure" ],
+      "type" : "object"
+    },
+    "name" : "add_conflict_suite",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "policy_digest" : {
+            "anyOf" : [ {
+              "maxLength" : 128,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "policy_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "policy_valid" : {
+            "type" : "boolean"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "suite_id" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "suite_kind" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "verification_details" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "detected_by" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "finding_code" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "passed" : {
+                "type" : "boolean"
+              },
+              "rule_id" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "shacl_violation_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "status" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "verdict" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "violation_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "type" : "object"
+          },
+          "verification_passed" : {
+            "type" : "boolean"
+          },
+          "verification_verdict" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "verified" : {
+            "type" : "boolean"
+          },
+          "written" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "suite_id", "suite_kind", "policy_path", "policy_valid", "written", "dry_run", "verified", "review_required" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:admin" ]
+  }, {
+    "description" : "Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against the entity's OWL axioms, checking syntax, top-level connective alignment (primitive vs. defined), bound/free variables, predicate arities, and vocabulary coverage. Pass entity for single-entity validation, pass items to validate multiple explicit entities/draft formulas in one call, or omit both to scan FOL-annotated entities across the ontology.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "annotation_property" : {
+          "description" : "Optional annotation property IRI/name storing the FOL definition.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "entity" : {
+          "description" : "Target entity IRI, CURIE, or label. Omit (along with 'items') to scan FOL-annotated entities.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "fol_text" : {
+          "description" : "Explicit FOL or CLIF formula to validate against 'entity' instead of reading an annotation.",
+          "maxLength" : 32768,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "include_imports" : {
+          "description" : "Scan-batch mode: include imported ontologies when scanning FOL-annotated entities (default false).",
+          "type" : "boolean"
+        },
+        "items" : {
+          "description" : "Explicit batch of 1-64 {entity, fol_text?, annotation_property?} entries to validate in one call (mutually exclusive with 'entity' and 'fol_text').",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotation_property" : {
+                "description" : "Optional annotation property IRI/name override for this entity.",
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "entity" : {
+                "description" : "Target entity IRI, CURIE, or label.",
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "fol_text" : {
+                "description" : "Optional explicit FOL or CLIF draft formula to validate against this entity instead of reading an annotation.",
+                "maxLength" : 32768,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "entity" ],
+            "type" : "object"
+          },
+          "maxItems" : 64,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "limit" : {
+          "description" : "Scan-batch mode: maximum number of entities to validate (default 50, max 500).",
+          "maximum" : 500,
+          "minimum" : 1,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "validate_fol_alignment",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "additional_fol_annotations" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "annotation_property" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "connective_alignment" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "dialect" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "fol_text" : {
+                  "maxLength" : 32768,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "free_variables" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 128,
+                  "type" : "array"
+                },
+                "higher_arity_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "incoming_referencing_axiom_count" : {
+                  "maximum" : 10000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "matched_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_entities_missing_from_fol" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_fol_reference" : {
+                  "items" : {
+                    "maxLength" : 32768,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
+                "owl_is_primitive" : {
+                  "type" : "boolean"
+                },
+                "owl_referenced_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "resolved_entity_type" : {
+                        "anyOf" : [ {
+                          "maxLength" : 64,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_iri" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "quantifiers" : {
+                  "items" : {
+                    "maxLength" : 16,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "review_required" : {
+                  "type" : "boolean"
+                },
+                "status" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "syntax_errors" : {
+                  "items" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
+                "syntax_valid" : {
+                  "type" : "boolean"
+                },
+                "top_level_connective" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "truncated" : {
+                  "type" : "boolean"
+                },
+                "unresolved_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "uses_equality" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          },
+          "aligned_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "annotation_count" : {
+            "maximum" : 10000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "annotation_property" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "checked_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "connective_alignment" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "coverage_summary" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotated_entity_count" : {
+                "maximum" : 10000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "coverage_ratio" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "fol_annotation_count" : {
+                "maximum" : 10000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_owned_entities" : {
+                "maximum" : 10000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unannotated_entity_count" : {
+                "maximum" : 10000000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "required" : [ "total_owned_entities", "annotated_entity_count", "unannotated_entity_count", "fol_annotation_count", "coverage_ratio" ],
+            "type" : "object"
+          },
+          "dialect" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "entity_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "entity_label" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "fol_text" : {
+            "maxLength" : 32768,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "free_variables" : {
+            "items" : {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 128,
+            "type" : "array"
+          },
+          "higher_arity_predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "incoming_referencing_axiom_count" : {
+            "maximum" : 10000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "annotation_property" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "connective_alignment" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "dialect" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "entity_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "fol_text" : {
+                  "maxLength" : 32768,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "free_variables" : {
+                  "items" : {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 128,
+                  "type" : "array"
+                },
+                "higher_arity_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "incoming_referencing_axiom_count" : {
+                  "maximum" : 10000000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "matched_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_entities_missing_from_fol" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "owl_fol_reference" : {
+                  "items" : {
+                    "maxLength" : 32768,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
+                "owl_is_primitive" : {
+                  "type" : "boolean"
+                },
+                "owl_referenced_entities" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "entity_type" : {
+                        "maxLength" : 64,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "iri" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "iri", "entity_type" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "resolved_entity_type" : {
+                        "anyOf" : [ {
+                          "maxLength" : 64,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_iri" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "resolved_label" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "quantifiers" : {
+                  "items" : {
+                    "maxLength" : 16,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "review_required" : {
+                  "type" : "boolean"
+                },
+                "status" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "syntax_errors" : {
+                  "items" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
+                "syntax_valid" : {
+                  "type" : "boolean"
+                },
+                "top_level_connective" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "truncated" : {
+                  "type" : "boolean"
+                },
+                "unresolved_predicates" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "arity" : {
+                        "maximum" : 64,
+                        "minimum" : 0,
+                        "type" : "integer"
+                      },
+                      "name" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "name", "arity" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 500,
+                  "type" : "array"
+                },
+                "uses_equality" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "matched_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "mismatch_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "mode" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "needs_review_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl_entities_missing_from_fol" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "owl_fol_reference" : {
+            "items" : {
+              "maxLength" : 32768,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "owl_is_primitive" : {
+            "type" : "boolean"
+          },
+          "owl_referenced_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "entity_type" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "iri", "entity_type" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "resolved_entity_type" : {
+                  "anyOf" : [ {
+                    "maxLength" : 64,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resolved_iri" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resolved_label" : {
+                  "anyOf" : [ {
+                    "maxLength" : 4096,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "quantifiers" : {
+            "items" : {
+              "maxLength" : 16,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 32,
+            "type" : "array"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "syntax_error_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "syntax_errors" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          },
+          "syntax_valid" : {
+            "type" : "boolean"
+          },
+          "top_level_connective" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "unresolved_predicates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "arity" : {
+                  "maximum" : 64,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "name" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "arity" ],
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "uses_equality" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ]
+  }, {
+    "description" : "Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed. Reports whether a counter-model exists, static structural gaps, and bounded minimal candidate axiom repairs tested in isolated ontology copies without mutating the workspace.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "axiom_type" : {
+          "description" : "Structured axiom type to diagnose.",
+          "enum" : [ "subclass_of", "equivalent_classes", "class_assertion", "object_property_assertion", "data_property_assertion" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "class" : {
+          "description" : "Class expression for class_assertion.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "classes" : {
+          "description" : "Class expressions for equivalent_classes or disjoint_classes target axioms.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "datatype" : {
+          "description" : "Optional datatype IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "individual" : {
+          "description" : "Individual IRI/name for class_assertion.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "lang" : {
+          "description" : "Optional BCP-47 language tag.",
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "max_candidates" : {
+          "description" : "Maximum candidate repairs to test in isolated reasoners (default 6, max 15).",
+          "maximum" : 15,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "object" : {
+          "description" : "Object individual IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "property" : {
+          "description" : "Property IRI/name for property assertions.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "sub" : {
+          "description" : "Subject class expression for subclass_of.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "subject" : {
+          "description" : "Subject individual IRI/name.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "super" : {
+          "description" : "Superclass expression for subclass_of.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Isolated abduction budget in milliseconds (default 60000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "value" : {
+          "description" : "Literal value for data_property_assertion.",
+          "maxLength" : 4096,
+          "minLength" : 0,
+          "type" : "string"
+        }
+      },
+      "required" : [ "axiom_type" ],
+      "type" : "object"
+    },
+    "name" : "diagnose_missing_inference",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "abduction_candidates" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "achieves_entailment" : {
+                  "type" : "boolean"
+                },
+                "added_axioms" : {
+                  "items" : {
+                    "maxLength" : 65536,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "additional_inferred_superclasses_count" : {
+                  "maximum" : 100000,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "axiom_count" : {
+                  "maximum" : 32,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "kind" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "new_unsatisfiable_classes" : {
+                  "items" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 50,
+                  "type" : "array"
+                },
+                "preserves_consistency" : {
+                  "type" : "boolean"
+                }
+              },
+              "required" : [ "kind", "added_axioms", "axiom_count", "achieves_entailment", "preserves_consistency" ],
+              "type" : "object"
+            },
+            "maxItems" : 32,
+            "type" : "array"
+          },
+          "baseline_consistent" : {
+            "type" : "boolean"
+          },
+          "counter_model_exists" : {
+            "type" : "boolean"
+          },
+          "entailed" : {
+            "type" : "boolean"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "static_diagnosis" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "diagnosed" : {
+                "type" : "boolean"
+              },
+              "lacks_equivalent_definition" : {
+                "type" : "boolean"
+              },
+              "missing_conjuncts" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "manchester" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "semi_formal" : {
+                      "anyOf" : [ {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "missing_conjuncts_truncated" : {
+                "type" : "boolean"
+              },
+              "missing_superclass_conditions" : {
+                "items" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "missing_superclass_conditions_truncated" : {
+                "type" : "boolean"
+              },
+              "nearest_common_ancestors" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "nearest_common_ancestors_truncated" : {
+                "type" : "boolean"
+              },
+              "open_world_hints" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              },
+              "open_world_hints_truncated" : {
+                "type" : "boolean"
+              },
+              "owa_blockers" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "construct" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "manchester" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "reason" : {
+                      "maxLength" : 2048,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "owa_blockers_truncated" : {
+                "type" : "boolean"
+              },
+              "property_gaps" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "gap" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "property_gaps_truncated" : {
+                "type" : "boolean"
+              },
+              "review_required" : {
+                "type" : "boolean"
+              },
+              "target_axiom_type" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "type" : "object"
+          },
+          "target_axiom" : {
+            "maxLength" : 65536,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "target_axiom_type" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "tested_candidates" : {
+            "maximum" : 100,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "timed_out" : {
+            "type" : "boolean"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ]
+  }, {
+    "description" : "Simulate importing one or more external or workspace ontologies together with the active ontology in an isolated sandbox before mutating the workspace. Reports framework conflicts, shared IRIs, punning conflicts, property domain/range divergences, and optional isolated reasoner consistency/unsatisfiability deltas.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "loaded_ontologies" : {
+          "description" : "Already-loaded ontology IRIs or labels in the active Protégé workspace to include in the isolated merge simulation (does not require a project policy).",
+          "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for project-root confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "sources" : {
+          "description" : "Project-confined local ontology file paths to merge-simulate alongside the active ontology. Requires a loaded project policy with project_root; when no policy is loaded, load ontologies into Protégé and use loaded_ontologies instead.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "timeout_ms" : {
+          "description" : "Reasoner check budget in milliseconds (default 60000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "with_reasoner" : {
+          "description" : "Run an isolated reasoner consistency and delta-unsatisfiability check on the merged closure (default true).",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "simulate_framework_merge",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "domain_range_divergences" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_domains" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "active_ranges" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "domain_divergent" : {
+                  "type" : "boolean"
+                },
+                "incoming_domains" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "incoming_ranges" : {
+                  "items" : {
+                    "maxLength" : 8192,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "property_iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "range_divergent" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "framework_conflicts" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "auxiliary_standards_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "clean" : {
+                "type" : "boolean"
+              },
+              "cross_framework_hazards" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "frameworks" : {
+                      "items" : {
+                        "maxLength" : 2048,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 100,
+                      "type" : "array"
+                    },
+                    "kind" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "review_required" : {
+                      "type" : "boolean"
+                    },
+                    "subjects" : {
+                      "items" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 200,
+                      "type" : "array"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "frameworks_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "label_collisions" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "iris" : {
+                      "items" : {
+                        "maxLength" : 4096,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 100,
+                      "type" : "array"
+                    },
+                    "label" : {
+                      "maxLength" : 2048,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "upper_frameworks_detected" : {
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "merged_ontology_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "punning_conflicts" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "incoming_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "reasoning" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "baseline_consistent" : {
+                "type" : "boolean"
+              },
+              "baseline_unsatisfiable_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "checked" : {
+                "type" : "boolean"
+              },
+              "merged_consistent" : {
+                "type" : "boolean"
+              },
+              "merged_unsatisfiable_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "new_unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "shared_iri_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "shared_iris" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "incoming_types" : {
+                  "items" : {
+                    "maxLength" : 64,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 16,
+                  "type" : "array"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "punning_conflict" : {
+                  "type" : "boolean"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 500,
+            "type" : "array"
+          },
+          "simulated_sources" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ]
+  }, {
+    "description" : "Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module without writing files or mutating source ontologies. Reports generated axioms, skipped/review-flagged mappings, import layering status, and optional isolated reasoner validation.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "alignments" : {
+          "description" : "Inline complex alignment axioms (e.g., class expression equivalences, subsumptions, or property chains) to include in the bridge.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "kind" : {
+                "description" : "OWL alignment axiom kind.",
+                "enum" : [ "sub_class_of", "equivalent_to", "disjoint_with", "sub_property_of", "equivalent_property", "inverse_of", "property_chain" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "rhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "source" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "kind", "lhs", "rhs" ],
+            "type" : "object"
+          },
+          "maxItems" : 1000,
+          "type" : "array"
+        },
+        "bridge_ontology_iri" : {
+          "description" : "IRI of the standalone bridge ontology module (required for compile_bridge_module).",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "bridge_version_iri" : {
+          "description" : "Optional owl:versionIRI for the bridge ontology.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "context_ontologies" : {
+          "description" : "Additional loaded ontology IRIs or project-confined file paths included as background context when validating the bridge.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "exact_match_axiom" : {
+          "description" : "How to compile skos:exactMatch: equivalent (default), subclass, or annotation_only.",
+          "enum" : [ "equivalent", "subclass", "annotation_only" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "import_iris" : {
+          "description" : "Ontology IRIs to declare as owl:imports in the generated bridge ontology.",
+          "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "mappings" : {
+          "description" : "Inline 1:1 entity mapping records to compile into bridge axioms.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "confidence" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "mapping_justification" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "object_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "subject_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "subject_id", "predicate_id", "object_id" ],
+            "type" : "object"
+          },
+          "maxItems" : 5000,
+          "type" : "array"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for SSSOM store and file confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Validation reasoner budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "use_sssom_store" : {
+          "description" : "Load 1:1 mappings from the project's configured SSSOM mapping store (default false).",
+          "type" : "boolean"
+        },
+        "with_reasoner" : {
+          "description" : "Validate the compiled bridge in an isolated combined closure using the configured reasoner (default true).",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "preview_bridge_module",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge_ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bridge_version_iri" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "compiled_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "origin" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "compiled_axioms_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "import_layering_issues" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
+          "import_layering_ok" : {
+            "type" : "boolean"
+          },
+          "imports" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "review_flagged_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "review_flagged_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "skipped_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "skipped_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "ontology:read" ]
+  }, {
+    "description" : "Compile 1:1 SSSOM mappings and complex Manchester pattern-to-pattern alignments into a standalone OWL bridge module file (atomic round-trip verified) without mutating source ontologies, optionally loading the compiled bridge into the Protégé workspace.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "alignments" : {
+          "description" : "Inline complex alignment axioms (e.g., class expression equivalences, subsumptions, or property chains) to include in the bridge.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "kind" : {
+                "description" : "OWL alignment axiom kind.",
+                "enum" : [ "sub_class_of", "equivalent_to", "disjoint_with", "sub_property_of", "equivalent_property", "inverse_of", "property_chain" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "rhs" : {
+                "maxLength" : 8192,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "source" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "kind", "lhs", "rhs" ],
+            "type" : "object"
+          },
+          "maxItems" : 1000,
+          "type" : "array"
+        },
+        "bridge_ontology_iri" : {
+          "description" : "IRI of the standalone bridge ontology module (required for compile_bridge_module).",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "bridge_version_iri" : {
+          "description" : "Optional owl:versionIRI for the bridge ontology.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "confirm" : {
+          "description" : "Required confirmation flag (confirm=true) to write the bridge ontology file.",
+          "type" : "boolean"
+        },
+        "context_ontologies" : {
+          "description" : "Additional loaded ontology IRIs or project-confined file paths included as background context when validating the bridge.",
+          "items" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "exact_match_axiom" : {
+          "description" : "How to compile skos:exactMatch: equivalent (default), subclass, or annotation_only.",
+          "enum" : [ "equivalent", "subclass", "annotation_only" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "format" : {
+          "description" : "Optional serialization format (inferred from 'output' extension if omitted).",
+          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "import_iris" : {
+          "description" : "Ontology IRIs to declare as owl:imports in the generated bridge ontology.",
+          "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 64,
+          "type" : "array"
+        },
+        "load_into_workspace" : {
+          "description" : "Load the compiled bridge ontology into the live Protégé workspace without switching active ontology (default false).",
+          "type" : "boolean"
+        },
+        "mappings" : {
+          "description" : "Inline 1:1 entity mapping records to compile into bridge axioms.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "comment" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "confidence" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
+              },
+              "mapping_justification" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "object_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "subject_id" : {
+                "maxLength" : 2048,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "subject_id", "predicate_id", "object_id" ],
+            "type" : "object"
+          },
+          "maxItems" : 5000,
+          "type" : "array"
+        },
+        "output" : {
+          "description" : "Project-relative destination file path for the compiled bridge ontology.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "overwrite" : {
+          "description" : "Overwrite an existing output file (default false).",
+          "type" : "boolean"
+        },
+        "policy_path" : {
+          "description" : "Optional project policy path for SSSOM store and file confinement.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Validation reasoner budget in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "use_sssom_store" : {
+          "description" : "Load 1:1 mappings from the project's configured SSSOM mapping store (default false).",
+          "type" : "boolean"
+        },
+        "with_reasoner" : {
+          "description" : "Validate the compiled bridge in an isolated combined closure using the configured reasoner (default true).",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "bridge_ontology_iri", "output" ],
+      "type" : "object"
+    },
+    "name" : "compile_bridge_module",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge_ontology_iri" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "bridge_version_iri" : {
+            "anyOf" : [ {
+              "maxLength" : 4096,
+              "minLength" : 0,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "bytes" : {
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "compiled_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "manchester" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "origin" : {
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "compiled_axioms_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "format" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "import_layering_issues" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "type" : "array"
+          },
+          "import_layering_ok" : {
+            "type" : "boolean"
+          },
+          "imports" : {
+            "items" : {
+              "maxLength" : 4096,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "type" : "array"
+          },
+          "loaded_into_workspace" : {
+            "type" : "boolean"
+          },
+          "output_path" : {
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "review_flagged_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "review_flagged_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "review_required" : {
+            "type" : "boolean"
+          },
+          "round_trip_class" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "sha256" : {
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "skipped_mappings" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "object_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "predicate_id" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "reason" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "subject_id" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "type" : "object"
+            },
+            "maxItems" : 5000,
+            "type" : "array"
+          },
+          "skipped_mappings_truncated" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "checked" : {
+                "type" : "boolean"
+              },
+              "consistent" : {
+                "type" : "boolean"
+              },
+              "unsatisfiable_classes" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "ontology:admin" ]
   } ]
 }

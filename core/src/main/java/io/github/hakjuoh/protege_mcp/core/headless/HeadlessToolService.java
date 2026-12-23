@@ -200,6 +200,24 @@ public final class HeadlessToolService {
                         "validate_ontology", "semantic_diff", "preview_change_set",
                         "list_competency_questions", "add_competency_question",
                         "remove_competency_question", "run_competency_questions" -> executeParity(tool, args);
+                case "analyze_cq_coverage" -> HeadlessSuiteAuthoringHandler.analyzeCqCoverage(
+                        sessionWorkspace, args);
+                case "scaffold_abox_fixture" -> HeadlessSuiteAuthoringHandler.scaffoldAboxFixture(
+                        sessionWorkspace, reasonerFactory, args);
+                case "add_test_suite" -> HeadlessSuiteAuthoringHandler.addSuite(
+                        sessionWorkspace, reasonerFactory, args, false);
+                case "add_conflict_suite" -> HeadlessSuiteAuthoringHandler.addSuite(
+                        sessionWorkspace, reasonerFactory, args, true);
+                case "validate_fol_alignment" -> HeadlessReasoningAndBridgeHandler.validateFolAlignment(
+                        sessionWorkspace, args);
+                case "diagnose_missing_inference" -> HeadlessReasoningAndBridgeHandler.diagnoseMissingInference(
+                        sessionWorkspace, reasonerFactory, args);
+                case "simulate_framework_merge" -> HeadlessReasoningAndBridgeHandler.simulateFrameworkMerge(
+                        sessionWorkspace, reasonerFactory, args);
+                case "preview_bridge_module" -> HeadlessReasoningAndBridgeHandler.previewBridgeModule(
+                        sessionWorkspace, reasonerFactory, args);
+                case "compile_bridge_module" -> HeadlessReasoningAndBridgeHandler.compileBridgeModule(
+                        sessionWorkspace, reasonerFactory, args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -579,9 +597,14 @@ public final class HeadlessToolService {
     }
 
     private static void requireMutationConfirmation(String tool, Map<String, Object> args) {
-        if ((CONFIRMED_MAPPING_MUTATIONS.contains(tool)
-                || "commit_materialization".equals(tool))
-                && !Boolean.TRUE.equals(args.get("confirm"))) {
+        boolean requiresConfirm = CONFIRMED_MAPPING_MUTATIONS.contains(tool)
+                || "commit_materialization".equals(tool)
+                || "compile_bridge_module".equals(tool)
+                || (("scaffold_abox_fixture".equals(tool)
+                        || "add_test_suite".equals(tool)
+                        || "add_conflict_suite".equals(tool))
+                        && Boolean.FALSE.equals(args.get("dry_run")));
+        if (requiresConfirm && !Boolean.TRUE.equals(args.get("confirm"))) {
             throw new HeadlessExecutionException("confirmation_required",
                     "This filesystem mutation requires confirm=true.",
                     Map.of("effects_prevented", true), false, null);
