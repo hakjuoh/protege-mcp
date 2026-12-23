@@ -17,9 +17,9 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) + recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 134 tools by category. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 117 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, diffs, and the 58-tool stdio MCP server without Protégé. |
+| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, diffs, and the 57-tool stdio MCP server without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
 | [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy discovery and validation, `general`/`obo`/`iof` presets, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
@@ -31,8 +31,8 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **134 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
-  ontology (plus **58 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
+- **117 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
+  ontology (plus **57 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
   edit, bulk-refactor, audit modeling quality and FOL alignment, diagnose missing inferences, compile
   cross-framework bridges, author ABox fixtures and verification suites, run SWRL rules, SPARQL 1.1, and
   SHACL, export and compile bidirectional templates, triage SSSOM mappings, and reason.
@@ -47,7 +47,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   UI tab/panel/selection/history/breadcrumb inspection (`get_ui_context`), and automatic clickable
   `protege://focus` Markdown entity links in Ontology Assistant transcripts.
 - **Ontology-agnostic modeling quality, FOL, abduction & bridges** — 11 built-in structural checks +
-  28 deterministic quality smells (`audit_modeling_quality`, `validate_ontology`, `run_project_qc`),
+  28 deterministic quality smells (`validate_ontology(include_quality_smells=true)`, `run_project_qc`),
   infix FOL & Common Logic (CLIF) alignment (`validate_fol_alignment`), isolated counter-model & what-if
   repair abduction (`diagnose_missing_inference`), cross-framework merge simulation & standalone OWL
   bridge compilation (`simulate_framework_merge`, `preview_bridge_module`, `compile_bridge_module`),
@@ -63,7 +63,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   scoped SPARQL/DL competency questions, multi-SHACL shapes, parallel CLI validation with single-run
   JSON/JUnit/SARIF/Markdown output, `--graph-mode` entailment caching, `--obfuscate` reporting, RO-Crate
   metadata & W3C RDFC-1.0 dataset identity, and offline import locks.
-- **Enforced project boundaries & capability gating** — all 134 tools declare capabilities in
+- **Enforced project boundaries & capability gating** — all 117 tools declare capabilities in
   `BuiltInTool`, confine direct paths below the canonical project root, block unapproved remote fetches,
   verify import-lock checksums automatically, support dynamic per-session `tool-profile` negotiation
   (`full`, `authoring`, `qc-only`, `read-only`) and `OutputSchemaProfile` wire scaling (`full`,

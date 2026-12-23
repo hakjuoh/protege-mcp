@@ -446,7 +446,7 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store, apply `a
 
 ## `export_grounding_signals`
 
-Export deterministic, redacted, revision-bound grounding and class-minting training signals (recorded from `commit_mapping_triage`, `accept_reuse_proposal`, `create_term`, and `commit_change_set`) as JSON Lines. `dry_run=true` is the default.
+Export deterministic, redacted, revision-bound grounding and class-minting training signals (recorded from `commit_mapping_triage`, `accept_reuse_proposal`, `create_terms`, and `commit_change_set`) as JSON Lines. `dry_run=true` is the default.
 
 **Arguments**
 

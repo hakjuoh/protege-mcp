@@ -161,7 +161,7 @@ If no loaded ontology matches the reference, an error object `{error: "No loaded
 
 ## `create_ontology`
 
-Creates a brand-new empty ontology in the workspace and makes it the active edit target (so `add_axiom` / `create_*` write into it). Give its `ontology_iri` and optionally a `version_iri`. Pass `path` to bind it to a file now (so an argument-less `save_ontology` writes there, and `write_catalog` has a folder); otherwise it stays untitled until you `save_ontology` with a path. Use this to start a new module before adding imports/axioms — `set_ontology_id` changes an existing ontology's id, whereas this mints a new one.
+Creates a brand-new empty ontology in the workspace and makes it the active edit target (so `preview_change_set` / `apply_changes` / `create_*` write into it). Give its `ontology_iri` and optionally a `version_iri`. Pass `path` to bind it to a file now (so an argument-less `save_ontology` writes there, and `write_catalog` has a folder); otherwise it stays untitled until you `save_ontology` with a path. Use this to start a new module before adding imports/axioms — `set_ontology_id` changes an existing ontology's id, whereas this mints a new one.
 
 *Mutating (not undoable)* — creating an ontology is not on the undo stack (`undo_change` cannot revert it). It is gated by the read-only / confirm-each-write switch.
 
@@ -328,7 +328,7 @@ Gather copies of the active ontology's imports closure (or all loaded ontologies
 
 ## `merge_ontology_document`
 
-Loads an OWL ontology document from a local path or document IRI/URL and copies its axioms, direct import declarations, and ontology annotations into the active ontology. This preserves axiom annotations and axiom types that are not exposed by the structured `add_axiom` tool, which makes it the right tool for pulling an existing document's full content into the ontology you are editing. GitHub blob URLs are converted to `raw.githubusercontent.com` URLs automatically. Pass `preview=true` to fetch and parse the document but only REPORT what the merge would do, without changing anything.
+Loads an OWL ontology document from a local path or document IRI/URL and copies its axioms, direct import declarations, and ontology annotations into the active ontology. This preserves axiom annotations and axiom types that are not exposed by the structured axiom builder, which makes it the right tool for pulling an existing document's full content into the ontology you are editing. GitHub blob URLs are converted to `raw.githubusercontent.com` URLs automatically. Pass `preview=true` to fetch and parse the document but only REPORT what the merge would do, without changing anything.
 
 *Mutating (undoable)* — the merge is applied via `applyChanges`, so it appears immediately in the GUI and joins the shared undo stack; it obeys the read-only / confirm-each-write gate. With `replace_active=true` it first removes all of the active ontology's axioms, imports, and ontology annotations. With `preview=true` nothing is applied (a read-only dry-run that works even in read-only mode; the document is still fetched and parsed).
 

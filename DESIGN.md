@@ -12,7 +12,7 @@ in-Protégé Ontology Assistant and a headless CLI for reproducible project vali
 
 The design has three execution surfaces:
 
-- The **live plugin** serves 134 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
+- The **live plugin** serves 117 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
   Streamable HTTP. Reads and writes operate on the active `OWLModelManager`; ontology changes are visible
   immediately and join Protégé's Undo stack, except for the explicit document-format prefix-map operations
   described in section 7.3.
@@ -318,7 +318,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **134 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
+The plugin catalog contains **117 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
 The authoritative metadata is the validated resource:
 
 `core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
@@ -327,7 +327,7 @@ It supplies every name, description, `ToolAnnotations`, JSON input schema, and p
 schemas for newer domain families supplied by shared `core/contracts` builders and configurable wire profiles
 via `OutputSchemaProfile`: `full`, `compact`, `off`). `ToolCatalog` registers handlers from focused providers;
 `PromptCatalog` registers the prompt templates; `GuideResourceCatalog` publishes the workflow guide resources.
-Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 133 live tools (including
+Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 116 live tools (including
 read-only `get_ui_context`), while `ask_user_choice` is scoped strictly to Ontology Assistant sessions.
 
 Every tool returns a structured JSON object as MCP `structuredContent` and mirrors it as a serialized text
@@ -397,7 +397,7 @@ The executable CLI supports:
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains fifty-eight tools (including full 3-tool template parity with the live
+The stdio surface contains fifty-seven tools (including full 3-tool template parity with the live
 server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
 plus suite/coverage authoring, FOL alignment, missing-inference abduction, cross-framework bridge,
 project, release, SSSOM triage, grounding, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
@@ -433,7 +433,6 @@ configured server `tool-profile` ceiling):
 - `inspect_ontology_template`
 - `preview_ontology_template`
 - `load_ontology`
-- `get_active_ontology`
 - `summarize_ontology`
 - `get_ontology_context`
 - `search_entities`
@@ -542,8 +541,8 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the fifty-eight project, release, template, suite/coverage, FOL/abduction/bridge, triage, grounding, CQ, and core parity
-  tools above, not the live 134-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
+- The headless stdio server intentionally exposes only the fifty-seven project, release, template, suite/coverage, FOL/abduction/bridge, triage, grounding, CQ, and core parity
+  tools above, not the live 117-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 
 Future work on these boundaries belongs in [`PLAN.md`](PLAN.md); completed behavior should update this design

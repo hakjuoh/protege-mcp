@@ -49,7 +49,7 @@ lock, and exact normalized delta are rechecked.
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operations` | array | yes | — | Axiom changes to apply; each item is an `add_axiom`/`remove_axiom` operand set (`axiom_type` + operands) plus optional `op` = `add`/`remove` and optional `ontology`. |
+| `operations` | array | yes | — | Axiom changes to apply; each item is a structured axiom operand set (`axiom_type` + operands; see [Axiom types](axiom-types.html)) plus optional `op` = `add`/`remove` and optional `ontology`. |
 | `ontology` | string | no | active | Optional default target ontology IRI/version for operations that omit `operation.ontology`. |
 | `strict` | boolean | no | `false` | If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name. |
 | `verify` | string | no | `none` | `none` \| `report` \| `rollback` — run the isolated change-set gate (see above). |
@@ -115,7 +115,7 @@ operations per preview, at most 8,000 normalized changes, and an estimated 2 MiB
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operations` | object array | yes | — | Same structured operations accepted by `preview_changes`/`apply_changes`, capped at 2,000 per preview. |
+| `operations` | object array | yes | — | Same structured operations accepted by `apply_changes`, capped at 2,000 per preview. |
 | `ontology` | string | no | active | Optional default target ontology IRI/version for operations that omit `operation.ontology`. |
 | `strict` | boolean | no | false | Reject operations that would mint an unrecognized entity or resolve an ambiguous display label (`ambiguous_entity` with bounded candidate metadata). |
 | `policy_path` | string | no | discovered | Explicit project policy. |
@@ -429,7 +429,7 @@ Creates a named entity of a given type: `class`, `object_property`, `data_proper
 
 ## `create_terms`
 
-The batch form of `create_term`: creates many classes, each with its full curation suite, in ONE undoable transaction (one `undo_change` reverts every term). Each item in `terms` takes the same fields as `create_term` (`name` or a full `iri`, plus `iri`/`namespace`/`label`/`label_lang`/`no_label`/`definition`/`definition_property`/`definition_lang`/`parents`/`equivalent_to`/`annotations`); the top-level `namespace` and `definition_property` act as **defaults** applied to any term that omits its own. Reach for it to intake a set of related terms in a single move. Because nothing lands in the ontology until the whole batch commits, a term that references another term from the same batch must refer to it **by full IRI**.
+Creates one or more curated classes, each with its full annotation and axiom suite, in ONE undoable transaction (one `undo_change` reverts every term). Each item in `terms` accepts `name` or a full `iri`, plus `namespace`, `label`, `label_lang`, `no_label`, `definition`, `definition_property`, `definition_lang`, `parents`, `equivalent_to`, and `annotations`; the top-level `namespace` and `definition_property` act as **defaults** applied to any term that omits its own. Reach for it to author a single curated term or intake a batch of related terms in a single move. Because nothing lands in the ontology until the whole batch commits, a term that references another term from the same batch must refer to it **by full IRI**.
 
 *Mutating (undoable)* — the whole batch applies as one undoable transaction; honours `strict` (refuses to mint an unrecognised operand) and reports `new_entities`. New-entity detection is against the imports closure. **Atomic**: a malformed term (or a duplicate IRI within the batch) aborts the whole batch with an indexed error, applying nothing. Optionally set `verify=report|rollback` to run the **reasoner-verified apply**: the batch applies live, the selected reasoner re-classifies, and a regression (a newly unsatisfiable class or newly inconsistent ontology) is flagged; `rollback` then reverts the whole batch as one Undo entry — unlike `apply_changes`, whose verify modes use the isolated change-set gate and prevent a failing batch *before* it applies. For the gated, apply-nothing-on-failure workflow here, use `preview=true` + `commit_change_set`.
 
@@ -437,7 +437,7 @@ The batch form of `create_term`: creates many classes, each with its full curati
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `terms` | array | yes | — | Terms to create; each item mirrors `create_term`'s fields (`name` or a full `iri`, plus `iri`/`namespace`/`label`/`label_lang`/`no_label`/`definition`/`definition_property`/`definition_lang`/`parents`/`equivalent_to`/`annotations`). Change-set previews accept at most 2,000 items, at most 8,000 normalized changes, and an estimated 2 MiB per cached entry. |
+| `terms` | array | yes | — | Terms to create; each item accepts `name` or a full `iri`, plus `namespace`, `label`, `label_lang`, `no_label`, `definition`, `definition_property`, `definition_lang`, `parents`, `equivalent_to`, and `annotations`. Change-set previews accept at most 2,000 items, at most 8,000 normalized changes, and an estimated 2 MiB per cached entry. |
 | `namespace` | string | no | — | Default namespace to mint IRIs in, applied to any term that omits its own `namespace`. |
 | `definition_property` | string | no | `rdfs:comment` | Default definition annotation property, applied to any term that omits its own `definition_property`. |
 | `strict` | boolean | no | `false` | If true, fail instead of minting an unrecognised operand (aborts the whole batch). |
@@ -482,7 +482,7 @@ The batch form of `create_term`: creates many classes, each with its full curati
 
 ## `create_properties`
 
-Creates MANY object/data properties in ONE undoable transaction — the array form of `create_property` (mirroring how `create_terms` is the array form of `create_term`). `properties` is an array; each item takes the same fields as `create_property` (only `name` is required). Top-level `namespace`, `definition_property` and `property_type` are **defaults** applied to any item that omits its own. Reach for it when intake hands you a batch of properties (e.g. a domain's relation vocabulary) so they land — and undo — as one unit.
+Creates one or more object or data properties in ONE undoable transaction. `properties` is an array; each item accepts `name` (or full `iri`), `property_type` (`object`\|`data`), `namespace`, `label`, `label_lang`, `no_label`, `definition`, `definition_property`, `definition_lang`, `domain`, `range`, `super_properties`, `characteristics`, `inverse_of` (object properties only), and `annotations`. Top-level `namespace`, `definition_property`, and `property_type` are **defaults** applied to any item that omits its own. Reach for it when introducing a single property or a batch of domain relations so they land — and undo — as one unit.
 
 *Mutating (undoable)* — the whole batch is a SINGLE undoable change (one `undo_change` reverts every property) and is **atomic**: a malformed item (or a duplicate IRI within the batch) aborts the whole batch with an indexed error, applying nothing. `strict=true` refuses the batch if any operand would be minted as a new, empty entity. To reference another property in the SAME batch (e.g. as `inverse_of` / `super_properties`), give it an explicit `iri`/`namespace` and reference its full IRI (nothing is in the ontology until the batch commits). Optionally set `verify=report|rollback` to run the **reasoner-verified apply**: the batch applies live, the selected reasoner re-classifies, and a regression (a newly unsatisfiable class or newly inconsistent ontology) is flagged; `rollback` then reverts the whole batch as one Undo entry — unlike `apply_changes`, whose verify modes use the isolated change-set gate and prevent a failing batch *before* it applies. For the gated, apply-nothing-on-failure workflow here, use `preview=true` + `commit_change_set`.
 
@@ -490,7 +490,7 @@ Creates MANY object/data properties in ONE undoable transaction — the array fo
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `properties` | array | yes | — | The properties to create; each item is a `create_property` field set (only `name` is required). Change-set previews accept at most 2,000 items, at most 8,000 normalized changes, and an estimated 2 MiB per cached entry. |
+| `properties` | array | yes | — | The properties to create; each item accepts `name` (or `iri`) plus optional `property_type`, `namespace`, `label`, `definition`, `domain`, `range`, `super_properties`, `characteristics`, `inverse_of`, and `annotations`. Change-set previews accept at most 2,000 items, at most 8,000 normalized changes, and an estimated 2 MiB per cached entry. |
 | `namespace` | string | no | — | Default namespace for any item that gives neither its own `iri` nor `namespace`. |
 | `definition_property` | string | no | — | Default definition annotation property for any item that omits its own. |
 | `property_type` | string | no | `object` | Default `property_type` (`object`\|`data`) for any item that omits its own. |

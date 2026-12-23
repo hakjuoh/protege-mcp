@@ -9,7 +9,7 @@ nav_order: 7
 {: .no_toc }
 
 Discover, scaffold, validate, and update `.protege-mcp/project.yaml` policies, run strict reproducible
-multi-stage QC gates (`run_project_qc`) or ad-hoc multi-stage sweeps (`run_qc_suite`), verify release
+multi-stage or ad-hoc QC gates (`run_project_qc`), verify release
 readiness (`run_release_gate`), assemble RO-Crate/RDFC release bundles (`prepare_release`), and export
 redacted audit trails (`export_audit_log`).
 

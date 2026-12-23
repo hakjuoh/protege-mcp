@@ -378,7 +378,7 @@ general network controls above. General `network:access` implies this narrower p
 clients.
 
 The document-loading operations (`load_ontology`, `merge_ontology_document`, `add_import`, and the
-`right_document` side of `diff_ontologies`/`semantic_diff`) additionally accept a request-level
+`right_document` side of `semantic_diff`) additionally accept a request-level
 `network=deny|allow` argument that composes most-restrictive-wins with everything above: the effective
 permission is the conjunction of the request, the policy, the principal's `network:access` capability,
 and — with no policy — the local-admin compatibility profile and preference. `deny` always denies that
@@ -392,7 +392,7 @@ regardless of the request, and a request-level `deny` engages the same strict fo
 gate a confining policy does — with the refusal naming the request when only the request confines the
 posture (a policy whose host allowlist already engaged the gate keeps the policy attribution).
 
-The project/release gates (`run_project_qc`, `run_qc_suite` with `policy_path`, `preview_change_set`)
+The project/release gates (`run_project_qc`, `preview_change_set`)
 and the loading operations (`load_ontology`, `merge_ontology_document`) also accept
 `lock_mode=ignore|verify|required` (default `ignore`). It never weakens policy: with
 `imports.mode: locked` the gate verification always runs, whatever the request says. Otherwise a gate
@@ -482,7 +482,7 @@ not exposed, and a strict release manifest must reject that token.
 
 ## Compatibility baseline
 
-The `0.9.0` public surface (**134 live tools, 15 prompts, 4 on-demand guide resources, and 49 headless
+The `0.9.0` public surface (**117 live tools, 15 prompts, 4 on-demand guide resources, and 57 headless
 stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
 `v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
 the result fields documented in the manual; prompt snapshots include argument contracts and deterministic

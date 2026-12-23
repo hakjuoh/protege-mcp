@@ -127,7 +127,7 @@ Key runtime and contract boundaries are pinned by executable tests rather than r
 | Broker-to-backend principal trust | `BrokerWiredTest` and `BackendPrincipalTrustWiredTest` over real HTTP |
 | Committed change-set to one-step Undo coupling | `ChangeSetCommitUndoCouplingTest` over Protégé's real `HistoryManager` |
 | Governance waiver focus/rule scope and inclusive expiry | `PolicyGovernanceServiceTest` and adapter-level `PolicyGovernanceTest` |
-| `run_qc_suite` request controls and fail-closed stages | `QcSuiteToolsTest`, including a field-for-field control matrix |
+| `run_project_qc` ad-hoc request controls and fail-closed stages | `QcSuiteToolsTest`, including a field-for-field control matrix |
 | All 15 MCP prompt handlers | `PromptsTest` renders every registered handler with null, empty, and prompt-specific arguments |
 | Reactor-layout release workflow | Release workflow plus the local no-publish CLI/bundle preview below |
 | Import cycles and version conflicts | `ImportToolsTest` uses synthetic resolved cycles and two loaded versions |

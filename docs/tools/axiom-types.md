@@ -7,7 +7,7 @@ nav_order: 15
 # Axiom types
 {: .no_toc }
 
-`add_axiom`, `remove_axiom`, `preview_changes`, `apply_changes`, `explain_entailment`, and `get_explanations` all take the same structured **axiom operand set**: an `axiom_type` string plus the operands that type consumes. This page documents that shared vocabulary — the operand fields, the full `axiom_type` enum, and the optional reified `owl:Axiom` annotation pattern.
+`preview_change_set`, `apply_changes`, `diagnose_missing_inference`, and `get_explanations` all take the same structured **axiom operand set**: an `axiom_type` string plus the operands that type consumes. This page documents that shared vocabulary — the operand fields, the full `axiom_type` enum, and the optional reified `owl:Axiom` annotation pattern.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -23,7 +23,7 @@ An axiom operand set is a single JSON object. It always contains `axiom_type` (a
 
 Every `axiom_type` may additionally carry an optional `annotations` array (the reified `owl:Axiom` pattern): when present, the built axiom is wrapped with those annotations via `OWLAxiom.getAnnotatedAxiom`, so reified `owl:Axiom` blocks round-trip.
 
-Because `add_axiom` and `remove_axiom` share this exact builder, an add and a remove of the same operand set are perfectly symmetric.
+Because `op="add"` and `op="remove"` in `preview_change_set` and `apply_changes` share this exact builder, an add and a remove of the same operand set are perfectly symmetric.
 
 If `axiom_type` is missing from the enum, an error is raised naming the supported types. Operand-level problems (e.g. a list with too few members, a missing required operand, an unknown `entity_type`) also raise argument errors.
 

@@ -67,7 +67,7 @@ agy mcp list             # shows protege-mcp (http, enabled)
 ```
 
 In Antigravity, ask *"Using protege-mcp, what is the active ontology?"* — it should call
-`get_active_ontology` / `get_ontology_context`.
+`list_ontologies` / `get_ontology_context`.
 
 ---
 

@@ -9,7 +9,7 @@ nav_order: 14
 
 A complete reference of **what Protégé MCP's quality-control checks detect**, their default
 severities, and how to enable, suppress, or gate them across [`validate_ontology`](validation-quality.html#validate_ontology),
-[`validate_governance`](validation-quality.html#validate_governance), [`run_qc_suite`](policy-release.html#run_qc_suite),
+[`validate_governance`](validation-quality.html#validate_governance),
 and [`run_project_qc`](policy-release.html#run_project_qc).
 
 ## Table of contents
@@ -22,7 +22,7 @@ and [`run_project_qc`](policy-release.html#run_project_qc).
 
 ## QC stage overview
 
-`run_project_qc` (and `run_qc_suite` with `policy_path`) evaluates the ontology over one isolated,
+`run_project_qc` evaluates the ontology over one isolated,
 no-network snapshot. Each stage produces structured findings and a stage verdict (`pass`, `info`,
 `warn`, `fail`, or `error`). The overall gate is `error > fail > pass`: a policy/ontology violation
 at or above `fail_on` produces `gate=fail`; a missing/errored required stage, unavailable reasoner,
@@ -46,7 +46,7 @@ or malformed asset produces `gate=error`.
 ## Built-in structural checks (11)
 
 These 11 checks run by default in [`validate_ontology`](validation-quality.html#validate_ontology) and
-in the `structural` stage of [`run_qc_suite`](policy-release.html#run_qc_suite) / [`run_project_qc`](policy-release.html#run_project_qc).
+in the `structural` stage of [`run_project_qc`](policy-release.html#run_project_qc).
 All check-level warnings emit `"warn"`. Only `warn` and `error` findings affect the `structural`
 stage gate (at `fail_on: warn` or `fail_on: error`); `info` findings are surfaced for guidance without
 failing the gate unless promoted via `validation.structural.severity_overrides`.
@@ -78,11 +78,9 @@ properties are resolved using `EntityVocabulary`'s ontology-agnostic 3-tier hier
 ## Opt-in modeling quality smells (28)
 
 Protégé MCP ships **28 deterministic, ontology-agnostic modeling quality smells**
-(`ModelingQualitySmells.SMELL_IDS`). They are exposed through the dedicated
-[`audit_modeling_quality`](validation-quality.html#audit_modeling_quality) tool with unified
-`validation.structural.disabled` and `severity_overrides` policy support across `run_project_qc`,
-`validate_ontology`, and `audit_modeling_quality`. They remain **opt-in** on `validate_ontology` and
-`run_project_qc` so default structural validation stays fast:
+(`ModelingQualitySmells.SMELL_IDS`) with unified `validation.structural.disabled` and
+`severity_overrides` policy support across `run_project_qc` and `validate_ontology`. They remain
+**opt-in** on `validate_ontology` and `run_project_qc` so default structural validation stays fast:
 
 * Run **all 28** in `validate_ontology`: pass `include_quality_smells=true` (pass `with_reasoner=true`
   as well so `redundant_subclass_axiom` also checks inferred entailments). Findings are appended to

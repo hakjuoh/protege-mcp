@@ -110,7 +110,7 @@ to a project-confined `--output` path with optional `--overwrite` and `--expecte
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**58 tools** under the default
+only the project-confined headless operations that share completed core services (**57 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -142,7 +142,6 @@ only the project-confined headless operations that share completed core services
 - `export_audit_log`
 - `export_grounding_signals`
 - `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`, `lock_mode`)
-- `get_active_ontology`
 - `summarize_ontology`
 - `get_ontology_context`
 - `search_entities`

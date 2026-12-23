@@ -60,9 +60,9 @@ much `outputSchema` JSON is advertised in `tools/list` without affecting server-
 
 | Value | Wire behavior in `tools/list` | Effect |
 | --- | --- | --- |
-| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility (~2 MB `tools/list` across the full catalog). |
-| `compact` | Caps each tool's advertised `outputSchema` at 4 KiB (preserving top-level shape when compact, replacing larger nested schemas with a compact object schema). | Reduces `tools/list` wire size by ~80% while keeping tool names, descriptions, and input schemas intact. |
-| `off` | Omits `outputSchema` from `tools/list` advertisements. | Smallest `tools/list` payload (~85% reduction) for context-constrained clients. |
+| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility (~734 KB `tools/list` across the consolidated 117-tool catalog). |
+| `compact` | Caps each tool's advertised `outputSchema` at 4 KiB (preserving top-level shape when compact, replacing larger nested schemas with a compact object schema). | Reduces `tools/list` wire size by >50% while keeping tool names, descriptions, and input schemas intact. |
+| `off` | Omits `outputSchema` from `tools/list` advertisements. | Smallest `tools/list` payload (>70% reduction) for context-constrained clients. |
 
 Server-side validation against the full strict output contracts always runs regardless of the selected profile.
 

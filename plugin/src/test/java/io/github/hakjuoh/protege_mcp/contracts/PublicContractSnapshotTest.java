@@ -183,8 +183,8 @@ class PublicContractSnapshotTest {
                 "author_definition_qc docs must not prescribe reasoner-only preflight gates");
         assertTrue(section.contains("preview_change_set(strict=true)"),
                 "author_definition_qc docs must prescribe default preflight gates");
-        assertTrue(section.contains("runs no reasoner"),
-                "author_definition_qc docs must note that preview_changes runs no reasoner");
+        assertTrue(section.contains("validate_fol_alignment"),
+                "author_definition_qc docs must mention validate_fol_alignment when FOL definitions exist");
         assertTrue(section.contains("inspect only the live ontology"),
                 "author_definition_qc docs must note that explanations inspect the live ontology");
     }

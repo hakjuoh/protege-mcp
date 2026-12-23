@@ -221,14 +221,15 @@ Read-only **syntactic** impact analysis of a change. Analyzes exactly one
 input form: a cached change-set preview (`change_set_id` from `preview_change_set`, or `create_terms` /
 `create_properties` with `preview=true` — its stored normalized delta, with the preview's
 `base_revision` echoed), or an asserted diff pair (`left`, default the active ontology, against a loaded
-`right` ontology or a privately loaded `right_document`, the same machinery as `diff_ontologies`). Every
+`right` ontology or a privately loaded `right_document`, the same machinery as `semantic_diff`). Every
 category reports exact counts with bounded samples (`limit`). By default the result is labelled
 `analysis: "syntactic"` over the asserted delta; pass `include_inferred=true` with `change_set_id` to
-also run isolated `inferred-diff-v1` analysis using the selected reasoner and populate `inferred_impact`
-(or run `semantic_diff mode=inferred|both` for full entailment-level diffs).
+also run isolated `inferred-diff-v1` analysis using the selected reasoner (setting
+`analysis: "syntactic_and_inferred"` and populating `inferred_impact`), or run
+`semantic_diff mode=inferred|both` for full entailment-level diffs.
 
 *Read-only.* A `right_document` is loaded privately (workspace import mappings plus any sibling
-`catalog-v001.xml`, like `diff_ontologies`) and never attached to the workspace. A change-set entry is
+`catalog-v001.xml`, like `semantic_diff`) and never attached to the workspace. A change-set entry is
 claimed for the duration of the (read-only) analysis and remains cached afterwards; validation-asset
 text is read off the UI thread. **Scan scope follows the input form:** the change-set form evaluates
 the reference scans (referencing axioms, downstream sweep, deprecated candidates) over the active

@@ -54,7 +54,7 @@ claude mcp list          # shows protege-mcp and its status
 ```
 
 Then, in a Claude Code session, ask *"Using protege-mcp, what classes are in the active ontology?"*
-— it should call `list_classes` / `get_ontology_context`.
+— it should call `search_entities` / `get_ontology_context`.
 
 ---
 

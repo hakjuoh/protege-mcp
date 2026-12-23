@@ -6,7 +6,7 @@ nav_order: 5
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 134 focused tools so every step stays deterministic, previewable, and auditable.
+Protégé MCP exposes 117 focused tools so every step stays deterministic, previewable, and auditable.
 This guide shows how those tools compose into five common ontology-engineering workflows — whether
 you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
 or the built-in [Prompts](prompts/).
@@ -42,8 +42,7 @@ patterns, import hazards, and modeling quality issues before making any edits.
      [`run_project_qc`](tools/policy-release.html#run_project_qc) for the strict reproducible gate.
    * Otherwise, run [`validate_ontology`](tools/validation-quality.html#validate_ontology) with
      `include_quality_smells=true` (all 11 built-in checks + 28 opt-in smells; see
-     [QC checks & smells](tools/qc-checks.html)) or
-     [`audit_modeling_quality`](tools/validation-quality.html#audit_modeling_quality) alongside
+     [QC checks & smells](tools/qc-checks.html)) alongside
      [`validate_governance`](tools/validation-quality.html#validate_governance).
 
 ---
@@ -95,7 +94,7 @@ Use this workflow when classification flags contradictions or when an expected i
 
 ### Diagnosing a missing inference
 
-1. Call [`explain_entailment`](tools/reasoning.html#explain_entailment) (or `get_explanations`) on the
+1. Call [`get_explanations`](tools/reasoning.html#get_explanations) (with `include_justifications=false, diagnose_missing=true`) or [`diagnose_missing_inference`](tools/reasoning.html#diagnose_missing_inference) on the
    expected `SubClassOf`, `ClassAssertion`, or `EquivalentClasses` axiom with `diagnose_missing=true`.
 2. Inspect `missing_entailment_diagnosis`:
    * `lacks_equivalent_definition`: the target superclass is primitive (`SubClassOf` only), so
@@ -109,7 +108,7 @@ Use this workflow when classification flags contradictions or when an expected i
 
 ## 4. Refactor safely with ChangeSet preview parity
 
-All four high-level refactoring macros — [`rename_entity`](tools/editing.html#rename_entity),
+All four high-level refactoring macros — [`rename_entities`](tools/editing.html#rename_entities),
 [`delete_entity`](tools/editing.html#delete_entity), [`move_class`](tools/editing.html#move_class),
 and [`deprecate_entity`](tools/editing.html#deprecate_entity) — support `preview=true` and return a
 cached `ChangeSetStore` token.
@@ -119,8 +118,8 @@ cached `ChangeSetStore` token.
    * **Retiring a term**: `deprecate_entity(entity=..., replaced_by=..., strip_logical_axioms=true, label_prefix="obsolete ", preview=true)`
      marks `owl:deprecated true`, adds a replacement pointer, removes logical axioms so the term exits
      the active reasoned hierarchy (satisfying `deprecated_in_use`), and prefixes preferred labels.
-   * **Renaming / merging**: `rename_entity(entity=..., new_iri=..., preview=true)` — check
-     `new_iri_already_in_signature` to confirm whether an entity merge is intended.
+   * **Renaming / merging**: `rename_entities(mode="explicit", renames=[{entity: ..., new_iri: ...}], preview=true)` — check
+     `collisions` to confirm whether an entity merge is intended.
    * **Reparenting / deleting**: `move_class(..., preview=true)` or `delete_entity(..., preview=true)`.
 3. **Analyze downstream & inferred impact**: pass the returned `change_set_id` to
    [`analyze_change_impact`](tools/validation-quality.html#analyze_change_impact) with
