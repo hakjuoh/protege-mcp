@@ -84,6 +84,26 @@ class ShaclValidationServiceTest {
     }
 
     @Test
+    void interactiveShapesPathEnforcesSizeLimitAndAllowsValidLocalFiles(@TempDir Path directory)
+            throws Exception {
+        Path validShapes = directory.resolve("valid.ttl");
+        Files.writeString(validShapes, SHAPES);
+        ShaclValidationService.Validation valid = ShaclValidationService.validate(
+                data("ex:alice a ex:Person .\n"), null, validShapes.toString(), 1000, 10_000L);
+        assertEquals(false, valid.report().get("conforms"));
+
+        Path oversized = directory.resolve("oversized.ttl");
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(oversized.toFile(), "rw")) {
+            raf.setLength(16L * 1024L * 1024L + 1L);
+        }
+        ShaclValidationService.ValidationException rejected = assertThrows(
+                ShaclValidationService.ValidationException.class,
+                () -> ShaclValidationService.validate(data(""), null, oversized.toString(),
+                        1000, 10_000L));
+        assertTrue(rejected.getMessage().contains("size limit"), rejected.getMessage());
+    }
+
+    @Test
     void policyShapeFilesAreUnionedAndMalformedMembersFail(@TempDir Path directory)
             throws Exception {
         Path age = directory.resolve("age.ttl");

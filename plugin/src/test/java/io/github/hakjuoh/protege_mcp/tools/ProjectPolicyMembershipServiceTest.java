@@ -87,6 +87,27 @@ class ProjectPolicyMembershipServiceTest {
     }
 
     @Test
+    void rejectsOversizedPolicyFileReplacementBeforeUnboundedRead(@TempDir Path root) throws Exception {
+        Path ontology = Files.writeString(root.resolve("ontology.ttl"), "");
+        Path policyPath = root.resolve(".protege-mcp/project.yaml");
+        ProjectPolicyFixtures.writePolicy(policyPath,
+                ProjectPolicyFixtures.minimalPolicy("workspace", "https://example.org/root")
+                        + "reasoning:\n  reasoner: HermiT\n");
+        ProjectPolicy valid = ProjectPolicyLoader.load(policyPath, ontology);
+        assertTrue(valid.valid(), valid.issues().toString());
+
+        // Simulate external TOCTOU replacement with a file exceeding MAX_POLICY_BYTES (1 MiB)
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(policyPath.toFile(), "rw")) {
+            raf.setLength(ProjectPolicyLoader.MAX_POLICY_BYTES + 1L);
+        }
+
+        java.io.IOException thrown = assertThrows(java.io.IOException.class, () ->
+                ProjectPolicyMembershipService.setMembership(valid, ontology, null, true));
+        assertTrue(thrown.getMessage().contains("exceeds the maximum allowed size"),
+                thrown::getMessage);
+    }
+
+    @Test
     void concurrentMembershipEditsNeverOverwriteEachOther(@TempDir Path root) throws Exception {
         Path first = Files.writeString(root.resolve("first.ttl"), "");
         Path second = Files.writeString(root.resolve("second.ttl"), "");

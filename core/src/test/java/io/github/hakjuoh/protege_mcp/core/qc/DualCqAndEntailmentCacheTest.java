@@ -203,6 +203,17 @@ class DualCqAndEntailmentCacheTest {
         EntailmentCacheException tamper = assertThrows(EntailmentCacheException.class,
                 () -> directCache.get(keyName));
         assertEquals("cache_integrity_error", tamper.code());
+
+        // 6. Oversized cache entry exceeding max_total_bytes fails closed without allocating heap
+        EntailmentCacheConfig smallCap = new EntailmentCacheConfig(
+                true, cacheDir, "PROTEGE_MCP_TEST_CACHE_KEY", null, 64, 65_536L);
+        EncryptedEntailmentCache cappedCache = new EncryptedEntailmentCache(dir, smallCap, keyProvider);
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(newest.toFile(), "rw")) {
+            raf.setLength(smallCap.maxTotalBytes() + 1L);
+        }
+        EntailmentCacheException oversized = assertThrows(EntailmentCacheException.class,
+                () -> cappedCache.get(keyName));
+        assertEquals("cache_entry_too_large", oversized.code());
     }
 
     private static final class CountingReasonerFactory implements OWLReasonerFactory {

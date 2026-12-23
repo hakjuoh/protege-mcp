@@ -193,7 +193,11 @@ public final class ReleaseBundleService {
                         + "is missing or not a regular file: " + root.relativize(mapPath));
             }
             if (present) {
-                byte[] bytes = java.nio.file.Files.readAllBytes(mapPath);
+                byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                        mapPath,
+                        io.github.hakjuoh.protege_mcp.sssom.SssomParser.MAX_BYTES,
+                        false,
+                        "Canonical SSSOM store (" + root.relativize(mapPath) + ")");
                 var store = new io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore(root, mapPath);
                 var snap = store.read(
                         io.github.hakjuoh.protege_mcp.sssom.SssomValidationPolicy.structural(),

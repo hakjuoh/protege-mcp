@@ -1,5 +1,6 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import io.github.hakjuoh.protege_mcp.core.io.BoundedFiles;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
@@ -52,7 +53,7 @@ public final class ProjectPolicyMembershipService {
             throw new IllegalArgumentException("Only regular files inside the project can be managed.");
         }
         String relative = root.relativize(target).toString().replace('\\', '/');
-        byte[] before = Files.readAllBytes(policy.path());
+        byte[] before = readPolicyBytes(policy.path());
         ProjectPolicy current = ProjectPolicyLoader.load(policy.path(), target);
         if (!current.valid() || !policy.digest().equals(current.digest())) {
             throw new IOException("Project policy changed before membership could be updated.");
@@ -123,7 +124,7 @@ public final class ProjectPolicyMembershipService {
     private static void replaceAtomically(Path target, Path projectDocument, byte[] expected,
             byte[] replacement)
             throws IOException {
-        if (!java.util.Arrays.equals(expected, Files.readAllBytes(target))) {
+        if (!java.util.Arrays.equals(expected, readPolicyBytes(target))) {
             throw new IOException("Project policy changed before membership could be updated.");
         }
         Path temp = Files.createTempFile(target.getParent(), ".project-membership-", ".yaml");
@@ -137,7 +138,7 @@ public final class ProjectPolicyMembershipService {
             if (!candidate.valid()) {
                 throw new IOException("Updated project policy is invalid: " + candidate.issues());
             }
-            if (!java.util.Arrays.equals(expected, Files.readAllBytes(target))) {
+            if (!java.util.Arrays.equals(expected, readPolicyBytes(target))) {
                 throw new IOException("Project policy changed while membership was being updated.");
             }
             try {
@@ -150,5 +151,10 @@ public final class ProjectPolicyMembershipService {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    private static byte[] readPolicyBytes(Path path) throws IOException {
+        return BoundedFiles.readBounded(path, ProjectPolicyLoader.MAX_POLICY_BYTES, false,
+                "Project policy");
     }
 }

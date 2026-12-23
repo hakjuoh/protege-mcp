@@ -12,11 +12,15 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.github.hakjuoh.protege_mcp.contracts.FindingSeverity;
 import io.github.hakjuoh.protege_mcp.contracts.GateResult;
 import io.github.hakjuoh.protege_mcp.contracts.StageResult;
 import io.github.hakjuoh.protege_mcp.contracts.StageStatus;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
+import io.github.hakjuoh.protege_mcp.sssom.SssomParser;
 
 class ReleaseBundleServiceTest {
 
@@ -96,6 +100,59 @@ class ReleaseBundleServiceTest {
             assertThrows(IllegalArgumentException.class,
                     () -> request(null, null, path), path);
         }
+    }
+
+    @Test
+    void collectOptInArtifactsRejectsOversizedSssomStoreWithoutUnboundedRead(@TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Files.createDirectories(dir.resolve(".protege-mcp"));
+        java.nio.file.Files.writeString(dir.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n<https://example.org/ont> a owl:Ontology .\n");
+        java.nio.file.Files.writeString(dir.resolve("ro-crate-metadata.json"), """
+                {
+                  "@context": "https://w3id.org/ro/crate/1.1/context",
+                  "@graph": [
+                    {"@id": "ro-crate-metadata.json", "@type": "CreativeWork", "about": {"@id": "./"}, "conformsTo": {"@id": "https://w3id.org/ro/crate/1.1"}},
+                    {"@id": "./", "@type": "Dataset", "name": "Rel", "description": "Rel", "datePublished": "2026-12-09", "license": "https://creativecommons.org/licenses/by/4.0/", "identifier": "rel", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
+                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/", "@type": "CreativeWork", "name": "Profile"},
+                    {"@id": "ontology.ttl", "@type": "File", "encodingFormat": "text/turtle", "about": {"@id": "https://example.org/ont"}},
+                    {"@id": "https://example.org/ont", "@type": "Dataset", "conformsTo": {"@id": "https://www.w3.org/TR/owl2-overview/"}}
+                  ]
+                }
+                """);
+        java.nio.file.Path policyPath = dir.resolve(".protege-mcp/project.yaml");
+        java.nio.file.Files.writeString(policyPath, """
+                plugin_version: '>=0.9.0'
+                project_id: rel
+                root_ontology: https://example.org/ont
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  root_artifact: ontology.ttl
+                  metadata:
+                    format: ro-crate-1.1
+                    path: ro-crate-metadata.json
+                  canonicalization:
+                    algorithm: RDFC-1.0
+                    hash: SHA-256
+                    scope: root-ontology
+                validation:
+                  required_stages: [interoperability]
+                release:
+                  include_mappings: true
+                """);
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
+        org.junit.jupiter.api.Assertions.assertTrue(policy.valid(), () -> policy.issues().toString());
+        java.nio.file.Path mapPath = dir.resolve(".protege-mcp/mappings.sssom.tsv");
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(mapPath.toFile(), "rw")) {
+            raf.setLength(SssomParser.MAX_BYTES + 1L);
+        }
+
+        java.io.IOException thrown = assertThrows(java.io.IOException.class,
+                () -> ReleaseBundleService.collectOptInArtifacts(policy, null, null));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                thrown.getMessage().contains("mappings.sssom.tsv")
+                        && thrown.getMessage().contains("exceeds the maximum allowed size"),
+                thrown::getMessage);
     }
 
     private static ReleaseBundleService.Request request(Map<String, Object> baseline,

@@ -41,6 +41,8 @@ import org.apache.jena.shacl.ShaclValidator;
 import org.apache.jena.shacl.ValidationReport;
 import org.apache.jena.sys.JenaSystem;
 
+import io.github.hakjuoh.protege_mcp.core.io.BoundedFiles;
+
 /** Offline SHACL validation and QC-stage projection shared by plugin and headless adapters. */
 public final class ShaclValidationService {
 
@@ -234,13 +236,8 @@ public final class ShaclValidationService {
                         shapesText.getBytes(StandardCharsets.UTF_8)), DATA_BASE, Lang.TURTLE);
             } else {
                 Path path = localShapesPath(shapesPath);
-                Lang lang = RDFLanguages.filenameToLang(path.getFileName().toString(), Lang.TURTLE);
-                try (InputStream input = Files.newInputStream(path)) {
-                    RDFDataMgr.read(shapes, input, DATA_BASE, lang);
-                } catch (IOException error) {
-                    throw new ValidationException("Could not read shapes_path '" + shapesPath
-                            + "': " + message(error));
-                }
+                readBoundedShapesFile(shapes, path, MAX_POLICY_SHAPE_BYTES,
+                        "SHACL shapes_path '" + shapesPath + "'");
             }
         } catch (RiotException error) {
             throw new ValidationException("Could not parse the SHACL shapes graph: "
@@ -256,13 +253,16 @@ public final class ShaclValidationService {
             if (!Files.isRegularFile(path)) {
                 throw new ValidationException("Policy SHACL path is not a readable file: " + path);
             }
+            final long remaining;
             try {
                 long size = Files.size(path);
-                total = Math.addExact(total, size);
-                if (size > MAX_POLICY_SHAPE_BYTES || total > MAX_POLICY_SHAPES_TOTAL_BYTES) {
+                long nextTotal = Math.addExact(total, size);
+                if (size > MAX_POLICY_SHAPE_BYTES || nextTotal > MAX_POLICY_SHAPES_TOTAL_BYTES) {
                     throw new ValidationException("Policy SHACL assets exceed the size limit "
                             + "(16 MiB per file, 64 MiB total): " + path);
                 }
+                remaining = Math.min(MAX_POLICY_SHAPE_BYTES, MAX_POLICY_SHAPES_TOTAL_BYTES - total);
+                total = nextTotal;
             } catch (IOException error) {
                 throw new ValidationException("Could not inspect SHACL shapes file " + path
                         + ": " + message(error));
@@ -270,18 +270,23 @@ public final class ShaclValidationService {
                 throw new ValidationException(
                         "Policy SHACL asset sizes overflowed the validation limit.");
             }
-            Lang lang = RDFLanguages.filenameToLang(path.getFileName().toString(), Lang.TURTLE);
-            try (InputStream input = Files.newInputStream(path)) {
-                RDFDataMgr.read(shapes, input, DATA_BASE, lang);
-            } catch (RiotException error) {
-                throw new ValidationException("Could not parse SHACL shapes file " + path
-                        + ": " + message(error));
-            } catch (IOException error) {
-                throw new ValidationException("Could not read SHACL shapes file " + path
-                        + ": " + message(error));
-            }
+            readBoundedShapesFile(shapes, path, remaining, "Policy SHACL shapes file " + path);
         }
         return shapes;
+    }
+
+    private static void readBoundedShapesFile(Model shapes, Path path, long maxBytes, String label) {
+        Lang lang = RDFLanguages.filenameToLang(path.getFileName().toString(), Lang.TURTLE);
+        try (InputStream input = BoundedFiles.openBoundedStream(path, maxBytes, true, label)) {
+            RDFDataMgr.read(shapes, input, DATA_BASE, lang);
+        } catch (BoundedFiles.FileTooLargeException error) {
+            throw new ValidationException(label + " exceeds the SHACL size limit "
+                    + "(16 MiB per file, 64 MiB total): " + path);
+        } catch (RiotException error) {
+            throw new ValidationException("Could not parse " + label + ": " + message(error));
+        } catch (IOException error) {
+            throw new ValidationException("Could not read " + label + ": " + message(error));
+        }
     }
 
     private static Path localShapesPath(String shapesPath) {

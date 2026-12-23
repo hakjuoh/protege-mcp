@@ -93,7 +93,15 @@ public final class EncryptedEntailmentCache {
         }
         byte[] keyBytes = keyProvider.resolveKey(config);
         try {
-            byte[] fileBytes = Files.readAllBytes(entry);
+            byte[] fileBytes;
+            try {
+                fileBytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                        entry, config.maxTotalBytes(), false, "Entailment cache entry");
+            } catch (io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.FileTooLargeException tooLarge) {
+                throw new EntailmentCacheException("cache_entry_too_large",
+                        "Entailment cache entry exceeds max_total_bytes ("
+                                + config.maxTotalBytes() + " bytes).");
+            }
             return Optional.of(decrypt(fileBytes, keyBytes, cacheKey));
         } finally {
             Arrays.fill(keyBytes, (byte) 0);
