@@ -118,7 +118,7 @@ class HeadlessParityStdioTest {
 
             req.println("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
             JsonNode listed = JSON.readTree(resp.readLine());
-            assertEquals(49, listed.path("result").path("tools").size());
+            assertEquals(58, listed.path("result").path("tools").size());
             Set<String> names = new LinkedHashSet<>();
             listed.path("result").path("tools").forEach(n -> names.add(n.path("name").asText()));
             assertTrue(names.contains("add_competency_question"));

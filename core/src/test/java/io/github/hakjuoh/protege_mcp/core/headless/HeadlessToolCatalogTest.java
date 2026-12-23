@@ -16,7 +16,16 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(49, HeadlessToolCatalog.definitions().size());
+        assertEquals(58, HeadlessToolCatalog.definitions().size());
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("analyze_cq_coverage"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("scaffold_abox_fixture"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("add_test_suite"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("add_conflict_suite"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("validate_fol_alignment"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("diagnose_missing_inference"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("simulate_framework_merge"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("preview_bridge_module"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("compile_bridge_module"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("semantic_diff"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("update_mapping_set_metadata"));
