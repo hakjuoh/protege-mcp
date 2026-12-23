@@ -100,16 +100,21 @@ class ReasonerToolsCoverageTest {
 
     @Test
     void explanationsSchemaKeepsBaseAxiomProperties() throws Throwable {
-        Map<String, Object> base = McpCatalog.get().tool("add_axiom").inputSchema();
         @SuppressWarnings("unchecked")
-        Map<String, Object> baseProps = (Map<String, Object>) base.get("properties");
+        Map<String, Object> applyProps = (Map<String, Object>)
+                McpCatalog.get().tool("apply_changes").inputSchema().get("properties");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> opItem = (Map<String, Object>)
+                ((Map<String, Object>) applyProps.get("operations")).get("items");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> baseProps = (Map<String, Object>) opItem.get("properties");
 
         Map<String, Object> schema = explanationSchema();
         @SuppressWarnings("unchecked")
         Map<String, Object> props = (Map<String, Object>) schema.get("properties");
 
         for (String key : baseProps.keySet()) {
-            if (!"strict".equals(key)) {
+            if (!"op".equals(key) && !"ontology".equals(key)) {
                 assertTrue(props.containsKey(key), "base axiom property retained: " + key);
             }
         }

@@ -217,14 +217,25 @@ errored required stage is `gate=error` and takes precedence over a separate fail
 The v2-only `provider_evidence` stage is recognized by the strict policy workflow on every QC surface.
 The external-provider executors serve the explicit external-term tools; they do not make provider evidence an
 automatic QC stage. Requiring `provider_evidence` therefore fails closed with
-`provider_evidence_unavailable` on the current execution surfaces. It is never scheduled by default and is
-not added to the fixed `run_qc_suite` eight-stage request vocabulary.
+`provider_evidence_unavailable` on the current execution surfaces. It is never scheduled by default.
+When invoked with ad-hoc stage arguments (`stages`, `required_stages`, `owl_profile`, `invariants`,
+`shacl_shapes`/`shacl_shapes_path`, or inline governance options) and no `policy_path`, `run_project_qc`
+executes the same isolated multi-stage QC pipeline without requiring a checked-in `project.yaml`.
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `policy_path` | string | no | discovered | Explicit local policy path. |
+| `stages` | array | no | — | Ad-hoc QC stages (`reasoner`, `profile`, `governance`, `structural`, `invariants`, `cqs`, `shacl`) when running without `policy_path`. |
+| `required_stages` | array | no | — | Ad-hoc stages that must complete without skipping. |
+| `error_on_missing_required` | boolean | no | false | Treat missing required ad-hoc stages as `gate=error`. |
+| `fail_on` | string | no | `error` | Ad-hoc gate severity: `none` \| `warn` \| `error`. |
+| `owl_profile` | string | no | `DL` | Ad-hoc OWL 2 profile (`DL`, `EL`, `QL`, `RL`, or `none`/`Full`). |
+| `invariants` | array | no | — | Ad-hoc SPARQL invariants (`SELECT`/`ASK` forbidden patterns). |
+| `shacl_shapes` / `shacl_shapes_path` | string | no | — | Ad-hoc SHACL shapes graph (inline Turtle or local file path). |
+| `required_namespaces` / `iri_pattern` / `required_annotations` / `check_ownership` | mixed | no | — | Inline governance stage controls. |
+| `timeout_ms` | integer | no | 120000 | Time budget for ad-hoc isolated stages. |
 | `limit` | integer | no | 25 | Samples per stage (0–10000). |
 | `graph_mode` | string | no | `auto` | CQ/SHACL graph mode: `auto` \| `asserted` \| `entailed` \| `both`. |
 | `obfuscate` | boolean | no | false | Strip private ABox/instance values, literals, and local paths from reports while preserving CQ IDs, texts, counts, and verdicts. |
@@ -264,71 +275,8 @@ not added to the fixed `run_qc_suite` eight-stage request vocabulary.
   resolved default lockfile does not exist reports `{verified: false, skipped: true, path,
   lockfile_source, note}` without gating, while `required` makes exactly that state an
   `imports.lock_missing` error finding.
-- `surface`: `run_project_qc` (or `run_qc_suite` when invoked through its `policy_path` compatibility entry).
+- `surface`: `run_project_qc`.
 - `errors`: structured policy/configuration errors when validation cannot start.
-
----
-
-## `run_qc_suite`
-
-One aggregate quality-control gate that composes every stage over **one isolated shared snapshot** and
-collapses them to a single verdict. The selected reasoner's exact Protégé plugin configuration and buffering
-mode are captured with the ontology; QC does not classify or query the live reasoner.
-Stages (default `reasoner` + `profile` + `structural`): `interoperability` (policy mode only: validated
-RO-Crate plus the W3C RDFC-1.0 root-dataset identity), `reasoner`
-(consistency + no unsatisfiable classes), `profile` (OWL 2 profile conformance — gated on the violations
-the active ontology OWNS, including ontology-header violations OWLAPI reports without a backing axiom;
-violations inherited from imports are surfaced as `imported_violations` context only), `structural`
-(`validate_ontology`'s 11 built-in modelling-quality checks — only `warn`/`error` findings gate;
-in strict policy mode, any of the 28 opt-in smells listed in `validation.structural.severity_overrides`
-also run; see [QC checks & smells](qc-checks.html)), `invariants`
-(`verify_ontology`-style SPARQL invariants — pass them in `invariants`), `cqs` (the competency-question
-suite), `governance` (IRI/annotation/import-layering policy), and `shacl` (validate against the SHACL shapes in `shacl_shapes` / `shacl_shapes_path`). A stage
-whose backing data is absent (no selected reasoner, no invariants, no CQs, no SHACL shapes) is
-**skipped with a reason, never an error**; the overall `gate` is the
-worst *ran* stage versus `fail_on`. Legacy calls retain that behavior. Supplying `policy_path` delegates to
-the strict `run_project_qc` semantics; `required_stages` / `error_on_missing_required` also opt an inline
-call into missing-required-to-error behavior.
-
-*Read-only.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `stages` | array | no | `["reasoner","profile","structural"]` | Subset of `interoperability`, `reasoner`, `profile`, `governance`, `structural`, `invariants`, `cqs`, `shacl`. `interoperability` needs a validated `policy_path`. |
-| `required_stages` | array | no | — | Stages that must complete; they are scheduled even when absent from `stages`. |
-| `error_on_missing_required` | boolean | no | false | Treat all requested stages (or `required_stages`) as required and return `gate=error` if one cannot run. |
-| `policy_path` | string | no | — | Use strict project-policy discovery/assets/QC. |
-| `owl_profile` | string | no | `DL` | OWL 2 profile for the `profile` stage: `DL` \| `EL` \| `QL` \| `RL`. Pass `none` or `Full` to skip the `profile` stage (reported as a skipped stage, not an error). |
-| `invariants` | array | no | — | Invariants for the `invariants` stage (same shape as `verify_ontology`'s `queries[]`). |
-| `shacl_shapes` | string | no | — | SHACL shapes graph as Turtle (inline) for the `shacl` stage. |
-| `shacl_shapes_path` | string | no | — | Local file path to a SHACL shapes document for the `shacl` stage. |
-| `required_namespaces` / `iri_pattern` / `required_annotations` / `check_ownership` | mixed | no | — | Inline `governance` stage controls. |
-| `fail_on` | string | no | `error` | Gate severity: `none` \| `warn` \| `error`. |
-| `limit` | integer | no | 25 | Max samples per check. |
-| `timeout_ms` | integer | no | 120000 | Time budget for isolated reasoning, SPARQL, and SHACL stages. |
-| `lock_mode` | string | no | `ignore` | Request-level import-lock verification, honored on the strict policy branch (with `policy_path`) with exactly the `run_project_qc` semantics. The inline branch performs no lock verification, so it refuses `verify`/`required` with an explicit error directing the caller to `policy_path`/`run_project_qc` — never a silent pass — and rejects invalid values. |
-
-**Returns**
-
-- `gate`: string, `"pass"` or `"fail"` (the worst *ran* stage vs `fail_on`).
-- `fail_on`: string, the effective gate severity.
-- `stages_ran`: integer, how many stages actually ran.
-- `stages`: array, per-stage `{stage, ran, verdict?, findings_summary?, reason?}` (`verdict` is
-  `pass`/`info`/`warn`/`fail` when it ran; `reason` explains a skip). Strict mode additively returns
-  `policy_loaded`, `semantic_fingerprint`, `required_stages`, `stages_skipped`, `findings`, `artifacts`,
-  `fingerprint_stability`, `release_stable`, `reasoner`, `snapshot_consistent`, `validation_snapshot`, and `details`, and each stage gains
-  `required` + `status`. The `reasoner` stage's
-  `findings_summary` may carry a `warning` when the ontology has SWRL rules the selected reasoner
-  silently ignores (ELK) — surfaced, deliberately **not** gated (an ELK + SWRL setup can be
-  intentional, but a pass must never read as "the rules were checked").
-
-**Example**
-
-```json
-{ "stages": ["reasoner", "profile", "structural", "cqs"], "owl_profile": "EL", "fail_on": "warn" }
-```
 
 ---
 

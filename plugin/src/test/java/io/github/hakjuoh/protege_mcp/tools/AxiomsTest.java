@@ -211,7 +211,7 @@ class AxiomsTest {
     // ================================================================== build(): class axioms
 
     private static Map<String, Object> axiomSchema() {
-        return McpCatalog.get().tool("add_axiom").inputSchema();
+        return McpCatalog.get().tool("get_explanations").inputSchema();
     }
 
     @Test

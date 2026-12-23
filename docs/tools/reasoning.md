@@ -220,7 +220,7 @@ If no reasoner is selected, or it has not produced results yet, the tool returns
 
 ---
 
-## `get_inferred_superclasses`
+## `get_inferred_relations`
 
 Reads an inferred relation for a class or individual from the reasoner: superclasses, subclasses, equivalent classes, the types of an individual, or the instances of a class. Reach for it to walk the inferred hierarchy after classification.
 
@@ -292,59 +292,6 @@ If no reasoner is selected, or it has not produced results yet, the tool returns
 
 ---
 
-## `explain_entailment`
-
-Checks whether a structured axiom is entailed by the active reasoner and returns a plain `true`/`false`. Reach for it to confirm a specific inference; use `get_explanations` to see the justifications behind it. The axiom is built from the same structured `axiom_type` + operand arguments as `add_axiom`.
-
-*Read-only.* Requires a reasoner that has produced results.
-
-**Arguments**
-
-The full axiom schema (same operands as `add_axiom`). `axiom_type` is required; the remaining operands depend on which type you choose. Class operands accept names, IRIs, or Manchester-syntax class expressions.
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `axiom_type` | string | yes | — | One of the supported axiom types (e.g. `subclass_of`, `class_assertion`, `object_property_assertion`, …). |
-| `sub` | string | no | — | `subclass_of`: subclass — name, IRI or Manchester class expression. |
-| `super` | string | no | — | `subclass_of`: superclass — name, IRI or Manchester class expression. |
-| `classes` | string[] | no | — | `equivalent_classes` / `disjoint_classes` / `disjoint_union`: classes. |
-| `class` | string | no | — | `class_assertion` / `disjoint_union` / `has_key`: class. |
-| `individual` | string | no | — | `class_assertion`: individual IRI/name. |
-| `individuals` | string[] | no | — | `same_individual` / `different_individuals`: individual IRI/name list. |
-| `property` | string | no | — | `*_property_assertion` / property characteristic / `sub_*_property_of` / `*_property_domain`\|`range` / `annotation_*` / `has_key` seed: property IRI/name. |
-| `properties` | string[] | no | — | `equivalent_`/`disjoint_object`\|`data_properties`: property list; `has_key`: object/data property list. |
-| `super_property` | string | no | — | `sub_object_property_of` / `sub_data_property_of` / `sub_property_chain_of` / `sub_annotation_property_of`: super property IRI/name. |
-| `chain` | string[] | no | — | `sub_property_chain_of`: ordered object property IRI/name list. |
-| `inverse_property` | string | no | — | `inverse_object_properties`: inverse object property IRI/name. |
-| `subject` | string | no | — | `*_property_assertion` / `annotation_assertion`: subject IRI/name. |
-| `object` | string | no | — | `object_property_assertion` / `negative_object_property_assertion`: object individual IRI/name. |
-| `value` | string | no | — | `data_property_assertion` / `annotation_assertion`: literal value. |
-| `value_iri` | string | no | — | `annotation_assertion`: IRI-valued annotation (alternative to `value`). |
-| `lang` | string | no | — | `data_property_assertion` / `annotation_assertion`: optional language tag. |
-| `datatype` | string | no | — | `data_property_assertion` / `annotation_assertion`: optional datatype IRI/name; `datatype_definition`: defined datatype. |
-| `entity` | string | no | — | `declaration`: entity IRI/name. |
-| `entity_type` | string | no | — | `declaration`: `class` \| `object_property` \| `data_property` \| `annotation_property` \| `individual` \| `datatype`. |
-| `domain` | string | no | — | `object_property_domain` / `data_property_domain`: domain class expression; `annotation_property_domain`: domain IRI. |
-| `range` | string | no | — | `object_property_range`: range class expression; `data_property_range` / `datatype_definition`: datatype IRI/name or Manchester data range; `annotation_property_range`: range IRI. |
-| `annotations` | array | no | — | Optional axiom annotations (array of `{property, value \| value_iri, lang, datatype}`). |
-| `diagnose_missing` | boolean | no | `false` | When `entailed=false`, run AST/closure missing-entailment diagnostics (`SubClassOf`, `ClassAssertion`, `EquivalentClasses`) reporting `lacks_equivalent_definition`, `owa_blockers[]`, `missing_conjuncts[]`, and `property_gaps[]`. |
-
-**Returns**
-
-- `entailed`: boolean — whether the reasoner entails the axiom.
-- `axiom`: object `{axiom_type, rendering}` — the axiom that was checked.
-- `missing_entailment_diagnosis`: object — present when `diagnose_missing=true` and `entailed=false`; reports `lacks_equivalent_definition` (boolean), `owa_blockers[]` (`ObjectAllValuesFrom`, `ObjectComplementOf`, `ObjectMaxCardinality`, `DataAllValuesFrom`), `missing_conjuncts[]`, and `property_gaps[]` (missing `inverseOf`, `subPropertyOf`, or domain/range mismatch).
-
-If no reasoner is selected, or it has not produced results yet, the tool returns an error object `{error}`. Over an **inconsistent** ontology it returns a pointed error directing to `explain_inconsistency` (an inconsistent ontology entails everything, and reasoners refuse such queries).
-
-**Example**
-
-```json
-{ "axiom_type": "subclass_of", "sub": "Dog", "super": "Animal" }
-```
-
----
-
 ## `diagnose_missing_inference`
 
 Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed.
@@ -357,7 +304,7 @@ Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `axiom_type` | string | yes | — | `subclass_of`, `equivalent_classes`, `class_assertion`, `object_property_assertion`, or `data_property_assertion`. |
-| `sub`, `super`, `classes`, `class`, `individual`, `property`, `subject`, `object`, `value`, `datatype`, `lang` | — | conditional | — | Target axiom arguments matching `add_axiom` / `explain_entailment`. |
+| `sub`, `super`, `classes`, `class`, `individual`, `property`, `subject`, `object`, `value`, `datatype`, `lang` | — | conditional | — | Target axiom arguments matching `preview_change_set` / `get_explanations`. |
 | `max_candidates` | integer | no | `6` | Maximum candidate repairs to test in isolated reasoners (1–15). |
 | `timeout_ms` | integer | no | `60000` | Abduction budget in milliseconds. |
 
@@ -387,16 +334,17 @@ Axiom types with minimal justifications: `subclass_of`, `equivalent_classes`, `d
 
 **Arguments**
 
-The full axiom schema (same operands as `explain_entailment` / `add_axiom` — see that table), plus the two explanation-search knobs below:
+The full axiom schema (see [Axiom types](axiom-types.html)), plus the explanation-search knobs below:
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `axiom_type` | string | yes | — | The axiom type to explain (plus the type-specific operands from the axiom schema). |
+| `include_justifications` | boolean | no | `true` | When `false`, perform a fast entailment check (`{axiom, entailed}` + optional `missing_entailment_diagnosis`) without computing minimal justifications. |
 | `max` | integer | no | `3` | Maximum number of justifications to compute (`0` = all). Used only for the justification path. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms for the explanation search. |
 | `include_derivation_steps` | boolean | no | `false` | Attach a dependency-ordered causal derivation chain (`derivation_steps[]`) with structured `role` tags (`premise`, `subclass_chain`, `equivalence_unfolding`, `domain_range_inference`, `existential_propagation`, `property_chain`, `disjointness_clash`, `assertion`). |
 | `include_repair_candidates` | boolean | no | `false` | Compute bounded minimal hitting-set repair plans (`plan_size <= 3`, top 10 plans) across all returned justifications, ranked with owned active-ontology axioms first and lowest `blast_radius` first. |
-| `diagnose_missing` | boolean | no | `false` | When `entailed=false`, attach `missing_entailment_diagnosis` (same AST diagnostics as `explain_entailment`). |
+| `diagnose_missing` | boolean | no | `false` | When `entailed=false`, attach `missing_entailment_diagnosis`. |
 
 **Returns**
 

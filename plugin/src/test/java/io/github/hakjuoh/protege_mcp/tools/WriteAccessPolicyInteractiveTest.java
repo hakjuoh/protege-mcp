@@ -87,7 +87,7 @@ class WriteAccessPolicyInteractiveTest {
 
             ToolRegistry registry = new ToolRegistry();
             WriteTools.register(registry, ctx);
-            SyncToolSpecification createClass = findTool(registry.build(), "create_class");
+            SyncToolSpecification createEntity = findTool(registry.build(), "create_entity");
 
             AuthenticatedPrincipal turn1 = new AuthenticatedPrincipal(
                     1, "assistant:claude", "assistant-w1-conv1", "Assistant",
@@ -95,31 +95,32 @@ class WriteAccessPolicyInteractiveTest {
             McpSyncServerExchange exTurn1 = exchange(turn1);
 
             // DENY fails closed without hitting legacy confirmer.
-            CallToolResult denied = createClass.callHandler().apply(
-                    exTurn1, new CallToolRequest("create_class", Map.of("name", "DeniedClass")));
+            CallToolResult denied = createEntity.callHandler().apply(
+                    exTurn1, new CallToolRequest("create_entity", Map.of(
+                            "entity_type", "class", "name", "DeniedClass")));
             assertTrue(Boolean.TRUE.equals(denied.isError()));
             assertEquals(1, promptCalls.get());
             assertEquals(0, legacyConfirmerCalls.get());
 
             // ALLOW_ONCE succeeds once and re-prompts on next call.
             nextDecision.set(InteractivePromptGateway.WriteDecision.ALLOW_ONCE);
-            CallToolResult once1 = createClass.callHandler().apply(
-                    exTurn1, new CallToolRequest("create_class", Map.of(
-                            "name", "OnceA", "iri", "https://example.org/ont#OnceA")));
+            CallToolResult once1 = createEntity.callHandler().apply(
+                    exTurn1, new CallToolRequest("create_entity", Map.of(
+                            "entity_type", "class", "name", "OnceA", "iri", "https://example.org/ont#OnceA")));
             assertFalse(Boolean.TRUE.equals(once1.isError()), () -> String.valueOf(once1.content()));
             assertEquals(2, promptCalls.get());
 
             // ALLOW_TURN succeeds and suppresses prompt for remaining writes in the same turn.
             nextDecision.set(InteractivePromptGateway.WriteDecision.ALLOW_TURN);
-            CallToolResult turnAllow = createClass.callHandler().apply(
-                    exTurn1, new CallToolRequest("create_class", Map.of(
-                            "name", "TurnA", "iri", "https://example.org/ont#TurnA")));
+            CallToolResult turnAllow = createEntity.callHandler().apply(
+                    exTurn1, new CallToolRequest("create_entity", Map.of(
+                            "entity_type", "class", "name", "TurnA", "iri", "https://example.org/ont#TurnA")));
             assertFalse(Boolean.TRUE.equals(turnAllow.isError()));
             assertEquals(3, promptCalls.get());
 
-            CallToolResult turnSkipped = createClass.callHandler().apply(
-                    exTurn1, new CallToolRequest("create_class", Map.of(
-                            "name", "TurnB", "iri", "https://example.org/ont#TurnB")));
+            CallToolResult turnSkipped = createEntity.callHandler().apply(
+                    exTurn1, new CallToolRequest("create_entity", Map.of(
+                            "entity_type", "class", "name", "TurnB", "iri", "https://example.org/ont#TurnB")));
             assertFalse(Boolean.TRUE.equals(turnSkipped.isError()));
             assertEquals(3, promptCalls.get());
 
@@ -129,14 +130,16 @@ class WriteAccessPolicyInteractiveTest {
                     Set.of(Capability.ONTOLOGY_CURATE.value()), "grant-turn-2");
             McpSyncServerExchange exTurn2 = exchange(turn2);
             nextDecision.set(InteractivePromptGateway.WriteDecision.DENY);
-            CallToolResult turn2Denied = createClass.callHandler().apply(
-                    exTurn2, new CallToolRequest("create_class", Map.of("name", "Turn2Denied")));
+            CallToolResult turn2Denied = createEntity.callHandler().apply(
+                    exTurn2, new CallToolRequest("create_entity", Map.of(
+                            "entity_type", "class", "name", "Turn2Denied")));
             assertTrue(Boolean.TRUE.equals(turn2Denied.isError()));
             assertEquals(4, promptCalls.get());
 
             nextDecision.set(InteractivePromptGateway.WriteDecision.TIMED_OUT);
-            CallToolResult turn2Timeout = createClass.callHandler().apply(
-                    exTurn2, new CallToolRequest("create_class", Map.of("name", "Turn2Timeout")));
+            CallToolResult turn2Timeout = createEntity.callHandler().apply(
+                    exTurn2, new CallToolRequest("create_entity", Map.of(
+                            "entity_type", "class", "name", "Turn2Timeout")));
             assertTrue(Boolean.TRUE.equals(turn2Timeout.isError()));
             assertTrue(turn2Timeout.content().toString().contains("timed out"),
                     "timeout must be distinguished from user denial: " + turn2Timeout.content());

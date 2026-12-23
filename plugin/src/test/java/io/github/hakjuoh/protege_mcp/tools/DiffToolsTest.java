@@ -151,10 +151,10 @@ class DiffToolsTest {
         var registry = new ToolRegistry();
         DiffTools.register(registry, ctx);
         var diffTool = registry.build().stream()
-                .filter(s -> "diff_ontologies".equals(s.tool().name())).findFirst().orElseThrow();
+                .filter(s -> "semantic_diff".equals(s.tool().name())).findFirst().orElseThrow();
 
         var res = diffTool.callHandler().apply(ToolTestExchange.localAdmin(),
-                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("diff_ontologies",
+                new io.modelcontextprotocol.spec.McpSchema.CallToolRequest("semantic_diff",
                         java.util.Map.of("right_document", fileACopy.toString(),
                                 "include_imports", true)));
         assertFalse(Boolean.TRUE.equals(res.isError()), () -> String.valueOf(res.content()));

@@ -216,7 +216,7 @@ public final class ToolSchemaValidator {
             if (!seen.add(field.textValue())) {
                 throw invalid(path + ".required contains duplicate '" + field.textValue() + "'");
             }
-            if (properties == null || !properties.isObject() || !properties.has(field.textValue())) {
+            if (type != null && (properties == null || !properties.isObject() || !properties.has(field.textValue()))) {
                 throw invalid(path + ".required names missing property '" + field.textValue() + "'");
             }
         }
@@ -331,7 +331,8 @@ public final class ToolSchemaValidator {
     private static void requireTypedNode(JsonNode schema, String path) {
         boolean constrained = schema.has("type") || schema.has("enum") || schema.has("const")
                 || schema.has("allOf") || schema.has("anyOf") || schema.has("oneOf")
-                || schema.has("not") || schema.has("contains");
+                || schema.has("not") || schema.has("contains")
+                || schema.has("required") || schema.has("properties");
         if (!constrained) {
             throw invalid(path + " must declare a type or a constraining composition");
         }

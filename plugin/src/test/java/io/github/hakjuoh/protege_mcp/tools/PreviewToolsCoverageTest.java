@@ -223,8 +223,9 @@ class PreviewToolsCoverageTest {
         assertTrue(itemProps.containsKey("op"), "op property injected into item schema");
         Map<String, Object> op = (Map<String, Object>) itemProps.get("op");
         assertEquals("string", op.get("type"), "op is a string property");
-        assertEquals("add (default) or remove.", op.get("description"),
-                "op carries the documented description");
+        assertTrue(((String) op.get("description")).contains("add")
+                && ((String) op.get("description")).contains("remove"),
+                "op carries add/remove description");
         assertTrue(itemProps.containsKey("axiom_type"), "axiom_type is present");
         assertTrue(itemProps.containsKey("sub"), "sub is present");
     }
@@ -236,7 +237,7 @@ class PreviewToolsCoverageTest {
     }
 
     private static Map<String, Object> previewSchema() {
-        return McpCatalog.get().tool("preview_changes").inputSchema();
+        return McpCatalog.get().tool("preview_change_set").inputSchema();
     }
 
     // ------------------------------------------------------------------ preview via Axioms.build (fake mm)

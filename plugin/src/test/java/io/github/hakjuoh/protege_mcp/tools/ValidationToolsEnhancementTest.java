@@ -97,7 +97,7 @@ class ValidationToolsEnhancementTest {
 
         Map<String, Object> nextStep = (Map<String, Object>) body.get("recommended_next_step");
         assertNotNull(nextStep);
-        assertEquals("run_qc_suite", nextStep.get("tool"));
+        assertEquals("run_project_qc", nextStep.get("tool"));
         assertEquals(false, nextStep.get("policy_present"));
 
         CallToolResult closureScope = call(ctx, Map.of(
@@ -200,24 +200,24 @@ class ValidationToolsEnhancementTest {
         OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(active));
         ToolContext ctx = new ToolContext(access, new McpServerController(access));
 
-        CallToolResult allRes = callTool(ctx, "audit_modeling_quality", Map.of());
+        CallToolResult allRes = callTool(ctx, "validate_ontology", Map.of("include_quality_smells", true));
         assertFalse(Boolean.TRUE.equals(allRes.isError()));
         Map<String, Object> allBody = structured(allRes);
         assertEquals("active", allBody.get("scope"));
-        assertEquals(28, ((Number) allBody.get("checks_run")).intValue());
-        Map<String, Object> summary = (Map<String, Object>) allBody.get("summary");
-        assertNotNull(summary);
-        assertTrue(summary.containsKey("unformalized_definition_mention"),
-                "unformalized_definition_mention must be detected in default all-checks run");
+        List<Map<String, Object>> checks = (List<Map<String, Object>>) allBody.get("checks");
+        assertNotNull(checks);
+        assertTrue(checks.stream().anyMatch(c -> "unformalized_definition_mention".equals(c.get("id"))),
+                "unformalized_definition_mention must be detected with include_quality_smells=true");
 
-        CallToolResult filtered = callTool(ctx, "audit_modeling_quality",
+        CallToolResult filtered = callTool(ctx, "validate_ontology",
                 Map.of("checks", List.of("unformalized_definition_mention")));
         assertFalse(Boolean.TRUE.equals(filtered.isError()));
         Map<String, Object> filteredBody = structured(filtered);
-        assertEquals(1, ((Number) filteredBody.get("checks_run")).intValue());
-        assertEquals(1, ((Number) filteredBody.get("findings_count")).intValue());
+        List<Map<String, Object>> filteredChecks = (List<Map<String, Object>>) filteredBody.get("checks");
+        assertEquals(1, filteredChecks.size());
+        assertEquals("unformalized_definition_mention", filteredChecks.get(0).get("id"));
 
-        CallToolResult invalid = callTool(ctx, "audit_modeling_quality",
+        CallToolResult invalid = callTool(ctx, "validate_ontology",
                 Map.of("checks", List.of("nonexistent_smell_id")));
         assertTrue(Boolean.TRUE.equals(invalid.isError()),
                 "unknown smell check ids must be rejected with an actionable error");

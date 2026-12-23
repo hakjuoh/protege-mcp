@@ -87,12 +87,13 @@ class GroundingSignalToolsTest {
         Map<String, SyncToolSpecification> tools = registry.build().stream()
                 .collect(java.util.stream.Collectors.toMap(s -> s.tool().name(), s -> s));
 
-        // 1. Mint a new term via create_term
-        CallToolResult minted = tools.get("create_term").callHandler().apply(ToolTestExchange.localAdmin(),
-                new CallToolRequest("create_term", Map.of(
-                        "iri", "https://example.org/ont#Excipient",
-                        "label", "Excipient",
-                        "parents", List.of("https://example.org/ont#Material"))));
+        // 1. Mint a new term via create_terms
+        CallToolResult minted = tools.get("create_terms").callHandler().apply(ToolTestExchange.localAdmin(),
+                new CallToolRequest("create_terms", Map.of(
+                        "terms", List.of(Map.of(
+                                "iri", "https://example.org/ont#Excipient",
+                                "label", "Excipient",
+                                "parents", List.of("https://example.org/ont#Material"))))));
         assertFalse(Boolean.TRUE.equals(minted.isError()), () -> String.valueOf(minted.content()));
         @SuppressWarnings("unchecked")
         Map<String, Object> mintedJson = (Map<String, Object>) minted.structuredContent();

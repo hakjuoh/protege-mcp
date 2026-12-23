@@ -34,8 +34,8 @@ public final class InvariantQcService {
             int limit, long timeoutMs) {
         if (invariants == null || invariants.isEmpty()) {
             return new Result(QcStageExecution.skipped("invariants",
-                    "no invariants supplied — pass an 'invariants' array "
-                            + "(same shape as verify_ontology's queries[])."), Set.of());
+                    "no invariants supplied — pass an 'invariants' array to run_project_qc "
+                            + "or configure invariants in project.yaml."), Set.of());
         }
         Map<String, Object> run = run(snapshot, invariants, limit, timeoutMs, "error");
         int violations = number(run.get("violations"));
@@ -94,7 +94,7 @@ public final class InvariantQcService {
                 errors++;
                 worst = Math.max(worst, level(invariant.severity));
                 results.add(errored(invariant,
-                        "invariant rejected: verify_ontology invariants must be a SELECT "
+                        "invariant rejected: SPARQL invariants must be a SELECT "
                                 + "(whose rows are the violations) or an ASK (true = the forbidden "
                                 + "pattern is present); this one is a " + type + ". Express the check "
                                 + "as a SELECT/ASK. (CONSTRUCT/DESCRIBE remain available in "

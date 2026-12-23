@@ -30,9 +30,15 @@ public final class RefactorToolSchemas {
         List<String> required = List.of();
         switch (name) {
             case "rename_entities" -> {
-                p.put("mode", boundedEnum(List.of("search_replace", "iris_to_labels"),
-                        "Batch rename mode: search_replace (regex/substring IRI rewrite, default) "
+                p.put("mode", boundedEnum(List.of("explicit", "search_replace", "iris_to_labels"),
+                        "Rename mode: explicit (exact {entity, new_iri} pairs; auto-selected when 'renames' is supplied), "
+                                + "search_replace (regex/substring IRI rewrite, default when 'find' is supplied), "
                                 + "or iris_to_labels (move local names to label annotations and mint opaque IDs)."));
+                Map<String, Object> renamePair = new LinkedHashMap<>();
+                renamePair.put("entity", stringWithDesc(1, 2048, "Existing entity IRI or display name to rename."));
+                renamePair.put("new_iri", stringWithDesc(1, 2048, "New absolute IRI for the entity."));
+                p.put("renames", arrayWithDesc(object(renamePair, List.of("entity", "new_iri")), 500,
+                        "explicit: one or more {entity, new_iri} pairs to rename (replaces single-entity rename)."));
                 p.put("scope", boundedEnum(List.of("active", "imports_closure", "loaded"),
                         "Which ontologies to rewrite: active (default), imports_closure, or loaded."));
                 p.put("entity_types", arrayWithDesc(boundedEnum(
@@ -246,8 +252,9 @@ public final class RefactorToolSchemas {
     public static String description(String name) {
         return switch (name) {
             case "rename_entities" ->
-                    "Batch-rename multiple entities across the active ontology, its imports closure, or all loaded "
-                            + "ontologies. Supports mode='search_replace' (substring or regex IRI rewriting) and "
+                    "Rename one or more entities across the active ontology, its imports closure, or all loaded "
+                            + "ontologies. Supports mode='explicit' (renames: [{entity, new_iri}]), "
+                            + "mode='search_replace' (substring or regex IRI rewriting), and "
                             + "mode='iris_to_labels' (converting meaningful IRI local names into label annotations and "
                             + "minting sequential or UUID opaque IRIs). Pass preview=true to inspect mappings, "
                             + "collisions, and a committable ChangeSet without mutating.";

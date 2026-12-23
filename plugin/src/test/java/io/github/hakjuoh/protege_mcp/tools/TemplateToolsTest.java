@@ -667,8 +667,8 @@ class TemplateToolsTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> preflight = (Map<String, Object>) preview.get("preflight");
         assertNotNull(preflight);
-        assertTrue(String.valueOf(preflight).contains("by_annotation"),
-                () -> "governance by_annotation should be present: " + preflight);
+        assertTrue(String.valueOf(preflight).contains("annotation.definition.required"),
+                () -> "governance annotation.definition.required should be present: " + preflight);
         assertTrue(String.valueOf(preflight).contains("policy_effects"),
                 () -> "policy_effects should be present: " + preflight);
     }

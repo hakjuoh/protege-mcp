@@ -62,8 +62,8 @@ public final class ExternalTermToolSchemas {
                     + "do not repeat provider_id, query, ontologies, language, or limit."));
             Map<String, Object> schema = new LinkedHashMap<>(object(properties, List.of()));
             schema.put("oneOf", List.of(
-                    mode(properties, List.of("provider_id", "query"), "cursor"),
-                    mode(properties, List.of("cursor"), "provider_id", "query", "ontologies",
+                    mode(Map.of(), List.of("provider_id", "query"), "cursor"),
+                    mode(Map.of(), List.of("cursor"), "provider_id", "query", "ontologies",
                             "language", "limit")));
             return ImmutableJson.map(schema);
         }
@@ -92,10 +92,9 @@ public final class ExternalTermToolSchemas {
                 "term_fingerprint", "action");
         Map<String, Object> schema = new LinkedHashMap<>(object(properties, base));
         schema.put("oneOf", List.of(
-                proposalMode(properties, "reuse_iri", List.of(), "mapping", "local_entity"),
-                proposalMode(properties, "add_mapping", List.of("mapping"), "local_entity"),
-                proposalMode(properties, "mint_local_with_mapping",
-                        List.of("mapping", "local_entity"))));
+                proposalMode("reuse_iri", List.of(), "mapping", "local_entity"),
+                proposalMode("add_mapping", List.of("mapping"), "local_entity"),
+                proposalMode("mint_local_with_mapping", List.of("mapping", "local_entity"))));
         return ImmutableJson.map(schema);
     }
 
@@ -117,8 +116,8 @@ public final class ExternalTermToolSchemas {
                     List.of("provider_id", "profile", "items", "total", "returned",
                             "fetched_at", "retries", "cache_hit")));
             schema.put("oneOf", List.of(
-                    mode(properties, List.of("next_cursor", "cursor_expires_in_seconds")),
-                    mode(properties, List.of(), "next_cursor", "cursor_expires_in_seconds")));
+                    mode(Map.of(), List.of("next_cursor", "cursor_expires_in_seconds")),
+                    mode(Map.of(), List.of(), "next_cursor", "cursor_expires_in_seconds")));
             return ImmutableJson.map(schema);
         }
         if ("inspect_external_term".equals(name)) {
@@ -152,34 +151,31 @@ public final class ExternalTermToolSchemas {
                 "status", "action", "committed", "interactive_confirmation");
         Map<String, Object> schema = new LinkedHashMap<>(object(properties, base));
         schema.put("oneOf", List.of(
-                acceptanceMode(properties, "reuse_iri", "accepted", false,
+                acceptanceMode("reuse_iri", "accepted", false,
                         List.of("receipt"), "mapping", "mint_receipt", "continuation",
                         "mapping_error"),
-                acceptanceMode(properties, "add_mapping", "accepted", null,
+                acceptanceMode("add_mapping", "accepted", null,
                         List.of("mapping"), "receipt", "mint_receipt", "continuation",
                         "mapping_error"),
-                acceptanceMode(properties, "mint_local_with_mapping", "accepted", true,
+                acceptanceMode("mint_local_with_mapping", "accepted", true,
                         List.of("mapping", "mint_receipt"), "receipt", "continuation",
                         "mapping_error"),
-                acceptanceMode(properties, "mint_local_with_mapping", "partial", true,
+                acceptanceMode("mint_local_with_mapping", "partial", true,
                         List.of("mint_receipt", "continuation", "mapping_error"),
                         "receipt", "mapping")));
         return ImmutableJson.map(schema);
     }
 
-    private static Map<String, Object> acceptanceMode(Map<String, Object> properties,
+    private static Map<String, Object> acceptanceMode(
             String action, String status, Boolean committed, List<String> extras,
             String... forbidden) {
-        Map<String, Object> variant = new LinkedHashMap<>(properties);
+        Map<String, Object> variant = new LinkedHashMap<>();
         variant.put("action", Map.of("type", "string", "const", action));
         variant.put("status", Map.of("type", "string", "const", status));
         if (committed != null) {
             variant.put("committed", Map.of("type", "boolean", "const", committed));
         }
-        List<String> required = new ArrayList<>(List.of("proposal_id", "proposal_fingerprint",
-                "status", "action", "committed", "interactive_confirmation"));
-        required.addAll(extras);
-        return mode(variant, required, forbidden);
+        return mode(variant, extras, forbidden);
     }
 
     private static Map<String, Object> reuseReceipt() {
@@ -285,14 +281,9 @@ public final class ExternalTermToolSchemas {
                 List.of("provider_result", "input_identity", "action",
                         "suggested_operations", "proposal_fingerprint")));
         schema.put("oneOf", List.of(
-                proposalOutputMode(properties, "reuse_iri",
-                        operationObject(Map.of("entity_iri", absoluteIri()),
-                                List.of("entity_iri"))),
-                proposalOutputMode(properties, "add_mapping",
-                        operationObject(Map.of("mapping", mapping()), List.of("mapping"))),
-                proposalOutputMode(properties, "mint_local_with_mapping",
-                        operationObject(Map.of("entity", localEntity(), "mapping", mapping()),
-                                List.of("entity", "mapping")))));
+                proposalOutputMode("reuse_iri", List.of("entity_iri"), "mapping", "entity"),
+                proposalOutputMode("add_mapping", List.of("mapping"), "entity_iri", "entity"),
+                proposalOutputMode("mint_local_with_mapping", List.of("entity", "mapping"), "entity_iri")));
         return ImmutableJson.map(schema);
     }
 
@@ -340,18 +331,12 @@ public final class ExternalTermToolSchemas {
         return object(properties, List.of());
     }
 
-    private static Map<String, Object> operationObject(Map<String, Object> properties,
-            List<String> required) {
-        return object(properties, required);
-    }
-
-    private static Map<String, Object> proposalOutputMode(Map<String, Object> properties,
-            String action, Map<String, Object> operation) {
-        Map<String, Object> variant = new LinkedHashMap<>(properties);
+    private static Map<String, Object> proposalOutputMode(
+            String action, List<String> requiredOps, String... forbiddenOps) {
+        Map<String, Object> variant = new LinkedHashMap<>();
         variant.put("action", Map.of("type", "string", "const", action));
-        variant.put("suggested_operations", operation);
-        return object(variant, List.of("provider_result", "input_identity", "action",
-                "suggested_operations", "proposal_fingerprint"));
+        variant.put("suggested_operations", mode(Map.of(), requiredOps, forbiddenOps));
+        return mode(variant, List.of("action", "suggested_operations"));
     }
 
     private static Map<String, Object> localEntity() {
@@ -381,14 +366,10 @@ public final class ExternalTermToolSchemas {
         return ImmutableJson.map(schema);
     }
 
-    private static Map<String, Object> proposalMode(Map<String, Object> properties,
+    private static Map<String, Object> proposalMode(
             String action, List<String> operationFields, String... forbidden) {
-        Map<String, Object> variantProperties = new LinkedHashMap<>(properties);
-        variantProperties.put("action", Map.of("type", "string", "const", action));
-        List<String> required = new ArrayList<>(List.of("provider_id", "ontology", "iri",
-                "term_fingerprint", "action"));
-        required.addAll(operationFields);
-        return mode(variantProperties, required, forbidden);
+        return mode(Map.of("action", Map.of("type", "string", "const", action)),
+                operationFields, forbidden);
     }
 
     private static Map<String, Object> providerResult() {
@@ -481,17 +462,18 @@ public final class ExternalTermToolSchemas {
         return Map.copyOf(described);
     }
 
-    private static Map<String, Object> mode(Map<String, Object> properties,
+    private static Map<String, Object> mode(Map<String, Object> constraints,
             List<String> required, String... forbidden) {
         Map<String, Object> mode = new LinkedHashMap<>();
-        mode.put("type", "object");
-        mode.put("properties", properties);
-        mode.put("required", required);
+        if (!constraints.isEmpty()) {
+            mode.put("properties", constraints);
+        }
+        if (!required.isEmpty()) {
+            mode.put("required", required);
+        }
         if (forbidden.length > 0) {
-            mode.put("not", Map.of("type", "object", "properties", properties,
-                    "anyOf", java.util.Arrays.stream(forbidden)
-                    .map(field -> Map.<String, Object>of("type", "object",
-                            "properties", properties, "required", List.of(field)))
+            mode.put("not", Map.of("anyOf", java.util.Arrays.stream(forbidden)
+                    .map(field -> Map.<String, Object>of("required", List.of(field)))
                     .toList()));
         }
         return mode;

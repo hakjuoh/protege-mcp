@@ -70,7 +70,7 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 
 #### `export_grounding_signals`
 - **When to Use:** Use to export deterministic, redacted, revision-bound JSON Lines training signals from committed triage decisions, reuse proposals, and minted terms.
-- **Related Tools:** `commit_mapping_triage`, `accept_reuse_proposal`, `create_term`, `commit_change_set`.
+- **Related Tools:** `commit_mapping_triage`, `accept_reuse_proposal`, `create_terms`, `commit_change_set`.
 
 #### `inspect_imports`
 - **When to Use:** Use when diagnosing unresolved imports, inspecting modular dependencies, or verifying import closures.
@@ -123,14 +123,6 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 ---
 
 ## Documentation, Saving & Release
-
-#### `set_label`
-- **When to Use:** Use when assigning or correcting human-readable display names (`rdfs:label`) for classes and properties across languages.
-- **Related Tools:** `add_annotation`, `create_term`, `get_entity`.
-
-#### `add_annotation`
-- **When to Use:** Use when enriching entities with definitions (`skos:definition`), documentation, synonyms, or provenance annotations.
-- **Related Tools:** `set_label`, `add_ontology_annotation`, `get_entity_context`.
 
 #### `add_ontology_annotation`
 - **When to Use:** Use when documenting ontology metadata (`dcterms:title`, `rdfs:comment`, `owl:versionInfo`, `dcterms:license`) on the active ontology header.
@@ -189,12 +181,8 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 - **Related Tools:** `get_project_policy`, `write_project_policy`, `validate_project_policy`.
 
 #### `semantic_diff`
-- **When to Use:** Use to evaluate logical differences (asserted and inferred changes) between the active ontology and a baseline file before merging or releasing.
-- **Related Tools:** `diff_ontologies`, `analyze_change_impact`, `run_release_gate`.
-
-#### `diff_ontologies`
-- **When to Use:** Use when inspecting syntactic axiom differences (added, removed, modified axioms) between two ontology documents.
-- **Related Tools:** `semantic_diff`, `analyze_change_impact`, `save_ontology`.
+- **When to Use:** Use to evaluate asserted, inferred, or combined axiom differences between loaded ontologies or a baseline file before merging or releasing.
+- **Related Tools:** `analyze_change_impact`, `run_release_gate`, `save_ontology`.
 
 #### `analyze_change_impact`
 - **When to Use:** Use before applying major refactoring or deletions to evaluate ripple effects across referencing axioms and downstream terms.

@@ -37,10 +37,6 @@ class HeadlessParityToolsTest {
             HeadlessToolService service = new HeadlessToolService(
                     policyPath, new ReasonerFactory(), Clock.systemUTC());
 
-            Map<String, Object> active = exec(service, "get_active_ontology", Map.of());
-            assertEquals("https://example.org/ontology", active.get("ontology_iri"));
-            assertTrue(String.valueOf(active.get("write_protection")).contains("read-only"));
-
             Map<String, Object> summary = exec(service, "summarize_ontology",
                     Map.of("include_imports", false));
             assertNotNull(summary.get("relational_density"));
@@ -48,6 +44,9 @@ class HeadlessParityToolsTest {
             assertNotNull(summary.get("hierarchy_balance"));
 
             Map<String, Object> ctx = exec(service, "get_ontology_context", Map.of("limit", 25));
+            assertEquals("https://example.org/ontology",
+                    ((Map<String, Object>) ctx.get("active_ontology")).get("ontology_iri"));
+            assertTrue(String.valueOf(ctx.get("write_protection")).contains("read-only"));
             assertNotNull(ctx.get("prefixes"));
             assertNotNull(ctx.get("root_classes"));
 

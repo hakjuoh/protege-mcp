@@ -100,40 +100,11 @@ class ValidationToolsPolicyTest {
         ToolContext ctx = new ToolContext(access, new McpServerController(access));
         var specs = ToolCatalog.buildAll(ctx);
 
-        var auditSpec = specs.stream()
-                .filter(s -> "audit_modeling_quality".equals(s.tool().name()))
-                .findFirst().orElseThrow();
         var validateSpec = specs.stream()
                 .filter(s -> "validate_ontology".equals(s.tool().name()))
                 .findFirst().orElseThrow();
 
-        // 1. audit_modeling_quality skips redundant_subclass_axiom and applies severity_overrides
-        CallToolResult auditRes = auditSpec.callHandler().apply(
-                ToolTestExchange.localAdmin(),
-                new CallToolRequest("audit_modeling_quality", Map.of()));
-        assertFalse(Boolean.TRUE.equals(auditRes.isError()));
-        Map<String, Object> auditBody = (Map<String, Object>) auditRes.structuredContent();
-        Map<String, Map<String, Object>> auditById = indexById((List<Map<String, Object>>) auditBody.get("checks"));
-        assertFalse(auditById.containsKey("redundant_subclass_axiom"),
-                "audit_modeling_quality must skip checks in validation.structural.disabled");
-        assertNotNull(auditById.get("asymmetric_inverse_property"));
-        assertEquals("error", auditById.get("asymmetric_inverse_property").get("severity"),
-                "audit_modeling_quality must apply validation.structural.severity_overrides");
-        List<Map<String, Object>> auditEffects =
-                (List<Map<String, Object>>) auditBody.get("policy_effects");
-        assertNotNull(auditEffects, "audit_modeling_quality must emit policy_effects");
-        assertTrue(auditEffects.stream().anyMatch(e ->
-                "validation.structural.disabled".equals(e.get("rule"))
-                        && "skipped".equals(e.get("effect"))
-                        && ((List<?>) e.get("items")).contains("redundant_subclass_axiom")
-                        && "Intentional asserted hierarchy convention for Protege browsing"
-                                .equals(e.get("reason"))));
-        assertTrue(auditEffects.stream().anyMatch(e ->
-                "validation.structural.severity_overrides".equals(e.get("rule"))
-                        && "severity_overridden".equals(e.get("effect"))
-                        && ((List<?>) e.get("items")).contains("asymmetric_inverse_property=error")));
-
-        // 2. validate_ontology(include_quality_smells=true) also skips disabled checks and applies overrides
+        // validate_ontology(include_quality_smells=true) skips disabled checks and applies overrides
         CallToolResult valRes = validateSpec.callHandler().apply(
                 ToolTestExchange.localAdmin(),
                 new CallToolRequest("validate_ontology", Map.of("include_quality_smells", true)));
@@ -161,14 +132,13 @@ class ValidationToolsPolicyTest {
                         && ((List<?>) e.get("items")).contains("missing_label")
                         && e.get("reason") instanceof String s && !s.isBlank()));
 
-        // 3. Even explicit checks=['redundant_subclass_axiom'] honors validation.structural.disabled
-        CallToolResult explicitRes = auditSpec.callHandler().apply(
+        // Even explicit checks=['redundant_subclass_axiom'] honors validation.structural.disabled
+        CallToolResult explicitRes = validateSpec.callHandler().apply(
                 ToolTestExchange.localAdmin(),
-                new CallToolRequest("audit_modeling_quality",
+                new CallToolRequest("validate_ontology",
                         Map.of("checks", List.of("redundant_subclass_axiom"))));
         assertFalse(Boolean.TRUE.equals(explicitRes.isError()));
         Map<String, Object> explicitBody = (Map<String, Object>) explicitRes.structuredContent();
-        assertEquals(0, explicitBody.get("checks_run"));
         Map<String, Map<String, Object>> explicitById = indexById((List<Map<String, Object>>) explicitBody.get("checks"));
         assertFalse(explicitById.containsKey("redundant_subclass_axiom"));
     }

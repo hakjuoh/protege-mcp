@@ -14,7 +14,7 @@ Use these tools to run OWL reasoners, explain entailments or inconsistencies, au
 
 #### `run_reasoner`
 - **When to Use:** Use after editing axioms or before querying inferences to compute the inferred class hierarchy.
-- **Related Tools:** `get_unsatisfiable_classes`, `get_inferred_superclasses`, `explain_inconsistency`.
+- **Related Tools:** `get_unsatisfiable_classes`, `get_inferred_relations`, `explain_inconsistency`.
 
 #### `get_reasoner_capabilities`
 - **When to Use:** Use to inspect what OWL 2 constructs and rule types the current reasoner can handle.
@@ -24,57 +24,41 @@ Use these tools to run OWL reasoners, explain entailments or inconsistencies, au
 - **When to Use:** Use immediately after running the reasoner to identify logical contradictions in class definitions.
 - **Related Tools:** `run_reasoner`, `get_explanations`, `explain_inconsistency`.
 
-#### `get_inferred_superclasses`
-- **When to Use:** Use to inspect entailments, classification results, or verify that restriction axioms produce expected inferences.
+#### `get_inferred_relations`
+- **When to Use:** Use to inspect inferred superclasses, subclasses, equivalents, disjoints, or instances for a class, property, or individual, and verify that restriction axioms produce expected inferences.
 - **Related Tools:** `run_reasoner`, `execute_dl_query`, `get_entity_context`.
 
 #### `execute_dl_query`
 - **When to Use:** Use when testing complex conceptual queries or validating inferred subclasses/instances in Manchester syntax.
-- **Related Tools:** `run_reasoner`, `get_inferred_superclasses`, `sparql_query`.
+- **Related Tools:** `run_reasoner`, `get_inferred_relations`, `sparql_query`.
 
 #### `get_explanations`
-- **When to Use:** Use to diagnose exactly why a class is unsatisfiable or why an unexpected subclass inference occurred.
-- **Related Tools:** `get_unsatisfiable_classes`, `explain_entailment`, `explain_inconsistency`, `remove_axiom`.
-
-#### `explain_entailment`
-- **When to Use:** Use when debugging logical deductions or validating formal lemmas in knowledge bases.
-- **Related Tools:** `get_explanations`, `explain_inconsistency`, `run_reasoner`.
+- **When to Use:** Use to check entailment and obtain minimal justifications, derivation chains, and repair candidates (set `include_justifications=false` for a fast entailment check, or `diagnose_missing=true` when an expected axiom is not entailed).
+- **Related Tools:** `get_unsatisfiable_classes`, `diagnose_missing_inference`, `explain_inconsistency`, `preview_change_set`.
 
 #### `explain_inconsistency`
 - **When to Use:** Use when `run_reasoner` reports an `INCONSISTENT` ontology and per-class reasoning is blocked.
-- **Related Tools:** `run_reasoner`, `get_explanations`, `explain_entailment`, `undo_change`.
+- **Related Tools:** `run_reasoner`, `get_explanations`, `undo_change`.
 
 #### `validate_ontology`
-- **When to Use:** Use during general ontology audits or before staging releases to detect deprecated entity references, missing declarations, missing labels/definitions/domains/ranges, and cycle anomalies (or with `include_quality_smells=true` to combine with modeling quality smells).
-- **Related Tools:** `audit_modeling_quality`, `validate_governance`, `verify_ontology`, `run_qc_suite`, `run_project_qc`.
-
-#### `audit_modeling_quality`
-- **When to Use:** Use to audit the active ontology for 28 ontology-agnostic modeling quality smells — including definition-vs-OWL gaps (`unformalized_definition_mention`), `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `redundant_restriction_or_equivalence`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`, `asymmetric_inverse_property`, `vacuous_axiom`, and `unused_property`. Returns summary counts first followed by structured evidence for review.
-- **Related Tools:** `validate_ontology`, `validate_fol_alignment`, `validate_governance`, `run_project_qc`.
+- **When to Use:** Use during general ontology audits or before staging releases to detect deprecated entity references, missing declarations, missing labels/definitions/domains/ranges, cycle anomalies, OWL 2 profile violations (`check_profile=true`), and 28 modeling quality smells (`include_quality_smells=true`, including `unformalized_definition_mention`, `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`).
+- **Related Tools:** `validate_fol_alignment`, `validate_governance`, `run_project_qc`.
 
 #### `validate_governance`
 - **When to Use:** Use to ensure newly added terms conform to project governance (namespaces, required labels/definitions, profile limits).
 - **Related Tools:** `validate_ontology`, `run_project_qc`, `get_project_policy`.
 
-#### `verify_ontology`
-- **When to Use:** Use when executing custom SPARQL-based domain invariant checks against the active ontology.
-- **Related Tools:** `run_competency_questions`, `run_qc_suite`, `shacl_validate`.
-
 #### `run_project_qc`
-- **When to Use:** Use as the primary quality gate before saving, committing major changes, or preparing a release.
-- **Related Tools:** `run_qc_suite`, `get_project_policy`, `run_release_gate`, `validate_project_policy`.
-
-#### `run_qc_suite`
-- **When to Use:** Use when running flexible multi-stage quality audits (`reasoner`, `profile`, `governance`, `structural`, `cqs`) on ontologies without a checked-in project policy.
-- **Related Tools:** `run_project_qc`, `validate_ontology`, `validate_governance`, `run_competency_questions`.
+- **When to Use:** Use as the primary quality gate before saving, committing major changes, or preparing a release. Runs strict policy-backed QC when `.protege-mcp/project.yaml` is present, or ad-hoc multi-stage QC (`stages`, `invariants`, `shacl_shapes`, `owl_profile`, governance checks) when invoked with explicit parameters.
+- **Related Tools:** `get_project_policy`, `run_release_gate`, `validate_project_policy`, `validate_ontology`.
 
 #### `shacl_validate`
 - **When to Use:** Use when enforcing structural graph constraints, property cardinalities, and value constraints via SHACL shapes files.
-- **Related Tools:** `run_project_qc`, `verify_ontology`, `sparql_validate`.
+- **Related Tools:** `run_project_qc`, `sparql_validate`, `scaffold_abox_fixture`.
 
 #### `materialize_inferences`
 - **When to Use:** Use before publishing or exporting to preview inferred triples that can be materialized into assertions.
-- **Related Tools:** `commit_materialization`, `run_reasoner`, `get_inferred_superclasses`.
+- **Related Tools:** `commit_materialization`, `run_reasoner`, `get_inferred_relations`.
 
 #### `commit_materialization`
 - **When to Use:** Use when explicitly converting inferred knowledge into persistent asserted axioms for downstream triple stores.
@@ -107,8 +91,8 @@ Use these tools to run OWL reasoners, explain entailments or inconsistencies, au
 - **Related Tools:** `get_entity_context`, `validate_ontology`.
 
 #### `diagnose_missing_inference`
-- **When to Use:** Use when an expected axiom is not entailed (`explain_entailment` returned `false`) to test counter-models and rank isolated what-if abduction candidate repairs without mutating the workspace.
-- **Related Tools:** `explain_entailment`, `get_explanations`, `preview_change_set`.
+- **When to Use:** Use when an expected axiom is not entailed (`get_explanations` returned `entailed: false`) to test counter-models and rank isolated what-if abduction candidate repairs without mutating the workspace.
+- **Related Tools:** `get_explanations`, `preview_change_set`.
 
 #### `analyze_cq_coverage`
 - **When to Use:** Use to audit which owned classes and properties are covered by competency questions, SHACL shapes, positive test suites, and negative conflict suites, and to surface uncovered terms, draft CQs, or orphaned `related_entities`.

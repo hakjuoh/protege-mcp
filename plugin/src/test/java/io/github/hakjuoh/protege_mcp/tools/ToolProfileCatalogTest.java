@@ -77,10 +77,10 @@ class ToolProfileCatalogTest {
                 .map(s -> s.tool().name()).collect(Collectors.toSet());
 
         assertEquals(McpCatalog.get().toolNames(), full);
-        assertEquals(134, full.size());
-        assertEquals(99, authoring.size());
-        assertEquals(52, qcOnly.size());
-        assertEquals(59, readOnly.size());
+        assertEquals(117, full.size());
+        assertEquals(82, authoring.size());
+        assertEquals(45, qcOnly.size());
+        assertEquals(51, readOnly.size());
 
         assertTrue(full.contains("gather_ontologies"));
         assertFalse(authoring.contains("gather_ontologies"));
@@ -99,8 +99,8 @@ class ToolProfileCatalogTest {
         assertTrue(full.contains("merge_ontologies"));
         assertFalse(readOnly.contains("preview_change_set"));
         assertFalse(readOnly.contains("materialize_inferences"));
-        assertTrue(readOnly.contains("preview_changes"));
-        assertFalse(qcOnly.contains("preview_changes"));
+        assertTrue(readOnly.contains("get_ui_context"));
+        assertFalse(qcOnly.contains("get_ui_context"));
         assertTrue(qcOnly.contains("run_project_qc"));
 
         // Every read-only & qc-only live tool must declare readOnlyHint == true.

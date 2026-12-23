@@ -8,11 +8,11 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **134 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
+All **117 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version {{ site.version }} exposes **134 live tools, 15 prompts, 4 on-demand guide resources, and 58
+Version {{ site.version }} exposes **117 live tools, 15 prompts, 4 on-demand guide resources, and 57
 headless `stdio` tools** using MCP Java SDK 2.0.1 and the MCP 2025-11-25 tool contract: standard boolean
 `ToolAnnotations` classify read-only, destructive, idempotent, and open-world behavior, while each tool and
 input-property description carries its exact workflow, argument mapping, and recovery guidance.
@@ -31,8 +31,8 @@ input-property description carries its exact workflow, argument mapping, and rec
 | --- | --- | --- |
 | Exploration & grounding | [`get_ontology_context`](exploration.html#get_ontology_context), [`search_entities`](exploration.html#search_entities), [`get_entity_context`](exploration.html#get_entity_context), [`summarize_ontology`](exploration.html#summarize_ontology) | In-place batch search & context (`queries[]`/`entities[]`), OWL 2 DL & SWRL logical renderings (`fol_style`), visual/inferred neighborhood graphs, and recurring modeling pattern extraction. |
 | Editing, change sets & refactoring | [`preview_change_set`](editing.html#preview_change_set), [`commit_change_set`](editing.html#commit_change_set), [`rename_entities`](editing.html#rename_entities), [`refactor_axioms`](editing.html#refactor_axioms), [`normalize_annotations`](editing.html#normalize_annotations), [`undo_change`](editing.html#undo_change) | Revision-pinned preview/commit transactions, single-step Undo/Redo commits, multi-module editing, bulk IRI/annotation normalization, and deprecation logical-reference migration. |
-| Reasoning, abduction & SWRL rules | [`run_reasoner`](reasoning.html#run_reasoner), [`get_reasoner_capabilities`](reasoning.html#get_reasoner_capabilities), [`explain_entailment`](reasoning.html#explain_entailment), [`diagnose_missing_inference`](reasoning.html#diagnose_missing_inference), [`materialize_inferences`](reasoning.html#materialize_inferences), [`validate_rules`](reasoning.html#validate_rules) | Root-cause unsatisfiability classification, AST missing-entailment diagnostics, isolated counter-model & what-if repair abduction, preview-first bounded inference materialization, and structured SWRL authoring & non-executing validation. |
-| Validation, quality, FOL & diff | [`validate_ontology`](validation-quality.html#validate_ontology), [`audit_modeling_quality`](validation-quality.html#audit_modeling_quality), [`validate_fol_alignment`](validation-quality.html#validate_fol_alignment), [`shacl_validate`](validation-quality.html#shacl_validate), [`semantic_diff`](validation-quality.html#semantic_diff), [`analyze_change_impact`](validation-quality.html#analyze_change_impact) | 11 built-in structural checks + 28 modeling quality smells, governance checks, SHACL validation, infix FOL & CLIF alignment checks, SPARQL invariants, asserted/inferred semantic diff, and change-impact blast radius analysis. |
+| Reasoning, abduction & SWRL rules | [`run_reasoner`](reasoning.html#run_reasoner), [`get_reasoner_capabilities`](reasoning.html#get_reasoner_capabilities), [`get_explanations`](reasoning.html#get_explanations), [`diagnose_missing_inference`](reasoning.html#diagnose_missing_inference), [`materialize_inferences`](reasoning.html#materialize_inferences), [`validate_rules`](reasoning.html#validate_rules) | Root-cause unsatisfiability classification, AST missing-entailment diagnostics, isolated counter-model & what-if repair abduction, preview-first bounded inference materialization, and structured SWRL authoring & non-executing validation. |
+| Validation, quality, FOL & diff | [`validate_ontology`](validation-quality.html#validate_ontology), [`validate_governance`](validation-quality.html#validate_governance), [`validate_fol_alignment`](validation-quality.html#validate_fol_alignment), [`shacl_validate`](validation-quality.html#shacl_validate), [`semantic_diff`](validation-quality.html#semantic_diff), [`analyze_change_impact`](validation-quality.html#analyze_change_impact) | 11 built-in structural checks + 28 modeling quality smells, governance checks, SHACL validation, infix FOL & CLIF alignment checks, asserted/inferred semantic diff, and change-impact blast radius analysis. |
 | SPARQL | [`sparql_schema`](sparql.html#sparql_schema), [`sparql_validate`](sparql.html#sparql_validate), [`sparql_query`](sparql.html#sparql_query) | Embedded Apache Jena ARQ SPARQL 1.1 read queries, schema discovery, and static query validation over isolated snapshots. |
 | Workspace, metadata & imports | [`load_ontology`](workspace-documents.html#load_ontology), [`save_ontology`](workspace-documents.html#save_ontology), [`gather_ontologies`](workspace-documents.html#gather_ontologies), [`transfer_axioms`](workspace-documents.html#transfer_axioms), [`merge_ontologies`](workspace-documents.html#merge_ontologies), [`inspect_imports`](workspace-documents.html#inspect_imports), [`write_import_lock`](workspace-documents.html#write_import_lock) | Workspace load/reload/save/close lifecycle, ontology header & prefix editing, cross-ontology axiom transfer/merge, locality module extraction, import-graph & framework-conflict inspection, OASIS catalogs, and offline import locks. |
 | Project policy, QC gates, CQs & release | [`run_project_qc`](policy-release.html#run_project_qc), [`prepare_release`](policy-release.html#prepare_release), [`run_competency_questions`](testing-suites.html#run_competency_questions), [`analyze_cq_coverage`](testing-suites.html#analyze_cq_coverage), [`scaffold_abox_fixture`](testing-suites.html#scaffold_abox_fixture), [`add_test_suite`](testing-suites.html#add_test_suite), [`add_conflict_suite`](testing-suites.html#add_conflict_suite) | Semver `plugin_version` policies (`general`/`obo`/`iof`/`iof-202401` presets), structured `policy_effects`, strict multi-stage QC gates, scoped SPARQL/DL CQs, TBox traceability, ABox fixture & test-suite authoring, RO-Crate/RDFC release bundles, and redacted audit export. |
@@ -48,10 +48,10 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (134 live tools; 58 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (117 live tools; 57 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/SWRL/policy-authoring/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, SPARQL QC, governance/CQ/SHACL/policy/release-gate/import-lock/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
-| `read-only` | All `qc-only` tools plus stateless `preview_changes`, `get_ui_context`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |
+| `read-only` | All `qc-only` tools plus `get_ui_context`, `list_rules`, external-term read/proposal inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |
 
 ### Output schema profiles
 
@@ -104,35 +104,34 @@ A safe natural-language editing loop:
 would mint a new one (`search_entities` — `would_mint` / `best_match`) → **preview** a revision-pinned
 change set (`preview_change_set`) → **commit atomically** (`commit_change_set` with
 `expected_revision`) → **gate** with the project policy, requirements suite, and invariants
-(`run_project_qc`, `run_competency_questions`, `verify_ontology`, or `run_qc_suite`).
+(`run_project_qc`, `run_competency_questions`, or `run_release_gate`).
 
 The top-level [Prompts](../prompts/) guide packages these flows for one-click use in an MCP client.
 
 ## Tool index
 
 ### [Exploration & grounding](exploration.html)
-`list_ontologies` · `get_active_ontology` · `get_ontology_context` · `summarize_ontology` ·
-`get_model_revision` · `list_classes` · `search_entities` · `get_entity` · `get_entity_context` ·
+`list_ontologies` · `get_ontology_context` · `summarize_ontology` ·
+`get_model_revision` · `search_entities` · `get_entity` · `get_entity_context` ·
 `get_axioms_for_entity`
 
 ### [Editing, change sets & refactoring](editing.html)
-`preview_changes` · `apply_changes` · `preview_change_set` · `commit_change_set` ·
-`discard_change_set` · `rebase_change_set` · `undo_change` · `redo_change` · `create_class` ·
-`create_entity` · `create_term` · `create_terms` · `create_property` · `create_properties` ·
-`add_subclass_of` · `add_annotation` · `set_label` · `add_axiom` · `remove_axiom` · `rename_entity` ·
+`apply_changes` · `preview_change_set` · `commit_change_set` ·
+`discard_change_set` · `rebase_change_set` · `undo_change` · `redo_change` ·
+`create_entity` · `create_terms` · `create_properties` ·
 `rename_entities` · `delete_entity` · `deprecate_entity` · `move_class` · `refactor_axioms` ·
 `normalize_annotations`
 
 ### [Reasoning, abduction & SWRL rules](reasoning.html)
 `list_reasoners` · `set_reasoner` · `run_reasoner` · `get_reasoner_capabilities` ·
-`get_unsatisfiable_classes` · `get_inferred_superclasses` · `execute_dl_query` ·
-`explain_entailment` · `diagnose_missing_inference` · `get_explanations` · `explain_inconsistency` ·
+`get_unsatisfiable_classes` · `get_inferred_relations` · `execute_dl_query` ·
+`diagnose_missing_inference` · `get_explanations` · `explain_inconsistency` ·
 `materialize_inferences` · `commit_materialization` · `list_rules` · `add_rule` · `remove_rule` ·
 `validate_rules`
 
 ### [Validation, quality, FOL & diff](validation-quality.html)
-`validate_ontology` · `audit_modeling_quality` · `validate_governance` · `shacl_validate` ·
-`validate_fol_alignment` · `verify_ontology` · `diff_ontologies` · `semantic_diff` ·
+`validate_ontology` · `validate_governance` · `shacl_validate` ·
+`validate_fol_alignment` · `semantic_diff` ·
 `analyze_change_impact`
 
 ### [SPARQL](sparql.html)
@@ -147,7 +146,7 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 
 ### [Project policy, QC gates & release](policy-release.html)
 `get_project_policy` · `validate_project_policy` · `write_project_policy_template` ·
-`write_project_policy` · `run_project_qc` · `run_qc_suite` · `run_release_gate` · `prepare_release` ·
+`write_project_policy` · `run_project_qc` · `run_release_gate` · `prepare_release` ·
 `export_audit_log`
 
 ### [Competency questions & test suites](testing-suites.html)
@@ -178,6 +177,5 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 - [**QC checks & smells**](qc-checks.html) — every QC stage, all 11 built-in structural checks, all 28
   modeling quality smells, severities, and `project.yaml` gating.
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by
-  `add_axiom`, `remove_axiom`, `preview_changes`, `apply_changes`, `explain_entailment`, and
-  `get_explanations`.
+  `preview_change_set`, `apply_changes`, `diagnose_missing_inference`, and `get_explanations`.
 - [**Prompts**](../prompts/) — 15 guided workflows that compose the tools into safe, repeatable tasks.

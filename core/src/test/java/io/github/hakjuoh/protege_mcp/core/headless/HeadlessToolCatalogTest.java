@@ -16,7 +16,7 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(58, HeadlessToolCatalog.definitions().size());
+        assertEquals(57, HeadlessToolCatalog.definitions().size());
         assertTrue(HeadlessToolCatalog.supportedNames().contains("analyze_cq_coverage"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("scaffold_abox_fixture"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("add_test_suite"));
@@ -66,7 +66,7 @@ class HeadlessToolCatalogTest {
                         definition.name()));
         assertFalse(HeadlessToolCatalog.unavailableLiveToolNames().contains(
                 "validate_project_policy"));
-        assertTrue(HeadlessToolCatalog.unavailableLiveToolNames().contains("create_class"));
+        assertTrue(HeadlessToolCatalog.unavailableLiveToolNames().contains("create_entity"));
 
         Set<String> headlessLiveNames = new LinkedHashSet<>(HeadlessToolCatalog.supportedNames());
         headlessLiveNames.remove(HeadlessToolCatalog.SURFACE_TOOL);

@@ -98,29 +98,12 @@ class EntityResolutionStrictAmbiguityTest {
         Map<String, Object> details = (Map<String, Object>) applyBody.get("details");
         assertAmbiguousCandidateDetails((String) applyBody.get("code"), details, 2);
 
-        // add_subclass_of tool with strict=true
-        CallToolResult subRes = call(f.ctx(), "add_subclass_of", Map.of(
-                "child", "Cell",
-                "parent", "Entity",
-                "strict", true));
-        assertEquals(Boolean.TRUE, subRes.isError());
-        assertEquals("ambiguous_entity", structured(subRes).get("code"));
-
-        // preview_changes tool with strict=true
-        CallToolResult prevRes = call(f.ctx(), "preview_changes", Map.of(
+        // preview_change_set tool with strict=true
+        CallToolResult prevRes = call(f.ctx(), "preview_change_set", Map.of(
                 "operations", List.of(op),
                 "strict", true));
         assertEquals(Boolean.TRUE, prevRes.isError());
         assertEquals("ambiguous_entity", structured(prevRes).get("code"));
-
-        // create_term referencing ambiguous parent with strict=true
-        CallToolResult termRes = call(f.ctx(), "create_term", Map.of(
-                "iri", MOD + "TCell",
-                "label", "T Cell",
-                "parents", List.of("Cell"),
-                "strict", true));
-        assertEquals(Boolean.TRUE, termRes.isError());
-        assertEquals("ambiguous_entity", structured(termRes).get("code"));
 
         // create_terms batch referencing ambiguous parent with strict=true
         CallToolResult termsRes = call(f.ctx(), "create_terms", Map.of(
@@ -132,11 +115,12 @@ class EntityResolutionStrictAmbiguityTest {
         assertEquals(Boolean.TRUE, termsRes.isError());
         assertEquals("ambiguous_entity", structured(termsRes).get("code"));
 
-        // create_property referencing ambiguous domain with strict=true
-        CallToolResult propRes = call(f.ctx(), "create_property", Map.of(
-                "iri", MOD + "hasPart",
-                "label", "has part",
-                "domain", "Cell",
+        // create_properties referencing ambiguous domain with strict=true
+        CallToolResult propRes = call(f.ctx(), "create_properties", Map.of(
+                "properties", List.of(Map.of(
+                        "iri", MOD + "hasPart",
+                        "label", "has part",
+                        "domain", "Cell")),
                 "strict", true));
         assertEquals(Boolean.TRUE, propRes.isError());
         assertEquals("ambiguous_entity", structured(propRes).get("code"));
@@ -227,7 +211,6 @@ class EntityResolutionStrictAmbiguityTest {
     private static CallToolResult call(ToolContext ctx, String name, Map<String, Object> args) {
         ToolRegistry registry = new ToolRegistry(ctx.audit());
         WriteTools.register(registry, ctx);
-        PreviewTools.register(registry, ctx);
         CurationTools.register(registry, ctx);
         ChangeSetTools.register(registry, ctx);
         for (SyncToolSpecification spec : registry.build()) {

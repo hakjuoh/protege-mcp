@@ -237,20 +237,19 @@ class ProjectQcLockModeTest {
         args.put("policy_path", policy.toString());
         args.put("lock_mode", "required");
         Map<String, Object> result = structured(ProjectQcTools.run(ctx, args, false, rules(policy)));
-        assertEquals("run_qc_suite", result.get("surface"));
+        assertEquals("run_project_qc", result.get("surface"));
         assertEquals("error", result.get("gate"), result::toString);
         assertTrue(String.valueOf(result.get("findings")).contains("imports.lock_missing"),
                 result::toString);
     }
 
     @Test
-    void theLegacySuiteRefusesLockModeExplicitlyAndRejectsInvalidValues() {
-        // The live registry enforces the catalog enum before the legacy handler runs. The
-        // policy-backed path remains the supported surface for explicit lock verification.
+    void theAdHocQcBranchRefusesLockModeExplicitlyAndRejectsInvalidValues() {
+        // Ad-hoc stages without policy_path refuse lock_mode=verify|required explicitly.
         ToolContext ctx = new ToolContext(null, null);
         for (String mode : List.of("verify", "required")) {
             io.modelcontextprotocol.spec.McpSchema.CallToolResult refused =
-                    callSuite(ctx, Map.of("lock_mode", mode));
+                    callSuite(ctx, Map.of("stages", List.of("structural"), "lock_mode", mode));
             assertEquals(Boolean.TRUE, refused.isError(), () -> String.valueOf(refused.content()));
             assertTrue(String.valueOf(refused.content()).contains("policy_path"),
                     () -> String.valueOf(refused.content()));
@@ -258,25 +257,25 @@ class ProjectQcLockModeTest {
                     () -> String.valueOf(refused.content()));
         }
         io.modelcontextprotocol.spec.McpSchema.CallToolResult invalid =
-                callSuite(ctx, Map.of("lock_mode", "banana"));
+                callSuite(ctx, Map.of("stages", List.of("structural"), "lock_mode", "banana"));
         assertEquals(Boolean.TRUE, invalid.isError(), () -> String.valueOf(invalid.content()));
-            assertTrue(String.valueOf(invalid.content()).contains("invalid_request"),
+        assertTrue(String.valueOf(invalid.content()).contains("invalid_request"),
                 () -> String.valueOf(invalid.content()));
     }
 
-    /** Invoke run_qc_suite exactly as the server would (null-exchange test seam). */
+    /** Invoke run_project_qc through the live registry. */
     private static CallToolResult callSuite(ToolContext ctx, Map<String, Object> args) {
         ToolRegistry registry = new ToolRegistry();
-        QcSuiteTools.register(registry, ctx);
+        ProjectPolicyTools.register(registry, ctx);
         for (io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification spec
                 : registry.build()) {
-            if (spec.tool().name().equals("run_qc_suite")) {
+            if (spec.tool().name().equals("run_project_qc")) {
                 return spec.callHandler().apply(ToolTestExchange.localAdmin(),
                         new io.modelcontextprotocol.spec.McpSchema.CallToolRequest(
-                                "run_qc_suite", args));
+                                "run_project_qc", args));
             }
         }
-        throw new AssertionError("no tool named run_qc_suite");
+        throw new AssertionError("no tool named run_project_qc");
     }
 
     @Test

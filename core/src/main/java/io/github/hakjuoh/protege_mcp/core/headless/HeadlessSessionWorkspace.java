@@ -1105,6 +1105,7 @@ final class HeadlessSessionWorkspace {
         ensureLoaded();
         String axiomType = reqNonBlank(args, "axiom_type").toLowerCase(Locale.ROOT);
         int max = integer(args, "max", 3, 0, 100);
+        boolean includeJustifications = bool(args, "include_justifications", true);
         int timeoutMs = integer(args, "timeout_ms", 60_000, 1, 3_600_000);
         boolean diagnoseMissing = bool(args, "diagnose_missing", false);
         boolean includeDerivationSteps = bool(args, "include_derivation_steps", false);
@@ -1127,6 +1128,26 @@ final class HeadlessSessionWorkspace {
                     throw failure("ontology_inconsistent",
                             "Ontology is INCONSISTENT; resolve inconsistency before explaining entailments.",
                             false);
+                }
+                if (!includeJustifications) {
+                    boolean nonLogical = !targetAxiom.isLogicalAxiom();
+                    boolean entailed = nonLogical
+                            ? closure.stream().anyMatch(o -> o.containsAxiomIgnoreAnnotations(targetAxiom))
+                            : probe.isEntailed(targetAxiom);
+                    Map<String, Object> res = new LinkedHashMap<>();
+                    res.put("axiom", HeadlessEntitySupport.axiomJson(targetAxiom, closure));
+                    res.put("entailed", entailed);
+                    if (nonLogical) {
+                        res.put("asserted", entailed);
+                        res.put("non_logical", true);
+                    }
+                    res.put("justification_count", 0);
+                    res.put("justifications", List.of());
+                    if (!entailed && diagnoseMissing) {
+                        res.put("missing_entailment_diagnosis",
+                                ReasoningDebugDiagnostics.diagnoseMissingEntailment(activeOntology, targetAxiom));
+                    }
+                    return res;
                 }
                 if (!EXPLANATION_AXIOM_TYPES.contains(axiomType)) {
                     boolean nonLogical = !targetAxiom.isLogicalAxiom();

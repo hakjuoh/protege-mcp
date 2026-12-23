@@ -316,9 +316,8 @@ class PromptsTest {
                 () -> assertTrue(text.contains("validate_governance"), "mentions validate_governance"),
                 () -> assertTrue(text.contains("run_reasoner"), "mentions run_reasoner"),
                 () -> assertTrue(text.contains("explain_inconsistency"), "branches to explain_inconsistency"),
-                () -> assertTrue(text.contains("preview_changes"), "mentions preview_changes"),
-                () -> assertTrue(text.contains("apply_changes"), "names the apply path"),
-                () -> assertTrue(text.contains("verify=\"rollback\""), "uses verify=rollback"),
+                () -> assertTrue(text.contains("preview_change_set"), "mentions preview_change_set"),
+                () -> assertTrue(text.contains("commit_change_set"), "names the commit path"),
                 () -> assertTrue(text.contains("DO NOT"), "warns not to modify without approval"));
     }
 
@@ -346,9 +345,9 @@ class PromptsTest {
                                 + "preview field and the commit argument differ"),
                 () -> assertTrue(audit.contains("revision_conflict"),
                         "audit reports conflicts instead of auto-merging"),
-                () -> assertTrue(audit.contains("gates the full result state")
-                                && audit.contains("incremental mid-repair commits"),
-                        "audit explains result-state gating and when preview_changes/apply_changes applies"),
+                () -> assertTrue(audit.contains("baseline")
+                                && audit.contains("confirm_preexisting_inconsistency"),
+                        "audit explains baseline attribution and inconsistency confirmation"),
                 // add_subclass_safely: one-operation preview, approval, exact-envelope commit.
                 () -> assertTrue(subclass.contains("preview_change_set"),
                         "add_subclass previews the single operation"),
@@ -396,10 +395,12 @@ class PromptsTest {
                 () -> assertTrue(text.contains("get_explanations"), "mentions explanations"),
                 () -> assertTrue(text.contains("owl:Nothing"), "mentions owl:Nothing"),
                 () -> assertTrue(text.contains("explain_inconsistency"), "covers the inconsistent branch"),
-                () -> assertTrue(text.contains("apply_changes"), "applies via apply_changes"),
-                () -> assertTrue(text.contains("verify=\"report\""), "uses verify=report"),
-                () -> assertTrue(text.indexOf("run_reasoner again") > text.indexOf("verify=\"report\"")
-                        && text.indexOf("run_reasoner again") < text.lastIndexOf("get_unsatisfiable_classes"),
+                () -> assertTrue(text.contains("preview_change_set"), "stages via preview_change_set"),
+                () -> assertTrue(text.contains("commit_change_set"), "commits via commit_change_set"),
+                () -> assertTrue(text.contains("apply_changes"), "mentions apply_changes fallback"),
+                () -> assertTrue(text.contains("verify=\"report\""), "uses verify=report on fallback"),
+                () -> assertTrue(text.indexOf("re-synchronize with run_reasoner") > text.indexOf("verify=\"report\"")
+                        && text.indexOf("re-synchronize with run_reasoner") < text.lastIndexOf("get_unsatisfiable_classes"),
                         "re-classifies before confirming, so a stale answer cannot trigger undo_change"));
     }
 
@@ -475,8 +476,8 @@ class PromptsTest {
                 () -> assertTrue(text.contains("get_ontology_context"), "mentions get_ontology_context"),
                 () -> assertTrue(text.contains("create_terms"), "routes classes through create_terms"),
                 () -> assertTrue(text.contains("create_properties"), "routes properties through create_properties"),
-                () -> assertTrue(text.contains("preview_changes"), "mentions preview_changes"),
-                () -> assertTrue(text.contains("run_qc_suite"), "gates with run_qc_suite"));
+                () -> assertTrue(text.contains("preview_change_set"), "mentions preview_change_set"),
+                () -> assertTrue(text.contains("run_project_qc"), "gates with run_project_qc"));
     }
 
     @Test
@@ -556,12 +557,12 @@ class PromptsTest {
         assertAll(
                 () -> assertTrue(text.contains("\"ObsoleteThing\""), "interpolates entity"),
                 () -> assertTrue(text.contains("deprecate it"), "interpolates goal"),
-                () -> assertTrue(text.contains("rename_entity"), "covers rename"),
+                () -> assertTrue(text.contains("rename_entities"), "covers rename"),
                 () -> assertTrue(text.contains("deprecate_entity"), "covers deprecate"),
                 () -> assertTrue(text.contains("delete_entity"), "covers delete"),
                 () -> assertTrue(text.contains("move_class"), "covers move"),
                 () -> assertTrue(text.contains("preview=true"), "uses the dry-run previews"),
-                () -> assertTrue(text.contains("new_iri_already_in_signature"), "flags the rename merge"),
+                () -> assertTrue(text.contains("collisions"), "flags rename collisions"),
                 () -> assertTrue(text.contains("peek=true"), "mentions the undo peek"));
     }
 
@@ -597,11 +598,13 @@ class PromptsTest {
         assertAll(
                 () -> assertTrue(text.contains("list_ontologies"), "checks dirty ontologies"),
                 () -> assertTrue(text.contains("run_reasoner"), "classifies first"),
-                () -> assertTrue(text.contains("run_qc_suite"), "runs the QC gate"),
+                () -> assertTrue(text.contains("run_project_qc"), "runs the QC gate"),
+                () -> assertTrue(text.contains("run_release_gate"), "runs the release gate"),
                 () -> assertTrue(text.contains("owl_profile=\"DL\""), "defaults the profile to DL"),
                 () -> assertTrue(text.contains("validate_governance"), "checks governance policy"),
-                () -> assertTrue(text.contains("diff_ontologies"), "diffs against the saved document"),
+                () -> assertTrue(text.contains("semantic_diff"), "diffs against the saved document"),
                 () -> assertTrue(text.contains("save_ontology"), "saves only after approval"),
+                () -> assertTrue(text.contains("prepare_release"), "prepares formal release bundle"),
                 () -> assertTrue(text.contains("write_catalog"), "writes the catalog"),
                 () -> assertTrue(text.contains("DO NOT save"), "gates saving on approval"));
     }
@@ -740,7 +743,7 @@ class PromptsTest {
         assertTrue(def.contains("After committing, run post-commit verification"),
                 "runs live-ontology QC after committing the definition");
         assertTrue(def.contains("get_explanations"));
-        assertTrue(def.contains("runs NO reasoner"), "preview_changes is not offered as an alignment check");
+        assertTrue(def.contains("validate_fol_alignment"), "mentions FOL alignment check when FOL is authored");
         assertTrue(def.contains("verify=\"rollback\""), "apply_changes is gated, not the verify=none default");
 
         String tailored = textOf(render(spec, Map.of(
@@ -806,7 +809,7 @@ class PromptsTest {
         assertTrue(defNoEntity.contains("ask me which class or property to define"));
 
         String release = textOf(render(specNamed("release_readiness_check"), Map.of()));
-        assertTrue(release.contains("axiom-level changes"));
+        assertTrue(release.contains("axiom-level and inferred changes"));
         assertTrue(release.contains("ontology-level annotations"));
 
         String refactor = textOf(render(specNamed("refactor_entity_safely"),

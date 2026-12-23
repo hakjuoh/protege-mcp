@@ -201,10 +201,12 @@ class QcSuiteToolsTest {
         // Schema-driven MCP clients discover the stage set ONLY from this description, so it must
         // enumerate every member of the accepted stage list (notably governance).
         ToolRegistry registry = new ToolRegistry();
-        QcSuiteTools.register(registry, new ToolContext(null, null));
+        ProjectPolicyTools.register(registry, new ToolContext(null, null));
+        var spec = registry.build().stream()
+                .filter(s -> "run_project_qc".equals(s.tool().name()))
+                .findFirst().orElseThrow();
         @SuppressWarnings("unchecked")
-        Map<String, Object> props = (Map<String, Object>)
-                registry.build().get(0).tool().inputSchema().get("properties");
+        Map<String, Object> props = (Map<String, Object>) spec.tool().inputSchema().get("properties");
         @SuppressWarnings("unchecked")
         Map<String, Object> stages = (Map<String, Object>) props.get("stages");
         String description = String.valueOf(stages.get("description"));

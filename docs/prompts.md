@@ -36,8 +36,9 @@ None.
 4. For the most important findings, call `get_entity_context` on the offending terms to understand them before suggesting changes.
 5. Summarise the issues by severity and propose concrete fixes with `preview_change_set`. After approval,
    pass its exact id/revision to `commit_change_set`; a revision conflict is reported rather than merged.
-   For simple single-shot batches without a cached token, `preview_changes` followed by `apply_changes`
-   with `verify=rollback` can also be used.
+   Authoring preflight attributes findings against the unchanged baseline so incremental fixes remain
+   committable when they introduce no new regressions (with explicit confirmation when pre-existing
+   inconsistency prevents satisfiability verification).
 
 ---
 
@@ -55,7 +56,7 @@ Explains a single class in plain language — its definition, its neighbourhood 
 
 1. Call `get_entity_context` with `entity` set to the class for its labels, annotations, asserted parents/children/equivalents and disjoints.
 2. Call `get_axioms_for_entity` for the exact axioms (`include_imports=true` if it is an imported term).
-3. Call `run_reasoner`, then `get_inferred_superclasses` with `entity` set to the class, to see what is inferred beyond what is asserted.
+3. Call `run_reasoner`, then `get_inferred_relations` with `entity` set to the class, to see what is inferred beyond what is asserted.
 4. Summarise what the class means, where it sits in the hierarchy, its key restrictions, and anything surprising the reasoner derived.
 
 ---
@@ -76,7 +77,7 @@ Adds a subclass relationship safely: it confirms both terms exist (to avoid mint
 1. Confirm both terms with `get_entity` (or `search_entities` if a name is ambiguous) — resolve to exact IRIs and avoid creating an unintended new entity from a typo.
 2. Call `preview_change_set` with `{op:add, axiom_type:subclass_of, sub:child, super:parent}` and show its normalized delta, complete base revision, and isolated preflight gate.
 3. After approval, call `commit_change_set` with the exact id/revision. Report its Undo/new-revision result or a conflict; never rebuild a stale preview automatically.
-4. If `satisfiability_checked=false`, inspect `policy_loaded` and the preflight reasoner row before retrying. With no policy, or when policy requires a reasoner but reports none/wrong selection, use `list_reasoners`/`set_reasoner` and create a fresh preview; fix a reported reasoner error first. If a loaded policy intentionally omits the reasoner stage, selecting a reasoner alone will not add it: disclose that satisfiability was not checked and ask whether to update/include the policy stage or explicitly approve committing the reviewed change set as **UNVERIFIED**. Use the same explicit approval when no reasoner is available. Only on a server without change-set tools fall back to `preview_changes` then `apply_changes verify=rollback`.
+4. If `satisfiability_checked=false`, inspect `policy_loaded` and the preflight reasoner row before retrying. With no policy, or when policy requires a reasoner but reports none/wrong selection, use `list_reasoners`/`set_reasoner` and create a fresh preview; fix a reported reasoner error first. If a loaded policy intentionally omits the reasoner stage, selecting a reasoner alone will not add it: disclose that satisfiability was not checked and ask whether to update/include the policy stage or explicitly approve committing the reviewed change set as **UNVERIFIED**. Use the same explicit approval when no reasoner is available. Only on a server without change-set tools fall back to `apply_changes verify=rollback`.
 
 ---
 
@@ -91,9 +92,9 @@ None.
 **Workflow**
 
 1. Call `run_reasoner`, then `get_unsatisfiable_classes(classify_root_causes=true)`. If the ontology is wholly INCONSISTENT the per-class tools refuse to run — call `explain_inconsistency` instead for a set of contradicting axioms (its `minimal` flag reports whether the set was fully minimised; `undo_change` with `peek=true` shows whether the last edit is the likely culprit).
-2. For each root unsatisfiable class C, call `get_explanations` (`axiom_type=subclass_of`, `sub=C`, `super="owl:Nothing"`, `include_derivation_steps=true`, `include_repair_candidates=true`) to get minimal justifications, derivation chains, and blast-radius-ranked minimal hitting-set repair candidates. For unexpected missing inferences, call `explain_entailment(diagnose_missing=true)` to inspect OWA blockers, missing conjuncts, and property gaps.
+2. For each root unsatisfiable class C, call `get_explanations` (`axiom_type=subclass_of`, `sub=C`, `super="owl:Nothing"`, `include_derivation_steps=true`, `include_repair_candidates=true`) to get minimal justifications, derivation chains, and blast-radius-ranked minimal hitting-set repair candidates. For unexpected missing inferences, call `get_explanations(include_justifications=false, diagnose_missing=true)` or `diagnose_missing_inference` to inspect OWA blockers, missing conjuncts, counter-models, and ranked what-if abduction repairs.
 3. For terms in the justifications, call `get_entity_context` to understand them.
-4. Propose the smallest set of axiom removals/changes that restores satisfiability; use `preview_changes` (`op:remove`) to show exactly what would be removed, and only after you approve apply the batch with `apply_changes` (the same operations array — one undoable transaction) with `verify=report`, which re-classifies and flags anything the fix makes newly unsatisfiable or inconsistent. `get_unsatisfiable_classes` confirms the classes are fixed; a single `undo_change` reverts the whole batch if not.
+4. Propose the smallest set of axiom removals/changes that restores satisfiability; stage the fix with `preview_change_set` (`op:remove` / `op:add`) and, only after you approve, commit atomically via `commit_change_set` (passing the preview's complete `base_revision` as `expected_revision`). On servers without change-set tools, apply with `apply_changes(verify="report")` and re-synchronize with `run_reasoner` before confirming with `get_unsatisfiable_classes`; a single `undo_change` reverts the whole batch if needed.
 
 ---
 
@@ -132,7 +133,7 @@ Models a described domain incrementally: it proposes a small set of terms that f
 1. Call `get_ontology_context` and `summarize_ontology(include_patterns=true)` to see what already exists and which recurring `restriction_patterns`, `twin_patterns`, and `relation_signatures` the ontology uses (reuse terms, match the naming and IRI style, don't duplicate).
 2. Propose a small set of classes, properties (with domains/ranges) and any individuals, explaining the modelling choices.
 3. Preview classes with `create_terms preview=true`, properties with `create_properties preview=true`, and remaining axioms with `preview_change_set`; show each complete base revision and preflight gate.
-4. After approval, commit each reviewed preview with `commit_change_set`, refreshing later previews after every commit. Older servers fall back to `preview_changes`/direct batches/`apply_changes`, followed by `run_project_qc` or no-policy `run_qc_suite`.
+4. After approval, commit each reviewed preview with `commit_change_set`, refreshing later previews after every commit. Servers without change sets fall back to direct batches/`apply_changes`, followed by `run_project_qc`.
 
 ---
 
@@ -149,7 +150,7 @@ Turns a plain-language requirement into a stored, executable competency question
 
 **Workflow**
 
-1. Call `list_competency_questions` to see the existing CQ ids and which storage convention the project already uses — and follow it (ontology-annotations is the fallback when the ontology is unsaved; robot-sparql-dir writes `*.rq` files for ROBOT/CI interop).
+1. Call `list_competency_questions` (with `check_coverage=true`, or `analyze_cq_coverage` for a full owned-entity coverage audit) to see the existing CQ ids and which storage convention the project already uses — and follow it (ontology-annotations is the fallback when the ontology is unsaved; robot-sparql-dir writes `*.rq` files for ROBOT/CI interop).
 2. Call `sparql_schema` (`keyword=` a key term from the question) to get the exact classes/properties and CURIEs; use only those.
 3. Draft a SELECT or ASK query that answers the question, and choose the pass condition — the one under which a silent regression would FAIL the suite.
 4. Call `sparql_validate` on the draft; fix anything in `unknown_terms` and any `parse_error` until `executable=true`.
@@ -173,9 +174,9 @@ Authors a SWRL rule from a plain-language description, with the two reasoner-com
 1. Resolve every class, property and individual the rule mentions with `search_entities` / `get_entity` and collect their exact IRIs — used as the atoms' `predicate` values so a typo cannot mint a new entity.
 2. Call `list_rules` to match the existing rules' style and avoid duplicating one.
 3. Build the structured body/head atoms for `add_rule` (atom types: `class {predicate, arg1}`, `object_property {predicate, arg1, arg2}`, `data_property {predicate, arg1, arg2|value}`, `same_as`/`different_from {arg1, arg2}`, `builtin {builtin, args[]}`; an argument starting with `?` is a variable), show them with a readable body → head rendering, and include an `rdfs:label` via `annotations`.
-4. Check reasoner compatibility BEFORE applying (`list_reasoners`): ELK silently ignores SWRL rules (`run_reasoner` attaches a warning), and `swrlb:` built-in atoms make some DL reasoners (e.g. HermiT) fail classification — surfaced as an error. If the current reasoner cannot honour the rule, a `set_reasoner` switch is proposed for your approval.
-5. After you approve the rule and the reasoner choice, call `add_rule` with the body/head (and annotations).
-6. Verify the rule fires: `run_reasoner` (heed any warning/error), then confirm one expected inference with `get_inferred_superclasses` or `sparql_query` with `include_inferred=true`; if nothing is inferred, the reason is explained instead of reporting success.
+4. Check reasoner compatibility BEFORE applying (`list_reasoners` and `get_reasoner_capabilities`): ELK silently ignores SWRL rules (`run_reasoner` attaches a warning), and `swrlb:` built-in atoms make some DL reasoners (e.g. HermiT) fail classification — surfaced as an error. If the current reasoner cannot honour the rule, a `set_reasoner` switch is proposed for your approval.
+5. After you approve the rule and the reasoner choice, call `add_rule` with the body/head (and annotations, `strict=true`), then call `validate_rules` to verify atom and body-variable safety without executing the rule.
+6. Verify the rule fires: `run_reasoner` (heed any warning/error), then confirm one expected inference with `get_inferred_relations` or `sparql_query` with `include_inferred=true`; if nothing is inferred, the reason is explained instead of reporting success.
 
 ---
 
@@ -193,8 +194,8 @@ Renames, deprecates, deletes or moves a term the safe way: blast radius first, t
 **Workflow**
 
 1. Call `get_entity_context` and `get_axioms_for_entity` to establish the blast radius (how much references the term).
-2. Pick the right tool and confirm the semantics first: `rename_entity` rewrites every reference (if `new_iri` already exists in the signature the two entities MERGE); `deprecate_entity` keeps the term and optionally strips logical axioms via `strip_logical_axioms=true`, adds `owl:deprecated` plus an optional `replaced_by` pointer and `label_prefix` (such as `"obsolete "`); `delete_entity` removes its declaration and every referencing axiom; `move_class` replaces its asserted named parents (unless `keep_other_parents=true`) and the subtree follows.
-3. Prefer `preview_change_set`/`commit_change_set` for exact axiom add/remove portions. All four refactoring macros (`rename_entity`, `delete_entity`, `move_class`, `deprecate_entity`) support `preview=true`, returning `change_set_id`, `base_revision`, `preflight`, `committable`, change counts, sample axioms, and (for rename) `new_iri_already_in_signature`; run `analyze_change_impact(change_set_id=..., include_inferred=true)` when needed before committing via `commit_change_set`.
+2. Pick the right tool and confirm the semantics first: `rename_entities` (`mode="explicit"`, `renames=[{entity, new_iri}]`) rewrites every reference (if `new_iri` already exists in the signature the two entities MERGE); `deprecate_entity` keeps the term and optionally strips logical axioms via `strip_logical_axioms=true`, adds `owl:deprecated` plus an optional `replaced_by` pointer and `label_prefix` (such as `"obsolete "`); `delete_entity` removes its declaration and every referencing axiom; `move_class` replaces its asserted named parents (unless `keep_other_parents=true`) and the subtree follows.
+3. Prefer `preview_change_set`/`commit_change_set` for exact axiom add/remove portions. All four refactoring macros (`rename_entities`, `delete_entity`, `move_class`, `deprecate_entity`) support `preview=true`, returning `change_set_id`, `base_revision`, `preflight`, `committable`, change counts, sample axioms, and (for rename) `collisions`; run `analyze_change_impact(change_set_id=..., include_inferred=true)` when needed before committing via `commit_change_set`.
 4. Apply only after you approve; each operation is a single undo transaction, and `undo_change` with `peek=true` shows what an undo would revert.
 5. Verify with `run_reasoner` and `get_unsatisfiable_classes` (plus `validate_ontology` for a broad change), and report exactly what changed.
 
@@ -237,11 +238,11 @@ Runs the full quality gate over the active ontology — reasoner, OWL 2 profile,
 **Workflow**
 
 1. Call `get_ontology_context`, and `list_ontologies` to see which loaded ontologies have unsaved changes.
-2. Call `get_project_policy`; if loaded, call `run_project_qc`. Any required stage that skips/errors, uses the wrong reasoner, or lacks an asset makes `gate=error` and the verdict DO NOT SHIP.
-3. Only when no policy exists, call `run_reasoner`, then `run_qc_suite` with `stages=["reasoner","profile","governance","structural","cqs"]`, the project's `owl_profile`, the same `required_stages`, and `error_on_missing_required=true`; do not waive missing backing data as a benign skip.
+2. Call `get_project_policy`; if loaded, call `run_project_qc` and `run_release_gate`. Any required stage that skips/errors, uses the wrong reasoner, or lacks an asset makes `gate=error` and the verdict DO NOT SHIP.
+3. Only when no policy exists, call `run_reasoner`, then `run_project_qc` with `stages=["reasoner","profile","governance","structural","cqs"]`, the project's `owl_profile`, the same `required_stages`, and `error_on_missing_required=true`; do not waive missing backing data as a benign skip.
 4. In that no-policy fallback, call `validate_governance` with the project's `owl_profile`, `required_annotations=["label","definition"]` and (when known) `required_namespaces` — policy violations are reported per check.
-5. If the active ontology has a saved document, call `diff_ontologies` with `right_document=` that file to summarise exactly what changed since the last save.
-6. Summarise every gate and finding by severity with a clear ship / do-not-ship verdict. Nothing is saved until you approve; after approval, `save_ontology` (`all=true` if several ontologies are dirty) and — when there are locally-loaded imports — `write_catalog` so the module re-opens offline.
+5. If the active ontology has a saved document, call `semantic_diff` with `right_document=` that file (`mode="asserted"` or `"both"`) to summarise axiom-level and inferred changes since the last save.
+6. Summarise every gate and finding by severity with a clear ship / do-not-ship verdict. Nothing is saved or published until you approve; after approval, call `save_ontology` (`all=true` if several ontologies are dirty), `write_catalog` when there are locally-loaded imports, and `prepare_release` when cutting a formal release bundle.
 
 ---
 
@@ -263,8 +264,8 @@ Drafts a non-circular Aristotelian (genus + differentia) definition paired with 
 1. Call `get_ontology_context`, `get_entity_context(entity, include_logical_renderings=true, fol_style="definition_body")` on the target `entity` (and `genus` if given), `get_axioms_for_entity`, and `get_project_policy` to check required definition annotation properties (e.g. `skos:definition`, `dcterms:description`, or project-declared definition/logic annotations derived from `logical_renderings`) and label conventions.
 2. Inspect sibling subclasses under the parent genus class so the distinguishing differentiae separate the target from siblings without circularity, disjunctive catch-alls, or negative-only phrasing.
 3. Draft `"A <genus> that <differentiae>."` alongside minimal candidate OWL axioms (`SubClassOf` / `EquivalentClasses` restrictions grounded via `search_entities`).
-4. Dry-run and check alignment before writing by putting **both** the drafted definition annotation (`annotation_assertion`) and the candidate OWL axioms into `preview_change_set(strict=true)` using the default preflight gates (do not narrow to `gates=["reasoner"]` alone, which skips profile, governance, and structural checks). `preview_changes` only lists what would be added and runs no reasoner, so do not treat it as an alignment check. Because `get_explanations` and `explain_inconsistency` inspect only the live ontology rather than an uncommitted preview snapshot, diagnose and repair any preview-reported unsatisfiable class or inconsistency using the live axioms of the involved classes (`get_axioms_for_entity` / `get_explanations` on live entailments) and re-preview until clean.
-5. Present the candidate definition, candidate axioms, and preview gate results clearly and wait for approval before applying with `commit_change_set` (or, if change-set tools are unavailable, `apply_changes` with `verify="rollback"` plus `add_annotation`). After committing, run post-commit verification on the live ontology: `validate_ontology(include_quality_smells=true)` (checking `circular_definition` and `unformalized_definition_mention`), `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
+4. Dry-run and check alignment before writing by putting **both** the drafted definition annotation (`annotation_assertion`) and the candidate OWL axioms into `preview_change_set(strict=true)` using the default preflight gates (do not narrow to `gates=["reasoner"]` alone, which skips profile, governance, and structural checks). Because `get_explanations` and `explain_inconsistency` inspect only the live ontology rather than an uncommitted preview snapshot, diagnose and repair any preview-reported unsatisfiable class or inconsistency using the live axioms of the involved classes (`get_axioms_for_entity` / `get_explanations` on live entailments) and re-preview until clean.
+5. Present the candidate definition, candidate axioms, and preview gate results clearly and wait for approval before applying with `commit_change_set` (or, if change-set tools are unavailable, `apply_changes` with `verify="rollback"`). After committing, run post-commit verification on the live ontology: `validate_ontology(include_quality_smells=true)` (checking `circular_definition` and `unformalized_definition_mention`), `validate_fol_alignment` (when FOL/CLIF definitions are authored or stored), `validate_governance` (`required_annotations=["label","definition"]` plus optional `required_namespaces`), and `run_competency_questions` when CQs cover the term.
 
 ---
 

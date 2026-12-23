@@ -352,8 +352,8 @@ class CurationToolsTest {
         assertEquals(Boolean.FALSE, r.isError(), "the wrapper reports success as a non-error result");
         @SuppressWarnings("unchecked")
         Map<String, Object> payload = (Map<String, Object>) data;
-        assertEquals(new LinkedHashSet<>(Arrays.asList("created", "count", "applied")),
-                payload.keySet(), "the payload shape is {created, count, applied}");
+        assertEquals(new LinkedHashSet<>(Arrays.asList("created", "count", "applied", "change_set_digest")),
+                payload.keySet(), "the payload shape is {created, count, applied, change_set_digest}");
         assertEquals(payload, r.structuredContent(), "the wrapper's structured map IS the payload");
     }
 

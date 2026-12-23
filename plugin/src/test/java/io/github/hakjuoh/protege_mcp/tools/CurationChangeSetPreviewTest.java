@@ -217,24 +217,27 @@ class CurationChangeSetPreviewTest {
     }
 
     @Test
-    void createClassDeclaresAndReportsAMintedParentAndStrictRefusesIt(@TempDir Path temp) throws Exception {
+    void createTermsDeclaresAndReportsAMintedParentAndStrictRefusesIt(@TempDir Path temp) throws Exception {
         OWLOntology ontology = ontology(temp);
         ToolContext ctx = context(ontology);
 
         Map<String, Object> strictArgs = new LinkedHashMap<>();
-        strictArgs.put("name", "Terrier");
+        strictArgs.put("terms", List.of(Map.of(
+                "name", "Terrier",
+                "parents", List.of(NS + "Dgo"))));
         strictArgs.put("namespace", NS);
-        strictArgs.put("parent", NS + "Dgo");
         strictArgs.put("strict", true);
-        CallToolResult refused = call(ctx, "create_class", strictArgs);
+        CallToolResult refused = call(ctx, "create_terms", strictArgs);
         assertEquals(Boolean.TRUE, refused.isError(), "strict refuses a parent that would be minted");
         assertEquals(0, ontology.getAxiomCount(), "nothing was applied");
 
         Map<String, Object> args = new LinkedHashMap<>(strictArgs);
         args.remove("strict");
-        Map<String, Object> result = structured(call(ctx, "create_class", args));
+        Map<String, Object> result = structured(call(ctx, "create_terms", args));
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> minted = (List<Map<String, Object>>) result.get("new_entities");
+        Map<String, Object> mintedObj = (Map<String, Object>) result.get("new_entities");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> minted = (List<Map<String, Object>>) mintedObj.get("items");
         assertEquals(1, minted.size(), "the minted parent is reported: " + result);
         assertEquals(NS + "Dgo", minted.get(0).get("iri"));
         var dgo = ontology.getOWLOntologyManager().getOWLDataFactory().getOWLClass(IRI.create(NS + "Dgo"));
@@ -339,8 +342,10 @@ class CurationChangeSetPreviewTest {
                 ontology, df.getOWLAnnotation(df.getRDFSSeeAlso(), foo.getIRI())));
         ToolContext ctx = context(ontology);
 
-        Map<String, Object> preview = structured(call(ctx, "rename_entity", Map.of(
-                "entity", NS + "Foo", "new_iri", NS + "Bar", "preview", true)));
+        Map<String, Object> preview = structured(call(ctx, "rename_entities", Map.of(
+                "mode", "explicit",
+                "renames", List.of(Map.of("entity", NS + "Foo", "new_iri", NS + "Bar")),
+                "preview", true)));
         assertEquals(Boolean.FALSE, preview.get("committable"), preview::toString);
         assertTrue(String.valueOf(preview.get("note")).contains("ontology annotation"), preview::toString);
     }

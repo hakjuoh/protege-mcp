@@ -766,9 +766,7 @@ public final class TemplateToolSchemas {
                 Map.of("type", "null")
         )));
         properties.put("details", Map.of("anyOf", List.of(
-                stageDetailsSchema(),
-                Map.of("type", "object", "maxProperties", 128,
-                        "additionalProperties", detailValueSchema()),
+                nestedDetailObjectSchema(),
                 Map.of("type", "null")
         )));
         return Map.of("type", "object", "properties", properties, "additionalProperties", false);

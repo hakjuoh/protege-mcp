@@ -45,7 +45,7 @@ class ToolContractGuidanceTest {
         Tool getPolicy = tools.get("get_project_policy");
         Tool writePolicy = tools.get("write_project_policy");
         Tool search = tools.get("search_external_terms");
-        Tool createClass = tools.get("create_class");
+        Tool createEntity = tools.get("create_entity");
 
         assertAll(
                 () -> assertEquals(true, getPolicy.annotations().readOnlyHint()),
@@ -58,9 +58,9 @@ class ToolContractGuidanceTest {
                 () -> assertEquals(true, writePolicy.annotations().openWorldHint()),
                 () -> assertEquals(true, search.annotations().readOnlyHint()),
                 () -> assertEquals(true, search.annotations().openWorldHint()),
-                () -> assertEquals(false, createClass.annotations().readOnlyHint()),
-                () -> assertEquals(false, createClass.annotations().destructiveHint()),
-                () -> assertEquals(false, createClass.annotations().openWorldHint()));
+                () -> assertEquals(false, createEntity.annotations().readOnlyHint()),
+                () -> assertEquals(false, createEntity.annotations().destructiveHint()),
+                () -> assertEquals(false, createEntity.annotations().openWorldHint()));
     }
 
     @Test

@@ -39,7 +39,7 @@ class ValidationSupportTest {
     @Test
     void recommendedNextStepSwitchesBetweenPolicyAndSuite(@TempDir Path temp) throws Exception {
         Map<String, Object> noPolicy = ValidationSupport.recommendedNextStep(null);
-        assertEquals("run_qc_suite", noPolicy.get("tool"));
+        assertEquals("run_project_qc", noPolicy.get("tool"));
         assertEquals(false, noPolicy.get("policy_present"));
 
         Path ont = temp.resolve("ont.ttl");

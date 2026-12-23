@@ -8,8 +8,8 @@ import java.util.Set;
 
 /**
  * Named MCP tool-surface profiles filtering advertised and callable tools across live Protégé and
- * headless stdio servers (ADR 0010 decision 1). Composed from {@link ToolFamily} and
- * {@link BuiltInTool} SSOT declarations; unknown profile identifiers fail closed.
+ * headless stdio servers. Composed from {@link ToolFamily} and {@link BuiltInTool} declarations;
+ * unknown profile identifiers fail closed.
  */
 public enum ToolProfile {
     FULL("full", EnumSet.noneOf(BuiltInTool.class)),
@@ -86,7 +86,6 @@ public enum ToolProfile {
                         BuiltInTool.GET_PROJECT_POLICY,
                         BuiltInTool.VALIDATE_PROJECT_POLICY,
                         BuiltInTool.RUN_PROJECT_QC,
-                        BuiltInTool.RUN_QC_SUITE,
                         BuiltInTool.RUN_RELEASE_GATE,
                         BuiltInTool.INSPECT_IMPORTS,
                         BuiltInTool.VERIFY_IMPORT_LOCK,
@@ -107,7 +106,6 @@ public enum ToolProfile {
         return union(
                 qcOnlyTools(),
                 EnumSet.of(
-                        BuiltInTool.PREVIEW_CHANGES,
                         BuiltInTool.ASK_USER_CHOICE,
                         BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.LIST_RULES,
@@ -139,7 +137,6 @@ public enum ToolProfile {
                         BuiltInTool.SIMULATE_FRAMEWORK_MERGE,
                         BuiltInTool.SET_REASONER,
                         BuiltInTool.RUN_PROJECT_QC,
-                        BuiltInTool.RUN_QC_SUITE,
                         BuiltInTool.SCAFFOLD_ABOX_FIXTURE,
                         BuiltInTool.ADD_TEST_SUITE,
                         BuiltInTool.ADD_CONFLICT_SUITE,

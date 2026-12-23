@@ -446,6 +446,14 @@ final class RefactorRenameDeleteTools {
         return RefactorTools.RenameMode.parse(raw).wireName();
     }
 
+    static String normalizeRenameMode(Map<String, Object> a) {
+        String raw = Tools.optString(a, "mode");
+        if ((raw == null || raw.isBlank()) && a != null && a.containsKey("renames")) {
+            return RefactorTools.RenameMode.EXPLICIT.wireName();
+        }
+        return normalizeRenameMode(raw);
+    }
+
     private static Set<EntityType<?>> parseEntityTypes(Map<String, Object> a) {
         List<String> raw = Tools.stringList(a, "entity_types");
         if (raw.isEmpty()) {
@@ -464,11 +472,57 @@ final class RefactorRenameDeleteTools {
 
     private static OntologyRefactorService.BatchRenameResult computeBatchRename(
             OWLModelManager mm, Map<String, Object> a) {
-        String mode = normalizeRenameMode(Tools.optString(a, "mode"));
+        String mode = normalizeRenameMode(a);
         String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
         Set<OWLOntology> targets = RefactorToolSupport.resolveScope(mm, scope);
         Set<OWLOntology> collisionScope = "loaded".equals(scope)
                 ? mm.getOntologies() : mm.getActiveOntology().getImportsClosure();
+        if ("explicit".equals(mode)) {
+            List<Map<String, Object>> renames = Tools.objList(a, "renames");
+            if (renames.isEmpty()) {
+                throw new ToolArgException("mode='explicit' requires a non-empty 'renames' array of {entity, new_iri}.");
+            }
+            Map<IRI, IRI> iriMap = new LinkedHashMap<>();
+            List<OntologyRefactorService.RenameMapping> mappings = new ArrayList<>();
+            List<String> collisions = new ArrayList<>();
+            for (Map<String, Object> pair : renames) {
+                String entityRef = Tools.reqString(pair, "entity");
+                String newIriRef = Tools.reqString(pair, "new_iri");
+                OWLEntity entity = Tools.findEntity(mm, entityRef);
+                if (entity == null) {
+                    throw new ToolArgException("Entity not found: '" + entityRef + "'.");
+                }
+                IRI newIri = EntityResolver.requireAbsoluteIri(mm, newIriRef, "new_iri");
+                IRI oldIri = entity.getIRI();
+                if (oldIri.equals(newIri)) {
+                    throw new ToolArgException("The entity already has IRI <" + newIri + ">.");
+                }
+                if (iriMap.put(oldIri, newIri) != null) {
+                    throw new ToolArgException("Duplicate source entity IRI in 'renames': <" + oldIri + ">.");
+                }
+                boolean collides = collisionScope.stream().anyMatch(o -> o.containsEntityInSignature(newIri));
+                if (collides) {
+                    collisions.add(newIri.toString());
+                }
+                mappings.add(new OntologyRefactorService.RenameMapping(
+                        oldIri.toString(), newIri.toString(), Tools.renderEntity(mm, entity)));
+            }
+            Map<OWLEntity, IRI> entityMap = new LinkedHashMap<>();
+            for (OWLOntology ont : targets) {
+                for (OWLEntity e : ont.getSignature()) {
+                    IRI replacement = iriMap.get(e.getIRI());
+                    if (replacement != null) {
+                        entityMap.put(e, replacement);
+                    }
+                }
+            }
+            org.semanticweb.owlapi.util.OWLEntityRenamer renamer =
+                    new org.semanticweb.owlapi.util.OWLEntityRenamer(mm.getOWLOntologyManager(), targets);
+            List<OWLOntologyChange> changes = renamer.changeIRI(entityMap);
+            return new OntologyRefactorService.BatchRenameResult(
+                    changes, mappings, collisions,
+                    OntologyRefactorService.affectedOntologyLabels(changes), 0);
+        }
         Set<EntityType<?>> entityTypes = parseEntityTypes(a);
         String nsFilter = Tools.optString(a, "namespace_filter");
         try {
@@ -535,7 +589,7 @@ final class RefactorRenameDeleteTools {
     }
 
     static CallToolResult previewRenameEntities(ToolContext ctx, Map<String, Object> a) {
-        String mode = normalizeRenameMode(Tools.optString(a, "mode"));
+        String mode = normalizeRenameMode(a);
         String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
         record BatchMeta(Map<String, Object> extra, List<Map<String, String>> renamedPairs,
                 boolean committable) {}
@@ -605,7 +659,7 @@ final class RefactorRenameDeleteTools {
     }
 
     static CallToolResult applyRenameEntities(OWLModelManager mm, Map<String, Object> a) {
-        String mode = normalizeRenameMode(Tools.optString(a, "mode"));
+        String mode = normalizeRenameMode(a);
         String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
         OntologyRefactorService.BatchRenameResult res = computeBatchRename(mm, a);
         if (!res.changes().isEmpty()) {

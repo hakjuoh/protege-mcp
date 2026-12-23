@@ -33,8 +33,8 @@ public final class ValidationSupport {
 
     private static final Map<String, List<String>> MECHANICAL_ALTERNATIVE_TOOLS = Map.of(
             "undeclared_entity", List.of("create_properties", "apply_changes"),
-            "missing_label", List.of("create_terms", "set_label"),
-            "missing_definition", List.of("create_terms", "add_annotation"),
+            "missing_label", List.of("create_terms"),
+            "missing_definition", List.of("create_terms"),
             "property_missing_domain", List.of("create_properties"),
             "property_missing_range", List.of("create_properties"));
 
@@ -111,9 +111,8 @@ public final class ValidationSupport {
      */
     public static Map<String, Object> recommendedNextStep(ProjectPolicy policy) {
         boolean policyPresent = policy != null && policy.loaded();
-        String tool = policyPresent ? "run_project_qc" : "run_qc_suite";
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("tool", tool);
+        out.put("tool", "run_project_qc");
         out.put("policy_present", policyPresent);
         if (policyPresent && !policy.valid()) {
             out.put("policy_valid", false);
@@ -123,8 +122,8 @@ public final class ValidationSupport {
                         + "governance compliance, or project invariants; run run_project_qc against the "
                         + "active project policy."
                 : "Structural checks do not establish logical consistency, OWL 2 profile conformance, or "
-                        + "governance compliance; run run_qc_suite (or configure project.yaml and run "
-                        + "run_project_qc).");
+                        + "governance compliance; run run_project_qc with explicit stages (or configure "
+                        + "project.yaml for policy-backed QC).");
         return out;
     }
 

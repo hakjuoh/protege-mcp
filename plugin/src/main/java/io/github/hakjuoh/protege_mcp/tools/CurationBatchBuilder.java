@@ -573,7 +573,8 @@ final class CurationBatchBuilder {
         Tools.Json result = Tools.json()
                 .put("created", createdJson)
                 .put("count", created.size())
-                .put("applied", effective.size());
+                .put("applied", effective.size())
+                .put("change_set_digest", changeSetDigest);
         if (noOps > 0) {
             result.put("no_ops", noOps);
         }

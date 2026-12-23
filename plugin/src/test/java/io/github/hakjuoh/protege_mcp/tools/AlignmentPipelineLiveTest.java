@@ -153,11 +153,12 @@ class AlignmentPipelineLiveTest {
                         "confirm", true)));
         assertFalse(Boolean.TRUE.equals(committedRes.isError()), () -> String.valueOf(committedRes.content()));
 
-        CallToolResult mintedRes = tools.get("create_term").callHandler()
-                .apply(ToolTestExchange.localAdmin(), new CallToolRequest("create_term", Map.of(
-                        "iri", "https://example.org/eval/pipeline#ModularComponent",
-                        "label", "Modular Component",
-                        "parents", List.of("https://example.org/eval/pipeline#SecondaryComponent"))));
+        CallToolResult mintedRes = tools.get("create_terms").callHandler()
+                .apply(ToolTestExchange.localAdmin(), new CallToolRequest("create_terms", Map.of(
+                        "terms", List.of(Map.of(
+                                "iri", "https://example.org/eval/pipeline#ModularComponent",
+                                "label", "Modular Component",
+                                "parents", List.of("https://example.org/eval/pipeline#SecondaryComponent"))))));
         assertFalse(Boolean.TRUE.equals(mintedRes.isError()), () -> String.valueOf(mintedRes.content()));
         int afterMintAxioms = ont.getAxiomCount();
         assertTrue(afterMintAxioms > initialAxiomCount);

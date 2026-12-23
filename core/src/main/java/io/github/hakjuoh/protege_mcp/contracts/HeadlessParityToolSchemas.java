@@ -15,7 +15,6 @@ public final class HeadlessParityToolSchemas {
 
     private static final List<String> ORDERED_NAMES = List.of(
             "load_ontology",
-            "get_active_ontology",
             "summarize_ontology",
             "get_ontology_context",
             "search_entities",
@@ -50,8 +49,6 @@ public final class HeadlessParityToolSchemas {
                     + "into the headless stdio session workspace (or omit 'source' with reload=true "
                     + "to reload the active ontology; always offline; supports reload, force "
                     + "dirty-state protection, missing_imports, and lock_mode).";
-            case "get_active_ontology" ->
-                    "Details of the active ontology: IRI, axiom counts and direct imports.";
             case "summarize_ontology" ->
                     "Summarize the active ontology: signature counts, ontology annotations, imports "
                             + "and axiom-type counts, plus relational density, documentation "
@@ -143,7 +140,6 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("reload", bool("Reload if already open (default false).")),
                     Map.entry("force", bool("Discard unsaved dirty edits when reloading (default false)."))),
                     List.of());
-            case "get_active_ontology" -> object(Map.of(), List.of());
             case "summarize_ontology" -> object(Map.of(
                     "include_imports", bool("Also summarize imports closure (default false)."),
                     "limit", integer("Max axiom-type rows (default 80)."),
@@ -397,16 +393,6 @@ public final class HeadlessParityToolSchemas {
                             "dirty_discarded", "active", "added_ontologies", "already_loaded",
                             "workspace_ontologies", "missing_imports_mode", "resolved_imports",
                             "unresolved_imports", "note"));
-            case "get_active_ontology" -> object(Map.of(
-                    "ontology_iri", nullableStr(),
-                    "version_iri", nullableStr(),
-                    "anonymous", boolType(),
-                    "axioms", intType(),
-                    "logical_axioms", intType(),
-                    "direct_imports", arr(strType()),
-                    "write_protection", strType()),
-                    List.of("ontology_iri", "version_iri", "anonymous", "axioms",
-                            "logical_axioms", "direct_imports", "write_protection"));
             case "summarize_ontology" -> object(Map.ofEntries(
                     Map.entry("scope", strType()),
                     Map.entry("ontologies", intType()),
@@ -783,6 +769,7 @@ public final class HeadlessParityToolSchemas {
     private static Map<String, Object> explanationInput() {
         Map<String, Object> props = new LinkedHashMap<>(axiomOperandProps());
         props.put("max", integer("Maximum number of justifications to compute (default 3; 0 = all)."));
+        props.put("include_justifications", bool("Compute minimal justifications (default true). Set false for a fast entailment check without justification search."));
         props.put("timeout_ms", integer("Max wait in ms for the explanation search (default 60000)."));
         props.put("diagnose_missing", bool("When entailed=false, diagnose missing restrictions and open-world gaps (default false)."));
         props.put("include_derivation_steps", bool("Include ordered derivation steps per justification (default false)."));

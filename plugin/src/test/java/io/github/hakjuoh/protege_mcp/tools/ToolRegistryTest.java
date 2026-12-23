@@ -112,7 +112,7 @@ class ToolRegistryTest {
         registry.tool("list_ontologies", (exchange, request) -> {
             throw new McpAccessException("read body started");
         });
-        registry.tool("create_class", (exchange, request) -> {
+        registry.tool("create_terms", (exchange, request) -> {
             throw new McpAccessException("write body started");
         });
         registry.tool("create_entity", (exchange, request) -> {
@@ -207,7 +207,7 @@ class ToolRegistryTest {
     @Test
     void genericMutationFailureRequiresAStateCheckAndInvalidTypedCodesFailSafe() {
         ToolRegistry registry = new ToolRegistry();
-        registry.tool("create_class", (exchange, request) -> {
+        registry.tool("create_entity", (exchange, request) -> {
             throw new IllegalStateException("provider internals");
         });
         registry.tool("list_ontologies", (exchange, request) -> {
@@ -285,7 +285,7 @@ class ToolRegistryTest {
         registry.tool("preview_change_set", (exchange, request) -> {
             throw new IllegalStateException("preview error");
         });
-        registry.tool("create_class", (exchange, request) -> {
+        registry.tool("create_entity", (exchange, request) -> {
             ToolArgs.reqString(Map.of(), "name");
             return Tools.text("unreachable");
         });
@@ -374,7 +374,7 @@ class ToolRegistryTest {
 
     @Test
     void everyCatalogToolHasExactlyOneNonEmptyKnownCapabilityDeclaration() {
-        assertEquals(134, McpCatalog.get().toolNames().size());
+        assertEquals(117, McpCatalog.get().toolNames().size());
         assertEquals(McpCatalog.get().toolNames(), ToolCatalog.buildAll(
                 new ToolContext(null, null)).stream()
                         .map(spec -> spec.tool().name())
@@ -392,7 +392,7 @@ class ToolRegistryTest {
         AuthenticatedPrincipal reader = new AuthenticatedPrincipal(
                 1, "assistant:claude", "reader", "Reader", Set.of("ontology:read"), "grant-r");
         assertAuthorized("list_ontologies", reader);
-        for (String denied : new String[] {"create_class", "set_ontology_id",
+        for (String denied : new String[] {"create_entity", "set_ontology_id",
                 "extract_module", "get_project_policy", "run_release_gate", "prepare_release"}) {
             assertDenied(denied, reader);
         }
@@ -410,7 +410,7 @@ class ToolRegistryTest {
         assertDenied("list_ontologies", null);
 
         AuthenticatedPrincipal admin = AuthenticatedPrincipal.localAdmin();
-        for (String tool : new String[] {"create_class", "set_ontology_id",
+        for (String tool : new String[] {"create_entity", "set_ontology_id",
                 "get_project_policy", "prepare_release"}) {
             assertAuthorized(tool, admin);
         }

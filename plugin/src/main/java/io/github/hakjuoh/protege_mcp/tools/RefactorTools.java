@@ -79,26 +79,13 @@ public final class RefactorTools {
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("rename_entity",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String entityRef = Tools.reqString(a, "entity");
-                    String newIriRef = Tools.reqString(a, "new_iri");
-                    String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
-                    if (Tools.optBool(a, "preview", false)) {
-                        return RefactorRenameDeleteTools.previewRename(ctx, a, entityRef, newIriRef, scope);
-                    }
-                    return WriteTools.write(ctx, ex, "rename " + entityRef + " to " + newIriRef,
-                            mm -> RefactorRenameDeleteTools.renameEntity(mm, entityRef, newIriRef, scope, false));
-                });
-
         tools.tool("rename_entities",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     if (Tools.optBool(a, "preview", false)) {
                         return RefactorRenameDeleteTools.previewRenameEntities(ctx, a);
                     }
-                    String mode = RefactorRenameDeleteTools.normalizeRenameMode(Tools.optString(a, "mode"));
+                    String mode = RefactorRenameDeleteTools.normalizeRenameMode(a);
                     String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
                     return WriteTools.write(ctx, ex, "rename_entities (" + mode + ", scope=" + scope + ")",
                             mm -> RefactorRenameDeleteTools.applyRenameEntities(mm, a));
@@ -304,6 +291,7 @@ public final class RefactorTools {
     }
 
     enum RenameMode {
+        EXPLICIT("explicit"),
         SEARCH_REPLACE("search_replace"),
         IRIS_TO_LABELS("iris_to_labels");
 
@@ -322,10 +310,11 @@ public final class RefactorTools {
                 return SEARCH_REPLACE;
             }
             return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "explicit" -> EXPLICIT;
                 case "search_replace" -> SEARCH_REPLACE;
                 case "iris_to_labels" -> IRIS_TO_LABELS;
                 default -> throw new ToolArgException("Unknown mode '" + raw
-                        + "'. Use search_replace (default) or iris_to_labels.");
+                        + "'. Use explicit, search_replace (default), or iris_to_labels.");
             };
         }
     }

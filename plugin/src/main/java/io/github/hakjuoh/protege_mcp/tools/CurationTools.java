@@ -97,14 +97,6 @@ public final class CurationTools {
             });
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("create_term",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    boolean strict = Tools.optBool(a, "strict", false);
-                    return WriteTools.write(ctx, ex, "create_term " + WriteTools.summaryName(a),
-                            mm -> CurationBatchBuilder.createSingleTerm(mm, a, strict));
-                });
-
         tools.tool("create_terms",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
@@ -157,16 +149,6 @@ public final class CurationTools {
                     return ApplyVerify.verifiedApply(ctx, ex, verify, timeout, summary, "create_terms",
                             mm -> CurationBatchBuilder.createTermsBatch(mm, termSpecs, strict,
                                     defaultNamespace, defaultDefProp, makeSiblingsDisjoint));
-                });
-
-        tools.tool("create_property",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    boolean strict = Tools.optBool(a, "strict", false);
-                    String type = CurationBatchBuilder.propertyType(a);
-                    return WriteTools.write(ctx, ex,
-                            "create_property " + type + " " + WriteTools.summaryName(a),
-                            mm -> CurationBatchBuilder.createSingleProperty(mm, a, type, strict));
                 });
 
         tools.tool("create_properties",

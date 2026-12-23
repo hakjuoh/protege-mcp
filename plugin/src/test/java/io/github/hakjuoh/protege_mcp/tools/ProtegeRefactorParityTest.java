@@ -164,9 +164,11 @@ class ProtegeRefactorParityTest {
         p.protege().om().applyChanges(changes);
 
         // MCP tool
-        p.mcp().call("rename_entity", Map.of(
-                "entity", NS + "Widget",
-                "new_iri", NS + "Gadget",
+        p.mcp().call("rename_entities", Map.of(
+                "mode", "explicit",
+                "renames", List.of(Map.of(
+                        "entity", NS + "Widget",
+                        "new_iri", NS + "Gadget")),
                 "scope", "imports_closure"));
 
         assertEquals(p.protege().active().getAxioms(), p.mcp().active().getAxioms());

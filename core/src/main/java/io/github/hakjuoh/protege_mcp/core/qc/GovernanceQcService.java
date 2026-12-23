@@ -167,9 +167,9 @@ public final class GovernanceQcService {
         }
         GovFinding finding = new GovFinding(presentation, "iri_policy", "warn",
                 rule.toString(),
-                "Mint the term in the project namespace (create_class/create_entity with 'namespace'), "
+                "Mint the term in the project namespace (create_terms/create_entity with 'namespace'), "
                         + "reuse via external_terms (accept_reuse_proposal action='reuse_iri'), "
-                        + "or rename_entity to a conforming IRI.");
+                        + "or rename_entities to a conforming IRI.");
         Set<OWLEntity> targets = new LinkedHashSet<>(signature.labelable);
         targets.addAll(signature.definable);
         int exemptedReused = 0;
@@ -213,7 +213,7 @@ public final class GovernanceQcService {
         }
         GovFinding finding = new GovFinding(presentation, "required_annotations", "warn",
                 "Every owned class/property must carry: " + String.join(", ", labels),
-                "Add the missing annotation(s) with add_annotation / create_term (definition), "
+                "Add the missing annotation(s) with preview_change_set (annotation_assertion) / create_terms (definition), "
                         + "or narrow the requirement.");
         if (requirements.isEmpty()) return finding;
         Set<OWLEntity> targets = GovernanceSummary.filterByEntityTypes(signature.definable, entityTypes);

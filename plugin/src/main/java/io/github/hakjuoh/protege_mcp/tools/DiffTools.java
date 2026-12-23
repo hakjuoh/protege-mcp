@@ -41,43 +41,6 @@ public final class DiffTools {
     private static final int DEFAULT_LIMIT = 50;
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("diff_ontologies",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String leftRef = Tools.optString(a, "left");
-                    String rightRef = Tools.optString(a, "right");
-                    String rightDoc = Tools.optString(a, "right_document");
-                    boolean includeImports = Tools.optBool(a, "include_imports", false);
-                    boolean logicalOnly = Tools.optBool(a, "logical_only", false);
-                    int limit = Tools.optInt(a, "limit", DEFAULT_LIMIT);
-                    // Validate strictly even when no document is loaded: an invalid enum value is
-                    // never silently ignored.
-                    String network = Tools.optString(a, "network");
-                    DirectAccessPolicy.requestNetworkDenies(network);
-                    if (rightRef == null && rightDoc == null) {
-                        return Tools.error("Provide 'right' (a loaded ontology IRI/version) or "
-                                + "'right_document' (a document to load and compare against).");
-                    }
-                    DirectAccessPolicy.NetworkRule importNetwork = null;
-                    if (rightDoc != null) {
-                        DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex)
-                                .withRequestNetwork(network);
-                        rightDoc = rules.authorizeSource(rightDoc).value();
-                        importNetwork = rules.importNetworkRule();
-                    }
-                    // Load the comparison document OFF the EDT (network/parse), then diff on the EDT.
-                    List<OntologyImportMapping> mappings = rightDoc != null
-                            ? ctx.access().compute(OntologyDocumentTools::workspaceImportMappings)
-                            : List.of();
-                    List<String> unresolvedRight = rightDoc != null ? new ArrayList<>() : null;
-                    Set<OWLAxiom> rightAxioms = rightDoc != null
-                            ? loadDocumentAxioms(rightDoc, includeImports, logicalOnly, mappings,
-                                    importNetwork, unresolvedRight)
-                            : null;
-                    String rightLabel = rightDoc != null ? rightDoc : rightRef;
-                    return ctx.access().compute(mm -> diff(mm, leftRef, rightRef, rightAxioms, rightLabel,
-                            includeImports, logicalOnly, limit, unresolvedRight));
-                });
         tools.tool("semantic_diff",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);

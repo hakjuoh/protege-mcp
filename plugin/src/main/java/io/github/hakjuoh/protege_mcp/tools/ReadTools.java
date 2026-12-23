@@ -65,14 +65,6 @@ public final class ReadTools {
                             .result();
                 }));
 
-        tools.tool("get_active_ontology",
-                (ex, req) -> ctx.access().compute(mm -> {
-                    String writeProtection = ctx.controller().isReadOnly()
-                            ? "read-only (plugin setting)" : "writable";
-                    return Tools.ok(OntologySummaryService.activeOntologySummary(
-                            mm.getActiveOntology(), writeProtection));
-                }));
-
         tools.tool("summarize_ontology",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
@@ -82,16 +74,6 @@ public final class ReadTools {
                     boolean includeGcis = Tools.optBool(a, "include_general_class_axioms", false);
                     return ctx.access().compute(mm -> Tools.ok(OntologySummaryService.summarize(
                             mm.getActiveOntology(), includeImports, limit, includePatterns, includeGcis)));
-                });
-        tools.tool("list_classes",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    int limit = Tools.optInt(a, "limit", 200);
-                    int offset = Tools.optInt(a, "offset", 0);
-                    return ctx.access().compute(mm -> {
-                        Set<OWLClass> classes = mm.getActiveOntology().getClassesInSignature();
-                        return Tools.ok(Tools.entityPage(mm, classes, offset, limit));
-                    });
                 });
         tools.tool("search_entities",
                 (ex, req) -> {

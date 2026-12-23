@@ -88,7 +88,7 @@ final class ProjectQcTools {
             result.put("policy_path", policy.path().toString());
             result.put("project_root", policy.projectRoot().toString());
             result.put("resolved_assets", assetJson(policy));
-            result.put("surface", dedicatedTool ? "run_project_qc" : "run_qc_suite");
+            result.put("surface", "run_project_qc");
             if (config.graphMode != GraphMode.AUTO) {
                 result.put("graph_mode", config.graphMode.id());
             }

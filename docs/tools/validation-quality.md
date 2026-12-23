@@ -48,7 +48,7 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 - `checks`: array of per-check rows (built-in structural checks plus any enabled modeling quality smells), each `{id, severity, title, count, suggestion, examples}` (smells include `summary`, `count`, `examples`, and optional `truncated`) and, when present, `details` (array of human-readable lines, e.g. cycle descriptions). `examples` is a capped list of entity/smell rows.
 - `reasoner`: present only when `with_reasoner=true`; object `{status, results_available, ...}` — when results are current it adds `consistent` and, if consistent, `unsatisfiable_count` and `unsatisfiable_classes`; if inconsistent, a `note`; otherwise a `note` that no current reasoner results exist. May include an `error` string if the reasoner call throws.
 - `profile`: present only when `check_profile=true`; bounded OWL 2 profile conformance details object for the effective `owl_profile`.
-- `recommended_next_step`: object `{tool, policy_present, policy_valid?, reason}` pointing callers either to `run_project_qc` (when a valid project policy exists) or `run_qc_suite`.
+- `recommended_next_step`: object `{tool, policy_present, policy_valid?, reason}` pointing callers to `run_project_qc`.
 - `batch_remediation_hint`: present when mechanical checks report multiple fixable issues (`>= 3` issues on one check or `>= 5` total across fixable checks); bounded guidance `{total_mechanical_issues, recommended_batch_size, batch_size_range, grouped_counts, suggested_tools, groups, note}`.
 - `reasoner_note`: string guidance pointer.
 
@@ -56,39 +56,6 @@ Audits the active ontology for modelling-quality issues — not logical consiste
 
 ```json
 { "include_imports": false, "checks": ["missing_label", "subclass_cycle"], "with_reasoner": true, "limit": 10 }
-```
-
----
-
-## `audit_modeling_quality`
-
-Audits the active ontology for 28 ontology-agnostic modeling quality smells — including definition-vs-OWL gaps (`unformalized_definition_mention`), `circular_definition`, `near_duplicate_concepts`, `redundant_subclass_axiom`, `redundant_restriction_or_equivalence`, `sibling_pattern_asymmetry`, `missing_sibling_disjointness`, `asymmetric_inverse_property`, `universal_without_existential`, `vacuous_axiom`, `unused_property`, `top_property_attachment`, and annotation/metadata consistency checks. See [QC checks & smells](qc-checks.html) for the full smell catalog.
-
-*Read-only.* Can widen to the imports closure via `include_imports`.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `checks` | string array | no | all 28 smells | Optional subset of modeling quality smell check IDs to run. |
-| `include_imports` | boolean | no | false | Audit the full imports closure instead of the active ontology alone. |
-| `with_reasoner` | boolean | no | false | Use the already-classified reasoner for reasoner-enhanced smell checks. |
-| `limit` | integer | no | 25 | Maximum sample examples returned per check (`0` returns counts only). |
-| `timeout_ms` | integer | no | 60000 | Time budget in ms before the call returns a timeout error. |
-
-**Returns**
-
-- `scope`: string, `"imports_closure"` or `"active"`.
-- `checks_run`: integer, number of modeling quality smell checks executed.
-- `findings_count`: integer, number of executed checks that reported at least one finding.
-- `total_issues`: integer, summed finding counts across all reported checks.
-- `summary`: object mapping each reported check ID to its finding count.
-- `checks`: array of per-check structured finding objects (`{id, severity, count, review_required, examples, ...}`).
-
-**Example**
-
-```json
-{ "checks": ["unformalized_definition_mention", "circular_definition"], "limit": 25 }
 ```
 
 ---
@@ -142,7 +109,7 @@ If `iri_pattern` is not a valid regular expression, `owl_profile` is unknown, or
 
 ## `shacl_validate`
 
-Validate the active ontology's imports-closure RDF against a **SHACL shapes graph** using the embedded Apache Jena SHACL engine — the constraint-validation counterpart to `verify_ontology`'s SPARQL invariants. Provide the shapes **inline** as Turtle in `shapes`, or a **local file** path in `shapes_path` (a URL scheme is refused — remote SHACL fetch is disabled for offline safety, matching `sparql_query`). By default it runs over the **asserted** triples; set `include_inferred=true` to first materialise the active reasoner's inferences (`run_reasoner` first). Read-only.
+Validate the active ontology's imports-closure RDF against a **SHACL shapes graph** using the embedded Apache Jena SHACL engine — the constraint-validation counterpart to `run_project_qc`'s SPARQL invariants. Provide the shapes **inline** as Turtle in `shapes`, or a **local file** path in `shapes_path` (a URL scheme is refused — remote SHACL fetch is disabled for offline safety, matching `sparql_query`). By default it runs over the **asserted** triples; set `include_inferred=true` to first materialise the active reasoner's inferences (`run_reasoner` first). Read-only.
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -181,123 +148,9 @@ Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLI
 
 ---
 
-## `verify_ontology`
-
-Run project-defined SPARQL **invariants** over the active ontology — patterns that must *never* appear
-(the ROBOT `verify` model). Each `queries[]` item is a SPARQL `SELECT` or `ASK` whose **results are
-violations**: any returned row (or `ASK` true) flags it, at the item's severity. A graph-producing
-`CONSTRUCT`/`DESCRIBE` is *not* a detector and is **rejected** (use [`sparql_query`](sparql.html) for those).
-The overall `gate` fails when a violation reaches `fail_on`. Queries run over a shared snapshot (asserted,
-or the reasoner's inferences for items with `include_inferred=true`); `UPDATE`/`SERVICE` are rejected, and
-violation rows are reported as raw SPARQL bindings (never rendered through the UI thread). A check that
-**cannot run** — a malformed/timed-out query, an `include_inferred` invariant with no usable reasoner,
-or a rejected non-`SELECT`/`ASK` form — fails **fail-closed**: it never silently degrades to the asserted
-triples and reports a false pass.
-
-*Read-only.* Inline `queries[]` remain supported. A project policy can additionally reference persisted,
-ROBOT-compatible `.rq` files for [`run_project_qc`](policy-release.html#run_project_qc); their leading metadata comments are
-`# id:`, `# message:`, `# severity:`, and `# include_inferred:`.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `queries` | array | yes | — | The invariants. Each: `{ sparql (required), id?, message?, severity?, include_inferred? }`. |
-| `queries[].sparql` | string | yes | — | A SPARQL `SELECT`/`ASK` whose results are violations (`CONSTRUCT`/`DESCRIBE` are rejected). |
-| `queries[].id` | string | no | `invariant-N` | Stable id. |
-| `queries[].message` | string | no | `Invariant '<id>' violated.` | Human message describing the violation. |
-| `queries[].severity` | string | no | `error` | `error` \| `warn` \| `info`. |
-| `queries[].include_inferred` | boolean | no | false | Run over the reasoner's inferred triples. |
-| `fail_on` | string | no | `error` | Gate severity: `none` \| `info` \| `warn` \| `error`. |
-| `limit` | integer | no | 1000 | Max violation rows per invariant. |
-| `timeout_ms` | integer | no | 120000 | Per-invariant time budget. |
-
-**Returns**
-
-- `checked`: integer, total number of invariants supplied (= those that ran + `errors`).
-- `violations`: integer, number of invariants that matched (a forbidden pattern present).
-- `errors`: integer, number of invariants that could not run (each also fails the gate fail-closed).
-- `fail_on`: string, the effective gate severity.
-- `gate`: string, `"pass"` or `"fail"` (fails when the worst violation/error reaches `fail_on`).
-- `invariants`: array, per-invariant `{id, severity, message, violated}`; for a **`SELECT`** violation
-  also `violation_count`, `violations` (the raw `{type,value,lang?,datatype?}` bindings), and
-  `truncated: true` when those rows were capped at `limit`; an **`ASK`**-true violation reports just
-  `violation_count: 1` (no `violations`); or `error` when it could not run (a query error, an
-  `include_inferred` invariant with no usable reasoner, or a rejected non-`SELECT`/`ASK` form).
-  A `caveats` entry flags a *soft* qualifier such as truncated inferences.
-
-**Example**
-
-```json
-{
-  "queries": [
-    { "id": "no-orphan-class",
-      "message": "Every class must have a parent or be owl:Thing.",
-      "severity": "error",
-      "sparql": "SELECT ?c WHERE { ?c a owl:Class . FILTER NOT EXISTS { ?c rdfs:subClassOf ?p } FILTER(?c != owl:Thing) }" }
-  ],
-  "fail_on": "error"
-}
-```
-
----
-
-## `diff_ontologies`
-
-Diffs two ontologies at the axiom level — the round-trip safety net for multi-module reconstruction. The `left` side (default the active ontology) is compared against a `right` loaded ontology, or against a `right_document` loaded purely for comparison (path/URL/IRI, never added to the workspace). Reports counts and capped samples of axioms only-in-left and only-in-right, with `identical=true` when the two axiom sets match (a faithful round-trip). Use `include_imports` to compare imports closures and `logical_only` to ignore declarations and annotation assertions.
-
-*Read-only.* Pure set arithmetic over axiom sets; nothing is loaded into the workspace when comparing against a document. Can widen to imports closures via `include_imports`.
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `left` | string | no | active | Ontology IRI/version of a loaded ontology. |
-| `right` | string | no | — | Ontology IRI/version of a loaded ontology to compare against. |
-| `right_document` | string | no | — | Path/URL/IRI of a document to load and compare against (alternative to `right`; not added to the workspace). |
-| `include_imports` | boolean | no | false | Compare full imports closures instead of just the two ontologies. |
-| `logical_only` | boolean | no | false | Compare logical axioms only, ignoring declarations and annotation assertions. |
-| `limit` | integer | no | 50 | Max axioms to list per side. |
-| `network` | string | no | — | Request-level network control for loading `right_document`, composed most-restrictive-wins with the project policy: `deny` refuses every remote fetch with an explicit error attributed to `request network=deny`; `allow` abstains and never overrides a policy deny, an invalid policy, a missing `network:access` capability, or a restricted no-policy state. |
-
-One of `right` or `right_document` must be supplied.
-
-**Returns**
-
-- `left`: string label of the left ontology (its ontology IRI, plus version if present, or `"(anonymous ontology)"`).
-- `right`: string label of the right side (the `right_document` source when given, otherwise the `right` reference).
-- `include_imports`: boolean, echoing the effective scope.
-- `logical_only`: boolean, echoing the mode.
-- `identical`: boolean, true when neither side has exclusive axioms.
-- `left_axioms`: integer, total axioms collected on the left.
-- `right_axioms`: integer, total axioms collected on the right.
-- `common`: integer, count of axioms shared by both sides.
-- `only_in_left`: array of axiom rows present only in `left`, capped at `limit`.
-- `only_in_right`: array of axiom rows present only in `right`, capped at `limit`.
-- `right_document_unresolved_imports`: array of import IRIs the right side's loader could not
-  resolve; present only when `right_document` was given (empty when everything resolved).
-- `caveat`: string warning that the right side's imports closure is truncated and the verdict may be
-  affected; present only when `include_imports=true` and `right_document_unresolved_imports` is
-  non-empty.
-
-If neither `right` nor `right_document` is provided, if `left`/`right` names no loaded ontology, or if the comparison document cannot be loaded, the call returns an error object.
-
-**Example**
-
-```json
-{
-  "right_document": "/Users/me/ontologies/mymodule.ttl",
-  "logical_only": true,
-  "include_imports": false
-}
-```
-
----
-
 ## `semantic_diff`
 
-Classifies an ontology diff into release-oriented categories while retaining
-`diff_ontologies` as the fast exact-axiom primitive. `mode=asserted` (the default) reports
+Classifies an ontology diff into release-oriented categories (asserted, inferred, or both). `mode=asserted` (the default) reports
 header/import changes, entity adds and removals by type, conservative unique exact-label rename
 candidates, annotation/lifecycle/replacement deltas, and asserted axioms grouped by type and affected
 IRI. Rename rows are evidence, never automatic rewrite instructions. Import IRIs the `right_document`

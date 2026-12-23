@@ -192,7 +192,7 @@ public final class HeadlessToolService {
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
                 case "export_grounding_signals" -> exportGroundingSignals(args);
-                case "get_active_ontology", "summarize_ontology", "get_ontology_context",
+                case "summarize_ontology", "get_ontology_context",
                         "search_entities", "get_entity", "get_entity_context",
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
                         "sparql_query", "load_ontology", "run_reasoner",
@@ -373,7 +373,6 @@ public final class HeadlessToolService {
             throws IOException {
         try {
             return switch (tool) {
-                case "get_active_ontology" -> sessionWorkspace.getActiveOntology();
                 case "summarize_ontology" -> sessionWorkspace.summarizeOntology(args);
                 case "get_ontology_context" -> sessionWorkspace.getOntologyContext(args);
                 case "search_entities" -> sessionWorkspace.searchEntities(args);

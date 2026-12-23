@@ -17,21 +17,6 @@
       }
     },
     {
-      "name": "get_active_ontology",
-      "description": "Details of the active ontology: IRI, axiom counts and direct imports.",
-      "annotations": {
-        "title": "Get Active Ontology",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "summarize_ontology",
       "description": "Summarize the active ontology: signature counts, ontology annotations, imports, axiom-type counts, and general class axiom count. Set include_imports=true to summarize the imports closure or include_general_class_axioms=true to list GCIs.",
       "annotations": {
@@ -59,31 +44,6 @@
           "include_general_class_axioms": {
             "type": "boolean",
             "description": "Include general class axioms (GCIs) rendered in Manchester syntax (default false)."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "list_classes",
-      "description": "List named classes in the active ontology's signature (rendering + IRI), display-sorted. Paginated: 'limit' caps the page and 'offset' skips that many classes — when the result carries 'next_offset', pass it back as 'offset' to fetch the next page and enumerate the whole signature past 'limit'.",
-      "annotations": {
-        "title": "List Classes",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "integer",
-            "description": "Max classes to return per page (default 200)."
-          },
-          "offset": {
-            "type": "integer",
-            "description": "0-based index to start from (default 0); pass a prior 'next_offset' to page forward."
           }
         },
         "additionalProperties": false
@@ -352,55 +312,6 @@
       }
     },
     {
-      "name": "create_class",
-      "description": "Create a named class. Give a full 'iri', or a 'namespace' to mint the IRI in (IRI = namespace + name — useful when terms live in a shared namespace distinct from the ontology IRI), else the IRI is minted from 'name' using Protégé's entity-creation settings. An rdfs:label ('label' or 'name', tagged with 'label_lang') is added unless 'no_label'. Optionally set a 'parent' superclass.",
-      "annotations": {
-        "title": "Create Class",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Short name for the class — the IRI local part when minting, and the default rdfs:label. Optional when a full 'iri' is given (its local part becomes the name)."
-          },
-          "iri": {
-            "type": "string",
-            "description": "Full IRI to use (optional; overrides 'namespace')."
-          },
-          "namespace": {
-            "type": "string",
-            "description": "Namespace to mint the IRI in: IRI becomes namespace + name (optional)."
-          },
-          "label": {
-            "type": "string",
-            "description": "rdfs:label text (default: 'name')."
-          },
-          "label_lang": {
-            "type": "string",
-            "description": "Language tag for the rdfs:label, e.g. 'en-US' (default: none)."
-          },
-          "no_label": {
-            "type": "boolean",
-            "description": "Do not add any rdfs:label (default false)."
-          },
-          "parent": {
-            "type": "string",
-            "description": "Superclass: IRI, name or Manchester class expression (optional)."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in 'parent' (guards against typo'd references). Default false."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "create_entity",
       "description": "Create a named entity of a given type: class, object_property, data_property, annotation_property, individual or datatype. Give a full 'iri', or a 'namespace' to mint it in (IRI = namespace + name), else the IRI is minted from 'name'. An rdfs:label ('label' or 'name', tagged with 'label_lang') is added unless 'no_label'.",
       "annotations": {
@@ -444,421 +355,6 @@
         },
         "required": [
           "entity_type"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "add_subclass_of",
-      "description": "Assert that 'child' is a subclass of 'parent'. Each may be a class name, a full IRI, or a Manchester-syntax class expression (e.g. 'hasOwner some Person'). Any entities introduced as a side effect are reported as 'new_entities'. This is a direct live edit that bypasses change-set preflight; for normal reviewed axiom editing use preview_change_set, inspect its gate, then commit_change_set. Use this direct tool only when the user explicitly requests or approves that bypass.",
-      "annotations": {
-        "title": "Add Subclass Of",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "child": {
-            "type": "string",
-            "description": "Subclass: IRI, name or class expression."
-          },
-          "parent": {
-            "type": "string",
-            "description": "Superclass: IRI, name or class expression."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name (guards against typo'd references). Default false."
-          }
-        },
-        "required": [
-          "child",
-          "parent"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "add_annotation",
-      "description": "Add an annotation assertion to an entity (default property rdfs:label). The value is a literal (optionally typed with 'datatype' or tagged with 'lang') or, with 'value_iri', an IRI; pass 'annotations' to attach axiom annotations (reified owl:Axiom). For a non-entity subject or full OWL 2 symmetry use add_axiom with axiom_type=annotation_assertion.",
-      "annotations": {
-        "title": "Add Annotation",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "entity": {
-            "type": "string",
-            "description": "Target subject: entity IRI/name or any absolute IRI."
-          },
-          "property": {
-            "type": "string",
-            "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-          },
-          "value": {
-            "type": "string",
-            "description": "Literal text value (omit if value_iri is given)."
-          },
-          "value_iri": {
-            "type": "string",
-            "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-          },
-          "lang": {
-            "type": "string",
-            "description": "Optional language tag for a literal value, e.g. 'en'."
-          },
-          "datatype": {
-            "type": "string",
-            "description": "Optional datatype IRI/name for a typed literal value."
-          },
-          "annotations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "property": {
-                  "type": "string",
-                  "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                },
-                "value": {
-                  "type": "string",
-                  "description": "Literal text value (omit if value_iri is given)."
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "Optional language tag for a literal value, e.g. 'en'."
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "Optional datatype IRI/name for a typed literal value."
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "Optional axiom annotations on this assertion (array of {property, value | value_iri, lang, datatype})."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name (guards against typo'd references). Default false."
-          }
-        },
-        "required": [
-          "entity"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "add_axiom",
-      "description": "Add a structured axiom. axiom_type is one of: subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition. Provide the operands the chosen type needs (sub/super, classes[], class/individual, property/subject/object, property/subject/value[+lang|datatype], property/domain, property/range). Any class operand may be a named class, a full IRI, or a Manchester-syntax class expression such as \"Animal and (hasOwner some Person)\" — so defined classes and restrictions are expressible via equivalent_classes / subclass_of. Entities introduced as a side effect are reported as 'new_entities'. This is a direct live edit that bypasses change-set preflight; normally submit the same operands through preview_change_set and commit_change_set, and use this tool only after explicit user approval of the bypass.",
-      "annotations": {
-        "title": "Add Axiom",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "axiom_type": {
-            "type": "string",
-            "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
-          },
-          "sub": {
-            "type": "string",
-            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
-          },
-          "super": {
-            "type": "string",
-            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
-          },
-          "classes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
-          },
-          "class": {
-            "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
-          },
-          "individual": {
-            "type": "string",
-            "description": "class_assertion: individual IRI/name"
-          },
-          "individuals": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "same_individual / different_individuals: individual IRI/name list"
-          },
-          "property": {
-            "type": "string",
-            "description": "*_property_assertion / property characteristic / sub_*_property_of / *_property_domain|range / annotation_* / has_key seed: property IRI/name"
-          },
-          "properties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "equivalent_/disjoint_object|data_properties: property IRI/name list; has_key: object/data property IRI/name list"
-          },
-          "super_property": {
-            "type": "string",
-            "description": "sub_object_property_of / sub_data_property_of / sub_property_chain_of / sub_annotation_property_of: super property IRI/name"
-          },
-          "chain": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))"
-          },
-          "inverse_property": {
-            "type": "string",
-            "description": "inverse_object_properties: inverse object property IRI/name"
-          },
-          "subject": {
-            "type": "string",
-            "description": "*_property_assertion / annotation_assertion: subject IRI/name"
-          },
-          "object": {
-            "type": "string",
-            "description": "object_property_assertion / negative_object_property_assertion: object individual IRI/name"
-          },
-          "value": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: literal value"
-          },
-          "value_iri": {
-            "type": "string",
-            "description": "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)"
-          },
-          "lang": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: optional language tag"
-          },
-          "datatype": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: optional datatype IRI/name; datatype_definition: defined datatype IRI/name"
-          },
-          "entity": {
-            "type": "string",
-            "description": "declaration: entity IRI/name"
-          },
-          "entity_type": {
-            "type": "string",
-            "description": "declaration: class | object_property | data_property | annotation_property | individual | datatype"
-          },
-          "domain": {
-            "type": "string",
-            "description": "object_property_domain / data_property_domain: domain class expression; annotation_property_domain: domain IRI"
-          },
-          "range": {
-            "type": "string",
-            "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
-          },
-          "annotations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "property": {
-                  "type": "string",
-                  "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                },
-                "value": {
-                  "type": "string",
-                  "description": "Literal text value (omit if value_iri is given)."
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "Optional language tag for a literal value, e.g. 'en'."
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "Optional datatype IRI/name for a typed literal value."
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "Optional axiom annotations (array of {property, value | value_iri, lang, datatype}); reconstructs reified owl:Axiom blocks."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name (guards against typo'd references). Default false."
-          }
-        },
-        "required": [
-          "axiom_type"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "remove_axiom",
-      "description": "Remove a structured axiom (same arguments as add_axiom). axiom_type is one of: subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition. This is a direct live edit that bypasses change-set preflight; normally submit op=remove through preview_change_set and commit_change_set, and use this tool only after explicit user approval of the bypass.",
-      "annotations": {
-        "title": "Remove Axiom",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "axiom_type": {
-            "type": "string",
-            "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
-          },
-          "sub": {
-            "type": "string",
-            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
-          },
-          "super": {
-            "type": "string",
-            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
-          },
-          "classes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
-          },
-          "class": {
-            "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
-          },
-          "individual": {
-            "type": "string",
-            "description": "class_assertion: individual IRI/name"
-          },
-          "individuals": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "same_individual / different_individuals: individual IRI/name list"
-          },
-          "property": {
-            "type": "string",
-            "description": "*_property_assertion / property characteristic / sub_*_property_of / *_property_domain|range / annotation_* / has_key seed: property IRI/name"
-          },
-          "properties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "equivalent_/disjoint_object|data_properties: property IRI/name list; has_key: object/data property IRI/name list"
-          },
-          "super_property": {
-            "type": "string",
-            "description": "sub_object_property_of / sub_data_property_of / sub_property_chain_of / sub_annotation_property_of: super property IRI/name"
-          },
-          "chain": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))"
-          },
-          "inverse_property": {
-            "type": "string",
-            "description": "inverse_object_properties: inverse object property IRI/name"
-          },
-          "subject": {
-            "type": "string",
-            "description": "*_property_assertion / annotation_assertion: subject IRI/name"
-          },
-          "object": {
-            "type": "string",
-            "description": "object_property_assertion / negative_object_property_assertion: object individual IRI/name"
-          },
-          "value": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: literal value"
-          },
-          "value_iri": {
-            "type": "string",
-            "description": "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)"
-          },
-          "lang": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: optional language tag"
-          },
-          "datatype": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: optional datatype IRI/name; datatype_definition: defined datatype IRI/name"
-          },
-          "entity": {
-            "type": "string",
-            "description": "declaration: entity IRI/name"
-          },
-          "entity_type": {
-            "type": "string",
-            "description": "declaration: class | object_property | data_property | annotation_property | individual | datatype"
-          },
-          "domain": {
-            "type": "string",
-            "description": "object_property_domain / data_property_domain: domain class expression; annotation_property_domain: domain IRI"
-          },
-          "range": {
-            "type": "string",
-            "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
-          },
-          "annotations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "property": {
-                  "type": "string",
-                  "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                },
-                "value": {
-                  "type": "string",
-                  "description": "Literal text value (omit if value_iri is given)."
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "Optional language tag for a literal value, e.g. 'en'."
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "Optional datatype IRI/name for a typed literal value."
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "Optional axiom annotations (array of {property, value | value_iri, lang, datatype}); reconstructs reified owl:Axiom blocks."
-          }
-        },
-        "required": [
-          "axiom_type"
         ],
         "additionalProperties": false
       }
@@ -1025,7 +521,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
+            "description": "Axiom changes to preview; each item is an preview_change_set/commit_change_set operand set plus optional op=add|remove."
           },
           "ontology": {
             "type": "string",
@@ -1046,39 +542,6 @@
         },
         "required": [
           "operations"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "set_label",
-      "description": "Set (upsert) an entity's rdfs:label: removes any existing rdfs:label on the entity in the SAME language and adds the new one. Use this to fix a label without hand-removing the old axiom — rename_entity changes the IRI, not the label.",
-      "annotations": {
-        "title": "Set Label",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "entity": {
-            "type": "string",
-            "description": "Target entity: IRI or display name."
-          },
-          "value": {
-            "type": "string",
-            "description": "New rdfs:label text."
-          },
-          "lang": {
-            "type": "string",
-            "description": "Language tag, e.g. 'en-US' (default none). Only labels in the same language are replaced."
-          }
-        },
-        "required": [
-          "entity",
-          "value"
         ],
         "additionalProperties": false
       }
@@ -1361,185 +824,6 @@
       }
     },
     {
-      "name": "preview_changes",
-      "description": "Dry-run a batch of axiom changes WITHOUT applying them. 'operations' is an array; each item takes the same operands as add_axiom/remove_axiom, plus optional 'op' (add/remove, default add) and optional 'ontology' (target loaded ontology, or set top-level 'ontology').",
-      "annotations": {
-        "title": "Preview Changes",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "operations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "axiom_type": {
-                  "type": "string",
-                  "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
-                },
-                "sub": {
-                  "type": "string",
-                  "description": "subclass_of: subclass — name, IRI or Manchester class expression"
-                },
-                "super": {
-                  "type": "string",
-                  "description": "subclass_of: superclass — name, IRI or Manchester class expression"
-                },
-                "classes": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
-                },
-                "class": {
-                  "type": "string",
-                  "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
-                },
-                "individual": {
-                  "type": "string",
-                  "description": "class_assertion: individual IRI/name"
-                },
-                "individuals": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "same_individual / different_individuals: individual IRI/name list"
-                },
-                "property": {
-                  "type": "string",
-                  "description": "*_property_assertion / property characteristic / sub_*_property_of / *_property_domain|range / annotation_* / has_key seed: property IRI/name"
-                },
-                "properties": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "equivalent_/disjoint_object|data_properties: property IRI/name list; has_key: object/data property IRI/name list"
-                },
-                "super_property": {
-                  "type": "string",
-                  "description": "sub_object_property_of / sub_data_property_of / sub_property_chain_of / sub_annotation_property_of: super property IRI/name"
-                },
-                "chain": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))"
-                },
-                "inverse_property": {
-                  "type": "string",
-                  "description": "inverse_object_properties: inverse object property IRI/name"
-                },
-                "subject": {
-                  "type": "string",
-                  "description": "*_property_assertion / annotation_assertion: subject IRI/name"
-                },
-                "object": {
-                  "type": "string",
-                  "description": "object_property_assertion / negative_object_property_assertion: object individual IRI/name"
-                },
-                "value": {
-                  "type": "string",
-                  "description": "data_property_assertion / annotation_assertion: literal value"
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)"
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "data_property_assertion / annotation_assertion: optional language tag"
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "data_property_assertion / annotation_assertion: optional datatype IRI/name; datatype_definition: defined datatype IRI/name"
-                },
-                "entity": {
-                  "type": "string",
-                  "description": "declaration: entity IRI/name"
-                },
-                "entity_type": {
-                  "type": "string",
-                  "description": "declaration: class | object_property | data_property | annotation_property | individual | datatype"
-                },
-                "domain": {
-                  "type": "string",
-                  "description": "object_property_domain / data_property_domain: domain class expression; annotation_property_domain: domain IRI"
-                },
-                "range": {
-                  "type": "string",
-                  "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
-                },
-                "annotations": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "property": {
-                        "type": "string",
-                        "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                      },
-                      "value": {
-                        "type": "string",
-                        "description": "Literal text value (omit if value_iri is given)."
-                      },
-                      "value_iri": {
-                        "type": "string",
-                        "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                      },
-                      "lang": {
-                        "type": "string",
-                        "description": "Optional language tag for a literal value, e.g. 'en'."
-                      },
-                      "datatype": {
-                        "type": "string",
-                        "description": "Optional datatype IRI/name for a typed literal value."
-                      }
-                    },
-                    "additionalProperties": false
-                  },
-                  "description": "Optional axiom annotations (array of {property, value | value_iri, lang, datatype}); reconstructs reified owl:Axiom blocks."
-                },
-                "op": {
-                  "type": "string",
-                  "description": "add (default) or remove."
-                },
-                "ontology": {
-                  "type": "string",
-                  "description": "Optional target ontology IRI/version for this operation (overrides top-level 'ontology'; defaults to active ontology)."
-                }
-              },
-              "required": [
-                "axiom_type"
-              ],
-              "additionalProperties": false
-            },
-            "description": "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
-          },
-          "ontology": {
-            "type": "string",
-            "description": "Optional default target ontology IRI/version (must be loaded; defaults to active ontology). Individual operations may override this via operation.ontology."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "Reject ambiguous unqualified display-name references before previewing. Default false."
-          }
-        },
-        "required": [
-          "operations"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "preview_change_set",
       "description": "Default first step for adding or removing axioms. Normalize the exact structured operations, apply them only to a private ontology snapshot, and run policy/default QC before any live edit. Authoring preflight is regression-gated against the unchanged baseline: edits introducing no new regressions preview as committable=true even when unrelated pre-existing defects remain (which full project/release gates still enforce), while any newly introduced inconsistency, unsatisfiable class, profile/governance/structural/invariant violation, or infrastructure/import-lock error blocks commit. If the ontology was already inconsistent and remains inconsistent (so satisfiability cannot be verified), requires_inconsistency_confirmation=true is returned along with preflight.inconsistency_explanation so you can ask the user whether to fix the contradiction first or proceed with confirm_preexisting_inconsistency=true. If committable=true, review the gate and call commit_change_set with this change_set_id and the COMPLETE base_revision object as expected_revision. If abandoned, call discard_change_set. satisfiability_checked=false means no reasoner verdict gated the preview. Entries are bounded and expire after 15 minutes by default. Nothing is applied and no Undo entry is created.",
       "annotations": {
@@ -1701,7 +985,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Axiom changes to preview; each item is an add_axiom/remove_axiom operand set plus optional op=add|remove."
+            "description": "Axiom changes to preview; each item is an preview_change_set/commit_change_set operand set plus optional op=add|remove."
           },
           "ontology": {
             "type": "string",
@@ -1870,109 +1154,8 @@
       }
     },
     {
-      "name": "create_term",
-      "description": "Create a class WITH its curation suite in one undoable step (vs. create_class + several add_axiom calls): mints the class (same 'iri'/'namespace'/'label'/'label_lang'/'no_label' options as create_class), adds a definition ('definition', default property rdfs:comment — set 'definition_property' e.g. skos:definition), any extra 'annotations', one or more 'parents' (each a class name, IRI or Manchester restriction such as 'hasPart some Cell'), and optional 'equivalent_to' class expressions for a defined class. Reports the created term and any 'new_entities' the operands introduced; strict=true refuses to mint an unrecognised operand.",
-      "annotations": {
-        "title": "Create Term",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
-          },
-          "iri": {
-            "type": "string",
-            "description": "Full IRI to use (optional; overrides 'namespace')."
-          },
-          "namespace": {
-            "type": "string",
-            "description": "Namespace to mint the IRI in: IRI = namespace + name (optional)."
-          },
-          "label": {
-            "type": "string",
-            "description": "rdfs:label text (default: 'name')."
-          },
-          "label_lang": {
-            "type": "string",
-            "description": "Language tag for the rdfs:label, e.g. 'en' (default: none)."
-          },
-          "no_label": {
-            "type": "boolean",
-            "description": "Do not add any rdfs:label (default false)."
-          },
-          "definition": {
-            "type": "string",
-            "description": "Definition text (optional)."
-          },
-          "definition_property": {
-            "type": "string",
-            "description": "Annotation property for the definition (default rdfs:comment; e.g. skos:definition, or your ontology's own definition property)."
-          },
-          "definition_lang": {
-            "type": "string",
-            "description": "Language tag for the definition literal (optional)."
-          },
-          "parents": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Superclasses: each a class name, IRI or Manchester class expression (optional)."
-          },
-          "equivalent_to": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Equivalent class expressions for a defined class (each a name, IRI or Manchester class expression; optional)."
-          },
-          "annotations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "property": {
-                  "type": "string",
-                  "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                },
-                "value": {
-                  "type": "string",
-                  "description": "Literal text value (omit if value_iri is given)."
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "Optional language tag for a literal value, e.g. 'en'."
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "Optional datatype IRI/name for a typed literal value."
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "Extra annotations for the term (array of {property, value | value_iri, lang, datatype})."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name (guards against typo'd references). Default false."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "create_terms",
-      "description": "Create many classes atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each term takes create_term fields; top-level namespace and definition_property are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another term in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
+      "description": "Create many classes atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each term takes term fields; top-level namespace and definition_property are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another term in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
       "annotations": {
         "title": "Create Terms",
         "readOnlyHint": false,
@@ -2071,7 +1254,7 @@
               },
               "additionalProperties": false
             },
-            "description": "The classes to create; each item is a create_term field set (only 'name' or a full 'iri' is required)."
+            "description": "The classes to create; each item is a term field set (only 'name' or a full 'iri' is required)."
           },
           "namespace": {
             "type": "string",
@@ -2129,125 +1312,8 @@
       }
     },
     {
-      "name": "create_property",
-      "description": "Create an object or data property WITH its axioms in one undoable step: mints the property ('property_type' object|data, default object; same 'iri'/'namespace'/'label'/'label_lang'/'no_label' options), and optionally adds a 'definition', extra 'annotations', a 'domain' (class expression), a 'range' (class expression for object; datatype / Manchester data range for data), 'super_properties', 'characteristics' (object: functional, inverse_functional, transitive, symmetric, asymmetric, reflexive, irreflexive; data: functional) and an 'inverse_of' (object only). Reports 'new_entities'; strict=true refuses to mint an unrecognised operand.",
-      "annotations": {
-        "title": "Create Property",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given (its local part becomes the name)."
-          },
-          "property_type": {
-            "type": "string",
-            "description": "object (default) | data."
-          },
-          "iri": {
-            "type": "string",
-            "description": "Full IRI to use (optional; overrides 'namespace')."
-          },
-          "namespace": {
-            "type": "string",
-            "description": "Namespace to mint the IRI in: IRI = namespace + name (optional)."
-          },
-          "label": {
-            "type": "string",
-            "description": "rdfs:label text (default: 'name')."
-          },
-          "label_lang": {
-            "type": "string",
-            "description": "Language tag for the rdfs:label (optional)."
-          },
-          "no_label": {
-            "type": "boolean",
-            "description": "Do not add any rdfs:label (default false)."
-          },
-          "definition": {
-            "type": "string",
-            "description": "Definition text (optional)."
-          },
-          "definition_property": {
-            "type": "string",
-            "description": "Annotation property for the definition (default rdfs:comment)."
-          },
-          "definition_lang": {
-            "type": "string",
-            "description": "Language tag for the definition literal (optional)."
-          },
-          "domain": {
-            "type": "string",
-            "description": "Domain class expression (name, IRI or Manchester; optional)."
-          },
-          "range": {
-            "type": "string",
-            "description": "Range: a class expression for an object property, or a datatype / Manchester data range (e.g. xsd:integer[>= 0]) for a data property."
-          },
-          "super_properties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Super-properties this is a subproperty of (optional)."
-          },
-          "characteristics": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Property characteristics to assert (optional)."
-          },
-          "inverse_of": {
-            "type": "string",
-            "description": "Inverse object property (object properties only; optional)."
-          },
-          "annotations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "property": {
-                  "type": "string",
-                  "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                },
-                "value": {
-                  "type": "string",
-                  "description": "Literal text value (omit if value_iri is given)."
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "Optional language tag for a literal value, e.g. 'en'."
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "Optional datatype IRI/name for a typed literal value."
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "Extra annotations (array of {property, value | value_iri, lang, datatype})."
-          },
-          "strict": {
-            "type": "boolean",
-            "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name (guards against typo'd references). Default false."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "create_properties",
-      "description": "Create many object/data properties atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each item takes create_property fields; top-level namespace, definition_property, and property_type are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another property in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
+      "description": "Create many object/data properties atomically. The normal reviewed workflow is preview=true, inspect the returned change-set gate, then commit_change_set with the complete returned base_revision. With preview=false this is one direct live undoable transaction and should be used only when the user explicitly requests that bypass. Each item takes property fields; top-level namespace, definition_property, and property_type are defaults. strict=true rejects the whole batch if an operand would mint an empty entity. To reference another property in this batch, give it an explicit IRI/namespace and use its full IRI. verify=report|rollback is available only for direct mode; rollback undoes a reasoner regression.",
       "annotations": {
         "title": "Create Properties",
         "readOnlyHint": false,
@@ -2362,7 +1428,7 @@
               },
               "additionalProperties": false
             },
-            "description": "The properties to create; each item is a create_property field set (only 'name' or a full 'iri' is required)."
+            "description": "The properties to create; each item is a property field set (only 'name' or a full 'iri' is required)."
           },
           "namespace": {
             "type": "string",
@@ -2546,48 +1612,6 @@
         },
         "required": [
           "entity"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "rename_entity",
-      "description": "Change an entity's IRI throughout the active ontology (or across imports_closure / all loaded ontologies via 'scope') — every axiom and annotation that references the old IRI is rewritten to the new one. If the IRI is punned across several entity types, all of them are renamed. The new IRI must be a full absolute IRI. Pass preview=true to only REPORT what the rename would rewrite and return a committable change_set_id, without changing anything.",
-      "annotations": {
-        "title": "Rename Entity",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "entity": {
-            "type": "string",
-            "description": "Entity to rename: an IRI or display name."
-          },
-          "new_iri": {
-            "type": "string",
-            "description": "New full IRI for the entity."
-          },
-          "preview": {
-            "type": "boolean",
-            "description": "Dry-run: report the rewrite without applying anything (works in read-only mode). Default false."
-          },
-          "scope": {
-            "type": "string",
-            "description": "Which ontologies to rewrite: active (default), imports_closure, or loaded.",
-            "enum": [
-              "active",
-              "imports_closure",
-              "loaded"
-            ]
-          }
-        },
-        "required": [
-          "entity",
-          "new_iri"
         ],
         "additionalProperties": false
       }
@@ -3261,7 +2285,7 @@
     },
     {
       "name": "merge_ontology_document",
-      "description": "Load an OWL ontology document from a local path or document IRI/URL and copy its axioms, direct import declarations, and ontology annotations into the active ontology. This preserves axiom annotations and axiom types that are not exposed by the structured add_axiom tool. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. Pass preview=true to fetch and parse the document but only REPORT what the merge would do, without changing anything.",
+      "description": "Load an OWL ontology document from a local path or document IRI/URL and copy its axioms, direct import declarations, and ontology annotations into the active ontology. This preserves axiom annotations and axiom types that are not exposed by the structured preview_change_set tool. GitHub blob URLs are converted to raw.githubusercontent.com URLs automatically. Pass preview=true to fetch and parse the document but only REPORT what the merge would do, without changing anything.",
       "annotations": {
         "title": "Merge Ontology Document",
         "readOnlyHint": false,
@@ -3405,7 +2429,7 @@
     },
     {
       "name": "create_ontology",
-      "description": "Create a brand-new empty ontology in the workspace and make it the active edit target (so add_axiom/create_* write into it). Give its 'ontology_iri' and optionally a 'version_iri'. Pass 'path' to bind it to a file now (so an argument-less save_ontology writes there, and write_catalog has a folder); otherwise it is untitled until you save_ontology with a path. Use this to start a new module before adding imports/axioms; set_ontology_id changes an existing ontology's id, whereas this mints a new one. Creating an ontology is not on the undo stack.",
+      "description": "Create a brand-new empty ontology in the workspace and make it the active edit target (so preview_change_set/create_* write into it). Give its 'ontology_iri' and optionally a 'version_iri'. Pass 'path' to bind it to a file now (so an argument-less save_ontology writes there, and write_catalog has a folder); otherwise it is untitled until you save_ontology with a path. Use this to start a new module before adding imports/axioms; set_ontology_id changes an existing ontology's id, whereas this mints a new one. Creating an ontology is not on the undo stack.",
       "annotations": {
         "title": "Create Ontology",
         "readOnlyHint": false,
@@ -3962,57 +2986,8 @@
       }
     },
     {
-      "name": "diff_ontologies",
-      "description": "Diff two ontologies at the axiom level. 'left' (default the active ontology) and 'right' name loaded ontologies by ontology IRI or version IRI (see list_ontologies); alternatively 'right_document' loads a document (path/URL/IRI) purely to compare against — without adding it to the workspace. Reports counts and capped samples of axioms only-in-left and only-in-right, and identical=true when the two axiom sets match (a faithful round-trip). Use include_imports to compare imports closures, logical_only to ignore declarations/annotations. Read-only.",
-      "annotations": {
-        "title": "Diff Ontologies",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "left": {
-            "type": "string",
-            "description": "Ontology IRI/version of a loaded ontology (default: active)."
-          },
-          "right": {
-            "type": "string",
-            "description": "Ontology IRI/version of a loaded ontology to compare against."
-          },
-          "right_document": {
-            "type": "string",
-            "description": "Path/URL/IRI of a document to load and compare against (alternative to 'right'; not added to the workspace)."
-          },
-          "include_imports": {
-            "type": "boolean",
-            "description": "Compare full imports closures instead of just the two ontologies (default false)."
-          },
-          "logical_only": {
-            "type": "boolean",
-            "description": "Compare logical axioms only, ignoring declarations and annotation assertions (default false)."
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Max axioms to list per side (default 50)."
-          },
-          "network": {
-            "type": "string",
-            "description": "Optional request-level network control for loading 'right_document' (most-restrictive-wins): deny refuses every remote fetch with an explicit error; allow abstains and never overrides a policy deny, an invalid policy, a missing network:access capability, or a restricted no-policy state.",
-            "enum": [
-              "deny",
-              "allow"
-            ]
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "semantic_diff",
-      "description": "Classify a semantic diff while retaining diff_ontologies as the fast exact axiom primitive. mode=asserted (default) reports ontology/import/ontology-annotation changes, added and removed entities by type, unique exact-label rename candidates (never automatic rewrites), per-entity annotation/lifecycle/replacement deltas, asserted axioms grouped by type and affected IRI, and a conservative compatibility classification (any logical axiom added or removed is potentially_breaking). mode=inferred|both adds the inferred-diff-v1 entailment set, computed by one explicitly recorded reasoner over both flattened sides: consistency, class satisfiability, named-class subsumption and equivalence closure deltas, named individual types, and candidate-bounded disjointness (asserted DisjointClasses/DisjointUnion candidates only); property hierarchies, characteristics, and assertions are machine-readably excluded, and every category fails closed with an error rather than an empty result. With policy_path, the module_ownership policy delta (modules[].owned_namespaces) and member-level CQ/invariant/SHACL/governance stage_deltas are also reported (the governance delta is scope: policy_rules_only — rule-driven annotation/lifecycle/waiver checks per side, not run_project_qc's intrinsic or module/import governance checks); errored inferred or stage-delta evidence forces potentially_breaking. Unresolved right_document imports are reported and, with include_imports, force potentially_breaking instead of diffing a silently truncated closure.",
+      "description": "Classify a semantic diff mode=asserted (default) reports ontology/import/ontology-annotation changes, added and removed entities by type, unique exact-label rename candidates (never automatic rewrites), per-entity annotation/lifecycle/replacement deltas, asserted axioms grouped by type and affected IRI, and a conservative compatibility classification (any logical axiom added or removed is potentially_breaking). mode=inferred|both adds the inferred-diff-v1 entailment set, computed by one explicitly recorded reasoner over both flattened sides: consistency, class satisfiability, named-class subsumption and equivalence closure deltas, named individual types, and candidate-bounded disjointness (asserted DisjointClasses/DisjointUnion candidates only); property hierarchies, characteristics, and assertions are machine-readably excluded, and every category fails closed with an error rather than an empty result. With policy_path, the module_ownership policy delta (modules[].owned_namespaces) and member-level CQ/invariant/SHACL/governance stage_deltas are also reported (the governance delta is scope: policy_rules_only — rule-driven annotation/lifecycle/waiver checks per side, not run_project_qc's intrinsic or module/import governance checks); errored inferred or stage-delta evidence forces potentially_breaking. Unresolved right_document imports are reported and, with include_imports, force potentially_breaking instead of diffing a silently truncated closure.",
       "annotations": {
         "title": "Semantic Diff",
         "readOnlyHint": true,
@@ -4078,7 +3053,7 @@
     },
     {
       "name": "analyze_change_impact",
-      "description": "Read-only impact analysis of a change. Analyzes exactly one input form: change_set_id (a cached preview from preview_change_set or create_terms/create_properties preview=true — its stored normalized delta, with the preview's base_revision echoed; reference scans run over the current workspace) OR an asserted diff pair (left, default active, against a loaded right ontology or a privately loaded right_document, like diff_ontologies; reference scans run over the compared ontologies' union, independent of whatever is active). Reports, each with exact counts and bounded samples (limit): directly_affected (every IRI in the delta axioms' signatures — including annotation subjects/IRI values — with per-IRI added/removed axiom counts, plus owning-module attribution via the policy's modules[].owned_namespaces when policy_path is given, else available:false), referencing_axioms (in-scope axioms that mention an affected IRI but are NOT part of the delta), downstream_terms (a bounded breadth-first co-occurrence sweep from the affected entities, analysis=syntactic, with disclosed depth/size caps and search_truncated), foreign_reaxiomatization (delta axioms whose SUBJECT entity is declared in an imported closure member rather than an analyzed root ontology — the import-layering notion of validate_governance; both compared sides' closures contribute in the pair form), deprecated_terms_in_use (owl:deprecated=true terms referenced by the delta or its referencing axioms), validation_references (plain-substring, match=textual occurrences of affected IRIs in the policy-resolved invariants/SHACL/CQ assets and the in-workspace CQ stores; available:false without policy_path), public_api_terms (available:false — policy v1 does not yet declare public API terms), and external_mappings (mappings in the project's canonical SSSOM store whose subject or object matches an affected IRI when a valid policy_path and mapping store exist, else available:false). By default the result is analysis=syntactic over the asserted delta; pass include_inferred=true with change_set_id to also run isolated inferred-diff-v1 analysis using the selected reasoner and populate inferred_impact (or run semantic_diff mode=inferred|both for full entailment-level diffs). include_imports widens both the pair diff scope and the reference scan; the analyzed change-set entry is claimed for the duration of the (read-only) analysis and remains cached afterwards.",
+      "description": "Read-only impact analysis of a change. Analyzes exactly one input form: change_set_id (a cached preview from preview_change_set or create_terms/create_properties preview=true — its stored normalized delta, with the preview's base_revision echoed; reference scans run over the current workspace) OR an asserted diff pair (left, default active, against a loaded right ontology or a privately loaded right_document, like semantic_diff; reference scans run over the compared ontologies' union, independent of whatever is active). Reports, each with exact counts and bounded samples (limit): directly_affected (every IRI in the delta axioms' signatures — including annotation subjects/IRI values — with per-IRI added/removed axiom counts, plus owning-module attribution via the policy's modules[].owned_namespaces when policy_path is given, else available:false), referencing_axioms (in-scope axioms that mention an affected IRI but are NOT part of the delta), downstream_terms (a bounded breadth-first co-occurrence sweep from the affected entities, analysis=syntactic, with disclosed depth/size caps and search_truncated), foreign_reaxiomatization (delta axioms whose SUBJECT entity is declared in an imported closure member rather than an analyzed root ontology — the import-layering notion of validate_governance; both compared sides' closures contribute in the pair form), deprecated_terms_in_use (owl:deprecated=true terms referenced by the delta or its referencing axioms), validation_references (plain-substring, match=textual occurrences of affected IRIs in the policy-resolved invariants/SHACL/CQ assets and the in-workspace CQ stores; available:false without policy_path), public_api_terms (available:false — policy v1 does not yet declare public API terms), and external_mappings (mappings in the project's canonical SSSOM store whose subject or object matches an affected IRI when a valid policy_path and mapping store exist, else available:false). By default the result is analysis=syntactic over the asserted delta; pass include_inferred=true with change_set_id to also run isolated inferred-diff-v1 analysis using the selected reasoner and populate inferred_impact (or run semantic_diff mode=inferred|both for full entailment-level diffs). include_imports widens both the pair diff scope and the reference scan; the analyzed change-set entry is claimed for the duration of the (read-only) analysis and remains cached afterwards.",
       "annotations": {
         "title": "Analyze Change Impact",
         "readOnlyHint": true,
@@ -4467,10 +3442,10 @@
       }
     },
     {
-      "name": "get_inferred_superclasses",
+      "name": "get_inferred_relations",
       "description": "Read inferred relations from the reasoner. 'relation' is one of superclasses (default), subclasses, equivalent, types (for an individual), instances (of a class). 'direct' limits to direct relations (default true).",
       "annotations": {
-        "title": "Get Inferred Superclasses",
+        "title": "Get Inferred Relations",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -4494,160 +3469,6 @@
         },
         "required": [
           "entity"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "explain_entailment",
-      "description": "Check whether a structured axiom is entailed by the active reasoner (true/false). axiom_type is one of: subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition. Use get_explanations for the justifications behind an entailment.",
-      "annotations": {
-        "title": "Explain Entailment",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "axiom_type": {
-            "type": "string",
-            "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
-          },
-          "sub": {
-            "type": "string",
-            "description": "subclass_of: subclass — name, IRI or Manchester class expression"
-          },
-          "super": {
-            "type": "string",
-            "description": "subclass_of: superclass — name, IRI or Manchester class expression"
-          },
-          "classes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "equivalent_classes / disjoint_classes / disjoint_union: classes — names, IRIs or Manchester class expressions"
-          },
-          "class": {
-            "type": "string",
-            "description": "class_assertion / disjoint_union / has_key: class — name, IRI or Manchester class expression"
-          },
-          "individual": {
-            "type": "string",
-            "description": "class_assertion: individual IRI/name"
-          },
-          "individuals": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "same_individual / different_individuals: individual IRI/name list"
-          },
-          "property": {
-            "type": "string",
-            "description": "*_property_assertion / property characteristic / sub_*_property_of / *_property_domain|range / annotation_* / has_key seed: property IRI/name"
-          },
-          "properties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "equivalent_/disjoint_object|data_properties: property IRI/name list; has_key: object/data property IRI/name list"
-          },
-          "super_property": {
-            "type": "string",
-            "description": "sub_object_property_of / sub_data_property_of / sub_property_chain_of / sub_annotation_property_of: super property IRI/name"
-          },
-          "chain": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))"
-          },
-          "inverse_property": {
-            "type": "string",
-            "description": "inverse_object_properties: inverse object property IRI/name"
-          },
-          "subject": {
-            "type": "string",
-            "description": "*_property_assertion / annotation_assertion: subject IRI/name"
-          },
-          "object": {
-            "type": "string",
-            "description": "object_property_assertion / negative_object_property_assertion: object individual IRI/name"
-          },
-          "value": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: literal value"
-          },
-          "value_iri": {
-            "type": "string",
-            "description": "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)"
-          },
-          "lang": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: optional language tag"
-          },
-          "datatype": {
-            "type": "string",
-            "description": "data_property_assertion / annotation_assertion: optional datatype IRI/name; datatype_definition: defined datatype IRI/name"
-          },
-          "entity": {
-            "type": "string",
-            "description": "declaration: entity IRI/name"
-          },
-          "entity_type": {
-            "type": "string",
-            "description": "declaration: class | object_property | data_property | annotation_property | individual | datatype"
-          },
-          "domain": {
-            "type": "string",
-            "description": "object_property_domain / data_property_domain: domain class expression; annotation_property_domain: domain IRI"
-          },
-          "range": {
-            "type": "string",
-            "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
-          },
-          "annotations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "property": {
-                  "type": "string",
-                  "description": "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label)."
-                },
-                "value": {
-                  "type": "string",
-                  "description": "Literal text value (omit if value_iri is given)."
-                },
-                "value_iri": {
-                  "type": "string",
-                  "description": "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value)."
-                },
-                "lang": {
-                  "type": "string",
-                  "description": "Optional language tag for a literal value, e.g. 'en'."
-                },
-                "datatype": {
-                  "type": "string",
-                  "description": "Optional datatype IRI/name for a typed literal value."
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "Optional axiom annotations (array of {property, value | value_iri, lang, datatype}); reconstructs reified owl:Axiom blocks."
-          },
-          "diagnose_missing": {
-            "type": "boolean",
-            "description": "When entailed=false, diagnose missing restrictions and open-world gaps (default false)."
-          }
-        },
-        "required": [
-          "axiom_type"
         ],
         "additionalProperties": false
       }
@@ -4814,6 +3635,10 @@
           "include_repair_candidates": {
             "type": "boolean",
             "description": "Include blast-radius-ranked minimal repair candidates (default false)."
+          },
+          "include_justifications": {
+            "type": "boolean",
+            "description": "Compute minimal justifications (default true). Set false for a fast entailment check without justification search."
           }
         },
         "required": [
@@ -5094,46 +3919,6 @@
           "timeout_ms": {
             "type": "integer",
             "description": "Time budget in ms before the call returns a timeout error (default 60000). The structural checks run on the model thread and are not interrupted mid-run, so this bounds the caller's wait, not the on-thread work itself."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "audit_modeling_quality",
-      "description": "Audit the active ontology for 28 ontology-agnostic modeling quality smells, including definition-vs-OWL gaps (unformalized_definition_mention), circular definitions (circular_definition), near-duplicate concepts (near_duplicate_concepts), redundant subclass/restriction axioms, sibling pattern asymmetry, missing sibling disjointness, asymmetric inverse properties, universal-without-existential restrictions, vacuous axioms, unused properties, top-property attachments, and annotation or metadata consistency issues.",
-      "annotations": {
-        "title": "Audit Modeling Quality",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "checks": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Optional subset of modeling quality smell check IDs to run (default: all 28 checks)."
-          },
-          "include_imports": {
-            "type": "boolean",
-            "description": "Audit the full imports closure instead of the active ontology alone (default false)."
-          },
-          "with_reasoner": {
-            "type": "boolean",
-            "description": "Use the already-classified reasoner for reasoner-enhanced smell checks (default false)."
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Maximum sample examples returned per check (default 25; 0 returns counts only)."
-          },
-          "timeout_ms": {
-            "type": "integer",
-            "description": "Time budget in ms before the call returns a timeout error (default 60000)."
           }
         },
         "additionalProperties": false
@@ -5475,74 +4260,8 @@
       }
     },
     {
-      "name": "verify_ontology",
-      "description": "Run project-defined SPARQL INVARIANTS over the active ontology — patterns that must NEVER appear (like ROBOT 'verify'). Each queries[] item is a SPARQL SELECT/ASK whose results are VIOLATIONS: any returned row (or ASK true) flags it, at the item's severity (error | warn | info, default error). The overall 'gate' fails when a violation reaches the 'fail_on' severity (none | info | warn | error, default error). Queries run over a shared snapshot (asserted, or the reasoner's inferences for items with include_inferred=true); UPDATE/SERVICE are rejected. Violations are reported as raw SPARQL bindings (a persisted invariant 'profile' is reserved for a later release).",
-      "annotations": {
-        "title": "Verify Ontology",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "queries": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sparql": {
-                  "type": "string",
-                  "description": "A SPARQL SELECT or ASK whose results are VIOLATIONS (a returned row / ASK true means the forbidden pattern is present). CONSTRUCT/DESCRIBE are rejected — a graph-producing form is not a detector; use sparql_query for those."
-                },
-                "id": {
-                  "type": "string",
-                  "description": "Optional stable id (default invariant-N)."
-                },
-                "message": {
-                  "type": "string",
-                  "description": "Human message describing the violation."
-                },
-                "severity": {
-                  "type": "string",
-                  "description": "error (default) | warn | info."
-                },
-                "include_inferred": {
-                  "type": "boolean",
-                  "description": "Run over the reasoner's inferred triples (default false)."
-                }
-              },
-              "required": [
-                "sparql"
-              ],
-              "additionalProperties": false
-            },
-            "description": "The invariants to check; each item's results are violations."
-          },
-          "profile": {
-            "type": "string",
-            "description": "Persisted invariant set (reserved for a later release; use inline queries[])."
-          },
-          "fail_on": {
-            "type": "string",
-            "description": "Gate severity: none | info | warn | error (default error)."
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Max violation rows per invariant (default 1000)."
-          },
-          "timeout_ms": {
-            "type": "integer",
-            "description": "Per-invariant time budget in ms (default 120000)."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    {
       "name": "shacl_validate",
-      "description": "Validate the active ontology (its imports-closure RDF) against a SHACL shapes graph using the embedded Apache Jena SHACL engine. Provide the shapes inline as Turtle in 'shapes', or a LOCAL file path in 'shapes_path' (remote fetch is disabled for offline safety). By default validation runs over the ASSERTED triples (like sparql_query); set include_inferred=true to first materialise the active reasoner's inferences (run_reasoner first). Reports 'conforms' plus, per validation result, the focus node, result path, value, severity (Violation/Warning/Info), source shape, constraint component and message. This is the SHACL counterpart to verify_ontology's SPARQL invariants; use it for shape-based data-quality checks (cardinality, datatype, value/class constraints).",
+      "description": "Validate the active ontology (its imports-closure RDF) against a SHACL shapes graph using the embedded Apache Jena SHACL engine. Provide the shapes inline as Turtle in 'shapes', or a LOCAL file path in 'shapes_path' (remote fetch is disabled for offline safety). By default validation runs over the ASSERTED triples (like sparql_query); set include_inferred=true to first materialise the active reasoner's inferences (run_reasoner first). Reports 'conforms' plus, per validation result, the focus node, result path, value, severity (Violation/Warning/Info), source shape, constraint component and message. This is the SHACL counterpart to run_project_qc's SPARQL invariants; use it for shape-based data-quality checks (cardinality, datatype, value/class constraints).",
       "annotations": {
         "title": "Shacl Validate",
         "readOnlyHint": true,
@@ -5621,7 +4340,7 @@
     },
     {
       "name": "run_project_qc",
-      "description": "Run the effective project policy as a strict reproducible QC gate. Every configured required stage (reasoner, profile, governance, structural, persisted invariants, policy-selected competency questions, one or more SHACL files, and v2 provider evidence) must execute against one captured ontology revision. Provider evidence currently fails closed with provider_evidence_unavailable until its plugin executor is configured. A policy violation returns gate=fail; an invalid policy, missing asset, unavailable/wrong reasoner, malformed query/shapes, or skipped/errored required stage returns gate=error and can never pass vacuously.",
+      "description": "Run the strict project-policy QC gate when a project policy is loaded or policy_path is supplied, or run an ad-hoc QC suite (reasoner, profile, structural, governance, invariants, cqs, shacl) when ad-hoc stages/checks are passed without a policy. Every stage executes against one isolated shared snapshot and collapses to a single gate verdict.",
       "annotations": {
         "title": "Run Project Qc",
         "readOnlyHint": true,
@@ -5662,6 +4381,99 @@
           "obfuscate": {
             "type": "boolean",
             "description": "Strip private ABox IRIs, literal values, and paths from the report."
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Subset of: interoperability, reasoner, profile, governance, structural, invariants, cqs, shacl (default reasoner, profile, structural; interoperability requires project policy)."
+          },
+          "required_stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stages that must complete; missing/skipped/error becomes gate=error."
+          },
+          "error_on_missing_required": {
+            "type": "boolean",
+            "description": "Fail closed when a required/requested stage cannot run."
+          },
+          "owl_profile": {
+            "type": "string",
+            "description": "OWL 2 profile for the profile stage: DL (default), EL, QL, RL."
+          },
+          "fail_on": {
+            "type": "string",
+            "description": "Gate severity: none | warn | error (default error)."
+          },
+          "required_namespaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Governance: allowed owned-entity namespaces."
+          },
+          "iri_pattern": {
+            "type": "string",
+            "description": "Governance: Java regex for owned entity IRIs."
+          },
+          "required_annotations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Governance: required annotation properties."
+          },
+          "check_ownership": {
+            "type": "boolean",
+            "description": "Governance: enforce import layering (default true)."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Time budget in ms for the SPARQL and SHACL stages (default 120000)."
+          },
+          "shacl_shapes": {
+            "type": "string",
+            "description": "SHACL shapes graph as Turtle (inline) for the 'shacl' stage."
+          },
+          "shacl_shapes_path": {
+            "type": "string",
+            "description": "Local file path to a SHACL shapes document for the 'shacl' stage."
+          },
+          "invariants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sparql": {
+                  "type": "string",
+                  "description": "A SPARQL SELECT/ASK whose results are violations."
+                },
+                "id": {
+                  "type": "string",
+                  "description": "Optional stable id."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "Human message for a violation."
+                },
+                "severity": {
+                  "type": "string",
+                  "description": "error (default) | warn | info."
+                },
+                "include_inferred": {
+                  "type": "boolean",
+                  "description": "Run over inferred triples (default false)."
+                }
+              },
+              "required": [
+                "sparql"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Invariants for the 'invariants' stage (SPARQL invariant queries[])."
           }
         },
         "additionalProperties": false
@@ -5984,133 +4796,6 @@
           "written",
           "path"
         ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "run_qc_suite",
-      "description": "Run an aggregate quality-control gate over the active ontology and collapse it to ONE verdict. Composable stages (default reasoner + profile + structural): 'interoperability' (project-policy RO-Crate contract plus W3C RDFC-1.0 root-dataset fingerprint), 'reasoner' (consistency + no unsatisfiable classes), 'profile' (OWL 2 profile conformance, owl_profile default DL), 'structural' (validate_ontology's modelling-quality checks), 'governance' (IRI/annotation/import-layering project rules), 'invariants' (verify_ontology-style SPARQL invariants — pass them in 'invariants'), 'cqs' (the competency-question suite), and 'shacl' (validate against the SHACL shapes supplied in 'shacl_shapes'/'shacl_shapes_path'). Every stage, including reasoning and inferred queries, runs against one isolated shared snapshot. A stage whose backing data is absent (no selected reasoner, no invariants, no CQs, no SHACL shapes) is skipped with a reason in legacy mode. Pass policy_path to run the strict project-policy workflow, where any missing required stage is an error. The overall 'gate' fails when the worst stage reaches 'fail_on' (none | warn | error, default error).",
-      "annotations": {
-        "title": "Run Qc Suite",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "stages": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Subset of: interoperability, reasoner, profile, governance, structural, invariants, cqs, shacl (default reasoner, profile, structural; interoperability requires project policy)."
-          },
-          "required_stages": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Stages that must complete; missing/skipped/error becomes gate=error."
-          },
-          "error_on_missing_required": {
-            "type": "boolean",
-            "description": "Fail closed when a required/requested stage cannot run."
-          },
-          "policy_path": {
-            "type": "string",
-            "description": "Optional project policy path; delegates to strict project QC."
-          },
-          "owl_profile": {
-            "type": "string",
-            "description": "OWL 2 profile for the profile stage: DL (default), EL, QL, RL."
-          },
-          "fail_on": {
-            "type": "string",
-            "description": "Gate severity: none | warn | error (default error)."
-          },
-          "required_namespaces": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Governance: allowed owned-entity namespaces."
-          },
-          "iri_pattern": {
-            "type": "string",
-            "description": "Governance: Java regex for owned entity IRIs."
-          },
-          "required_annotations": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Governance: required annotation properties."
-          },
-          "check_ownership": {
-            "type": "boolean",
-            "description": "Governance: enforce import layering (default true)."
-          },
-          "limit": {
-            "type": "integer",
-            "description": "Max samples per check (default 25)."
-          },
-          "timeout_ms": {
-            "type": "integer",
-            "description": "Time budget in ms for the SPARQL and SHACL stages (default 120000)."
-          },
-          "shacl_shapes": {
-            "type": "string",
-            "description": "SHACL shapes graph as Turtle (inline) for the 'shacl' stage."
-          },
-          "shacl_shapes_path": {
-            "type": "string",
-            "description": "Local file path to a SHACL shapes document for the 'shacl' stage."
-          },
-          "invariants": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sparql": {
-                  "type": "string",
-                  "description": "A SPARQL SELECT/ASK whose results are violations."
-                },
-                "id": {
-                  "type": "string",
-                  "description": "Optional stable id."
-                },
-                "message": {
-                  "type": "string",
-                  "description": "Human message for a violation."
-                },
-                "severity": {
-                  "type": "string",
-                  "description": "error (default) | warn | info."
-                },
-                "include_inferred": {
-                  "type": "boolean",
-                  "description": "Run over inferred triples (default false)."
-                }
-              },
-              "required": [
-                "sparql"
-              ],
-              "additionalProperties": false
-            },
-            "description": "Invariants for the 'invariants' stage (verify_ontology queries[])."
-          },
-          "lock_mode": {
-            "type": "string",
-            "description": "Optional import-lock verification request, honored on the strict policy branch (with policy_path): ignore (default), verify (compare the loaded closure against the lockfile resolved with the verify_import_lock rules — the policy-declared imports.lockfile, else beside-document imports.lock.json — skipping cleanly with a note when the default file does not exist), or required (that file-absent state becomes the imports.lock_missing error finding). With imports.mode: locked the gate verification always runs regardless; results label the lockfile_source. Without policy_path the legacy inline gate performs no lock verification, so verify/required is refused with an explicit error, never silently ignored.",
-            "enum": [
-              "ignore",
-              "verify",
-              "required"
-            ]
-          }
-        },
         "additionalProperties": false
       }
     },
@@ -7406,7 +6091,7 @@
     },
     {
       "name": "find_and_fix_unsatisfiable",
-      "description": "Find unsatisfiable classes, explain why, and propose minimal fixes.",
+      "description": "Find unsatisfiable classes or missing inferences, explain why, and propose minimal staged fixes.",
       "arguments": []
     },
     {
@@ -7449,7 +6134,7 @@
     },
     {
       "name": "author_swrl_rule",
-      "description": "Author a SWRL rule from a plain-language description, checking reasoner compatibility (ELK ignores rules; built-ins can fail classification) before and after applying.",
+      "description": "Author a SWRL rule from a plain-language description, checking reasoner capabilities and rule safety before and after applying.",
       "arguments": [
         {
           "name": "rule",
@@ -7492,7 +6177,7 @@
     },
     {
       "name": "release_readiness_check",
-      "description": "Run the full quality gate (reasoner, profile, structural checks, competency questions, governance policy) and, on approval, save the release artifacts.",
+      "description": "Run the full release gate (run_project_qc, run_release_gate, semantic_diff) and, on approval, save and prepare the release bundle.",
       "arguments": [
         {
           "name": "profile",
@@ -7508,7 +6193,7 @@
     },
     {
       "name": "author_definition_qc",
-      "description": "Draft a non-circular Aristotelian (genus + differentia) definition paired with matching OWL class axioms, and verify with preview_change_set(strict=true, gates=[\"reasoner\"]), get_explanations repair loop, governance, QC, and competency-question alignment before committing.",
+      "description": "Draft a non-circular Aristotelian (genus + differentia) definition paired with matching OWL class axioms, and verify with preview_change_set(strict=true), validate_ontology(include_quality_smells=true), validate_fol_alignment, governance, and competency-question alignment before committing.",
       "arguments": [
         {
           "name": "entity",

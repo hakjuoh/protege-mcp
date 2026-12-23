@@ -46,39 +46,11 @@ None.
 
 ---
 
-## `get_active_ontology`
-
-Reports the details of the active ontology: its IRI and version IRI, axiom counts, direct imports, and whether the plugin is currently write-protected. Use it to confirm the edit target and its read-only state before making changes.
-
-*Read-only.*
-
-**Arguments**
-
-None.
-
-**Returns**
-
-- `ontology_iri`: string or null — the ontology IRI (null if anonymous).
-- `version_iri`: string or null — the version IRI (null if none).
-- `anonymous`: boolean — whether the ontology ID is anonymous.
-- `axioms`: integer — total axiom count.
-- `logical_axioms`: integer — logical axiom count.
-- `direct_imports`: array of strings — the IRIs of the ontology's direct import declarations.
-- `write_protection`: string — either `"read-only (plugin setting)"` or `"writable"`.
-
-**Example**
-
-```json
-{}
-```
-
----
-
 ## `get_ontology_context`
 
 A one-call orientation overview of the active ontology: its id, signature counts, imports, ontology-level annotations, the asserted root classes (direct children of `owl:Thing`), sampled object/data properties, the reasoner state, and the prefix map. Reach for it first when you drop into an unfamiliar ontology, then use `get_entity_context` to drill into a specific term.
 
-*Read-only.* Reports asserted structure only (use `run_reasoner` / `get_inferred_superclasses` for inferences).
+*Read-only.* Reports asserted structure only (use `run_reasoner` / `get_inferred_relations` for inferences).
 
 **Arguments**
 
@@ -183,42 +155,6 @@ ontology-change event. Use the returned `revision` unchanged with `commit_change
 
 ```json
 { "policy_path": "/workspace/.protege-mcp/project.yaml" }
-```
-
----
-
-## `list_classes`
-
-Lists the named classes in the active ontology's signature, each with its display rendering and IRI. Use it for a quick enumeration of the classes actually declared in the active ontology.
-
-**Paginated.** Pass `offset` (0-based) alongside `limit` to page through a signature larger than one
-page. The result carries `count` (the total), `offset`, `returned`, `items`, and — when more remain —
-`next_offset`; pass a returned `next_offset` straight back as `offset` to page forward. The sort is
-**totally ordered** (display, then IRI), so paging never drops or repeats a class across a page boundary.
-
-*Read-only.*
-
-**Arguments**
-
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `limit` | integer | no | `200` | Max classes to return in this page. |
-| `offset` | integer | no | `0` | 0-based index of the first class to return (for paging). |
-
-**Returns**
-
-A totally-ordered (display, then IRI) page of the class list:
-
-- `count`: integer — full number of classes found.
-- `offset`: integer — the 0-based offset this page started at.
-- `returned`: integer — number of classes in `items` for this page.
-- `items`: array — each entry `{iri, display, type}`.
-- `next_offset`: integer — present only when more classes remain; pass it back as `offset` to fetch the next page.
-
-**Example**
-
-```json
-{ "limit": 100, "offset": 100 }
 ```
 
 ---

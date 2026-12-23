@@ -181,7 +181,7 @@ class WorkspaceAuditIntegrationTest {
         System.setProperty("user.home", temp.toString());
         try {
             ToolRegistry registry = new ToolRegistry(context(temp).audit());
-            registry.tool("create_class", (exchange, request) -> {
+            registry.tool("create_terms", (exchange, request) -> {
                 throw new io.github.hakjuoh.protege_mcp.server.McpAccessException(
                         "model body started");
             });

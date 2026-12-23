@@ -244,25 +244,26 @@ public final class JobToolSchemas {
 
     private static List<Map<String, Object>> typeVariants() {
         return List.of(
-                typeVariant("classification", classificationResult()),
-                typeVariant("project_qc", projectQcResult()),
-                typeVariant("semantic_diff", semanticDiffResult()),
-                typeVariant("inference_materialization", materializationResult()));
+                typeVariant("classification"),
+                typeVariant("project_qc"),
+                typeVariant("semantic_diff"),
+                typeVariant("inference_materialization"));
     }
 
-    private static Map<String, Object> typeVariant(
-            String type, Map<String, Object> structured) {
-        Map<String, Object> typed = typedResult(type, structured);
+    private static Map<String, Object> typeVariant(String type) {
+        Map<String, Object> matchedResult = constraint(Map.of(
+                "discriminator", Map.of("type", "string", "const", type)),
+                List.of("discriminator"));
         return constraint(Map.of(
                 "type", Map.of("type", "string", "const", type),
-                "result_discriminator", Map.of(
-                        "type", "string", "const", type),
-                "result", nullable(typed)),
+                "result_discriminator", Map.of("type", "string", "const", type),
+                "result", nullable(matchedResult)),
                 List.of("type", "result_discriminator", "result"));
     }
 
     private static List<Map<String, Object>> stateVariants() {
         Map<String, Object> nullValue = Map.of("type", "null");
+        Map<String, Object> nonNullValue = Map.of("not", nullValue);
         Map<String, Object> falseValue = Map.of("type", "boolean", "const", false);
         Map<String, Object> trueValue = Map.of("type", "boolean", "const", true);
         return List.of(
@@ -272,9 +273,9 @@ public final class JobToolSchemas {
                         falseValue, falseValue, Map.of("type", "boolean")),
                 stateVariant("cancel_pending", timestamp(), nullValue, nullValue, nullValue,
                         trueValue, falseValue, falseValue),
-                stateVariant("succeeded", timestamp(), timestamp(), result(), nullValue,
+                stateVariant("succeeded", timestamp(), timestamp(), nonNullValue, nullValue,
                         falseValue, falseValue, Map.of("type", "boolean")),
-                stateVariant("failed", nullable(timestamp()), timestamp(), nullValue, error(),
+                stateVariant("failed", nullable(timestamp()), timestamp(), nullValue, nonNullValue,
                         falseValue, falseValue, Map.of("type", "boolean")),
                 stateVariant("cancelled", nullable(timestamp()), timestamp(), nullValue, nullValue,
                         trueValue, trueValue, falseValue));
@@ -379,7 +380,7 @@ public final class JobToolSchemas {
                 "retryable", Map.of("type", "boolean"),
                 "details", Map.of("type", "object",
                         "maxProperties", 32,
-                        "additionalProperties", detailValue(4))),
+                        "additionalProperties", detailValue(2))),
                 List.of("code", "message", "retryable", "details"));
     }
 
@@ -462,12 +463,8 @@ public final class JobToolSchemas {
     private static Map<String, Object> constraint(
             Map<String, Object> properties, List<String> required) {
         Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put("type", "object");
-        schema.put("properties", new LinkedHashMap<>(properties));
+        if (!properties.isEmpty()) schema.put("properties", new LinkedHashMap<>(properties));
         if (!required.isEmpty()) schema.put("required", List.copyOf(required));
-        // Typed-output validation requires a bounded schema here, while the enclosing object
-        // owns closure. This value union covers every already-bounded enclosing property.
-        schema.put("additionalProperties", detailValue(4));
         return ImmutableJson.map(schema);
     }
 

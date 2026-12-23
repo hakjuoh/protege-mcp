@@ -54,8 +54,30 @@ public final class ProjectPolicyTools {
         tools.tool("run_project_qc",
                 (ex, req) -> {
                     Map<String, Object> arguments = Tools.args(req);
-                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
-                            Tools.optString(arguments, "policy_path"));
+                    String policyPath = Tools.optString(arguments, "policy_path");
+                    boolean hasAdHocSuiteArgs = arguments.containsKey("stages")
+                            || arguments.containsKey("required_stages")
+                            || arguments.containsKey("fail_on")
+                            || arguments.containsKey("owl_profile")
+                            || arguments.containsKey("iri_pattern")
+                            || arguments.containsKey("required_namespaces")
+                            || arguments.containsKey("required_annotations")
+                            || arguments.containsKey("check_ownership")
+                            || arguments.containsKey("invariants")
+                            || arguments.containsKey("shacl_shapes")
+                            || arguments.containsKey("shacl_shapes_path")
+                            || arguments.containsKey("error_on_missing_required");
+                    if (hasAdHocSuiteArgs && policyPath == null) {
+                        DirectAccessPolicy.Rules rules = null;
+                        String shapes = Tools.optString(arguments, "shacl_shapes_path");
+                        if (shapes != null) {
+                            rules = DirectAccessPolicy.resolve(ctx, ex);
+                            arguments = new LinkedHashMap<>(arguments);
+                            arguments.put("shacl_shapes_path", rules.readPath(shapes).toString());
+                        }
+                        return QcSuiteOrchestrator.runSuite(ctx, arguments, rules);
+                    }
+                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex, policyPath);
                     return ProjectQcTools.run(ctx, rules.authorizedPolicyArguments(arguments), true,
                             rules);
                 });

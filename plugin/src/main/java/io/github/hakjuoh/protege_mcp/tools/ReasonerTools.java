@@ -219,7 +219,7 @@ public final class ReasonerTools {
                                     Tools.ok(unsatisfiableClasses(mm, requireReasoner(mm), classifyRootCauses))));
                 });
 
-        tools.tool("get_inferred_superclasses",
+        tools.tool("get_inferred_relations",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     String entity = Tools.reqString(a, "entity");
@@ -227,18 +227,9 @@ public final class ReasonerTools {
                     boolean direct = Tools.optBool(a, "direct", true);
                     String rel = normalizeRelation(relation, "superclasses",
                             "superclasses", "subclasses", "equivalent", "types", "instances");
-                    return guardInconsistency("get_inferred_superclasses",
+                    return guardInconsistency("get_inferred_relations",
                             () -> ctx.access().compute(mm ->
                                     Tools.ok(inferredRelation(mm, requireReasoner(mm), entity, rel, direct))));
-                });
-        tools.tool("explain_entailment",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    boolean diagnoseMissing = Tools.optBool(a, "diagnose_missing", false);
-                    return guardInconsistency("explain_entailment",
-                            () -> ctx.access().compute(mm ->
-                                    Tools.ok(explainEntailment(mm, requireReasoner(mm),
-                                            Axioms.build(mm, a), diagnoseMissing))));
                 });
         tools.tool("diagnose_missing_inference",
                 (ex, req) -> {
@@ -286,6 +277,14 @@ public final class ReasonerTools {
         tools.tool("get_explanations",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
+                    boolean includeJustifications = Tools.optBool(a, "include_justifications", true);
+                    boolean diagnoseMissing = Tools.optBool(a, "diagnose_missing", false);
+                    if (!includeJustifications) {
+                        return guardInconsistency("get_explanations",
+                                () -> ctx.access().compute(mm ->
+                                        Tools.ok(explainEntailment(mm, requireReasoner(mm),
+                                                Axioms.build(mm, a), diagnoseMissing))));
+                    }
                     String axiomType = Tools.reqString(a, "axiom_type").toLowerCase();
                     if (!EXPLAINABLE_AXIOM_TYPES.contains(axiomType)) {
                         int fallbackTimeout = Tools.optInt(a, "timeout_ms", 60_000);
@@ -303,7 +302,6 @@ public final class ReasonerTools {
                     }
                     int max = Tools.optInt(a, "max", 3);
                     int timeout = Tools.optInt(a, "timeout_ms", 60_000);
-                    boolean diagnoseMissing = Tools.optBool(a, "diagnose_missing", false);
                     boolean includeDerivationSteps = Tools.optBool(a, "include_derivation_steps", false);
                     boolean includeRepairCandidates = Tools.optBool(a, "include_repair_candidates", false);
                     return guardInconsistency("get_explanations", () -> {

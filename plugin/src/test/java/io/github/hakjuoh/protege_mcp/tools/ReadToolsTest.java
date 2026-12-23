@@ -125,15 +125,15 @@ class ReadToolsTest {
     }
 
     @Test
-    void specsReturnsExactlySevenNamedTools() {
+    void specsReturnsExactlyFiveNamedTools() {
         List<SyncToolSpecification> specs = readToolSpecs();
-        assertEquals(7, specs.size(), "ReadTools exposes seven read tools");
+        assertEquals(5, specs.size(), "ReadTools exposes five read tools");
         List<String> names = new ArrayList<>();
         for (SyncToolSpecification s : specs) {
             names.add(s.tool().name());
         }
-        assertEquals(List.of("list_ontologies", "get_active_ontology", "summarize_ontology",
-                "list_classes", "search_entities", "get_entity", "get_axioms_for_entity"), names,
+        assertEquals(List.of("list_ontologies", "summarize_ontology",
+                "search_entities", "get_entity", "get_axioms_for_entity"), names,
                 "tool names and order match the source");
     }
 
@@ -159,27 +159,12 @@ class ReadToolsTest {
     }
 
     @Test
-    void getActiveOntologyUsesEmptySchema() {
-        assertEquals(Map.of("type", "object", "additionalProperties", false),
-                specByName("get_active_ontology").tool().inputSchema(),
-                "get_active_ontology takes no arguments");
-    }
-
-    @Test
     void summarizeOntologySchemaDeclaresIncludeImportsAndLimit() {
         Map<String, Object> props = properties(specByName("summarize_ontology"));
         assertEquals("boolean", type(props, "include_imports"), "include_imports is a boolean");
         assertEquals("integer", type(props, "limit"), "limit is an integer");
         assertFalse(required(specByName("summarize_ontology")).contains("include_imports"),
                 "include_imports is optional");
-    }
-
-    @Test
-    void listClassesSchemaDeclaresLimitAndOffset() {
-        Map<String, Object> props = properties(specByName("list_classes"));
-        assertEquals("integer", type(props, "limit"), "limit is an integer");
-        assertEquals("integer", type(props, "offset"), "offset is an integer");
-        assertEquals(2, props.size(), "list_classes declares limit and offset");
     }
 
     @Test

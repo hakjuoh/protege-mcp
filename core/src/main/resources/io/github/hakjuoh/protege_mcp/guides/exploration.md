@@ -5,8 +5,8 @@ Use these tools to orient in the active ontology, ground entity names to exact I
 ## Orientation, Grounding & UI Context
 
 #### `search_entities`
-- **When to Use:** Use first whenever you need to resolve an unknown entity name, label, or CamelCase local name to its exact IRI before calling lookup or edit tools (`get_entity_context`, `get_axioms_for_entity`), and before minting any new class or property to check collision scores (`would_mint`, `best_match`).
-- **Related Tools:** `get_entity`, `get_entity_context`, `list_classes`, `create_class`.
+- **When to Use:** Use first whenever you need to resolve an unknown entity name, label, or CamelCase local name to its exact IRI (or browse classes/properties with `query="*"` and `type="class"`) before calling lookup or edit tools, and before minting any new term to check collision scores (`would_mint`, `best_match`).
+- **Related Tools:** `get_entity`, `get_entity_context`, `create_terms`.
 
 #### `get_entity`
 - **When to Use:** Use to inspect a single class, property, individual, or datatype when you have its IRI or name.
@@ -14,35 +14,27 @@ Use these tools to orient in the active ontology, ground entity names to exact I
 
 #### `get_entity_context`
 - **When to Use:** Use when analyzing the blast radius, hierarchy position, or usage of a term before refactoring or axiomatizing.
-- **Related Tools:** `get_entity`, `get_axioms_for_entity`, `get_inferred_superclasses`, `analyze_change_impact`.
+- **Related Tools:** `get_entity`, `get_axioms_for_entity`, `get_inferred_relations`, `analyze_change_impact`.
 
 #### `get_axioms_for_entity`
 - **When to Use:** Use when reviewing the exact logical definitions, restrictions, and annotations asserting or mentioning a term.
-- **Related Tools:** `get_entity_context`, `add_axiom`, `remove_axiom`, `get_explanations`.
-
-#### `list_classes`
-- **When to Use:** Use when exploring the class taxonomy or browsing classes under `owl:Thing` or specific branch roots.
-- **Related Tools:** `search_entities`, `get_ontology_context`, `summarize_ontology`, `create_class`.
+- **Related Tools:** `get_entity_context`, `preview_change_set`, `apply_changes`, `get_explanations`.
 
 #### `summarize_ontology`
-- **When to Use:** Use when orienting yourself in an ontology or generating high-level metrics for reporting.
+- **When to Use:** Use when orienting yourself in an ontology, inspecting recurring modeling patterns (`include_patterns=true`), or generating high-level metrics for reporting.
 - **Related Tools:** `get_ontology_context`, `list_ontologies`, `validate_ontology`.
 
 #### `get_ontology_context`
-- **When to Use:** Use as the initial orientation step in almost every workflow before reading or editing.
-- **Related Tools:** `summarize_ontology`, `get_active_ontology`, `get_model_revision`, `list_ontologies`.
+- **When to Use:** Use as the initial orientation step in almost every workflow to check the active ontology ID, signature counts, roots, properties, imports, prefixes, and reasoner state.
+- **Related Tools:** `summarize_ontology`, `get_model_revision`, `list_ontologies`, `set_active_ontology`.
 
 #### `list_ontologies`
-- **When to Use:** Use when multiple ontologies or import modules are loaded in the editor to inspect loaded targets.
-- **Related Tools:** `get_active_ontology`, `set_active_ontology`, `get_ontology_context`.
-
-#### `get_active_ontology`
-- **When to Use:** Use to check which ontology will receive changes before executing write operations.
-- **Related Tools:** `set_active_ontology`, `list_ontologies`, `get_ontology_context`.
+- **When to Use:** Use when multiple ontologies or import modules are loaded in the editor to inspect loaded targets and dirty states.
+- **Related Tools:** `set_active_ontology`, `get_ontology_context`, `save_ontology`.
 
 #### `set_active_ontology`
 - **When to Use:** Use when working across modular ontologies to change the target of subsequent tool operations.
-- **Related Tools:** `list_ontologies`, `get_active_ontology`, `get_ontology_context`.
+- **Related Tools:** `list_ontologies`, `get_ontology_context`.
 
 #### `get_model_revision`
 - **When to Use:** Use before previewing or committing transactional change sets to detect concurrent workspace mutations.
@@ -58,7 +50,7 @@ Use these tools to orient in the active ontology, ground entity names to exact I
 
 #### `list_competency_questions`
 - **When to Use:** Use when discovering existing CQ requirements, reviewing the active test suite, or before adding or removing CQs.
-- **Related Tools:** `add_competency_question`, `remove_competency_question`, `run_competency_questions`, `run_project_qc`.
+- **Related Tools:** `add_competency_question`, `remove_competency_question`, `run_competency_questions`, `analyze_cq_coverage`.
 
 #### `add_competency_question`
 - **When to Use:** Use when turning a domain requirement into an executable, persisted regression test with expected results.
@@ -70,7 +62,7 @@ Use these tools to orient in the active ontology, ground entity names to exact I
 
 #### `run_competency_questions`
 - **When to Use:** Use when verifying requirement satisfaction, testing after ontology edits, or running regression test suites.
-- **Related Tools:** `list_competency_questions`, `run_reasoner`, `run_qc_suite`, `run_project_qc`.
+- **Related Tools:** `list_competency_questions`, `run_reasoner`, `run_project_qc`.
 
 #### `sparql_schema`
 - **When to Use:** Use before authoring SPARQL queries or competency questions to discover exact IRIs and valid predicate signatures.
