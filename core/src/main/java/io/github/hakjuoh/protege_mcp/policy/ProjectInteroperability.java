@@ -9,6 +9,9 @@ public final class ProjectInteroperability {
             "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/";
     public static final String DEFAULT_RO_CRATE_FORMAT = "ro-crate-1.1";
     public static final String OWL2_SPEC = "https://www.w3.org/TR/owl2-overview/";
+    /** Self-describing protege-mcp release profile, declared on release-crate roots. */
+    public static final String RELEASE_PROFILE =
+            "https://hakjuoh.github.io/protege-mcp/crate/release/1.0";
 
     private ProjectInteroperability() {
     }

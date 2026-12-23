@@ -432,10 +432,32 @@ public final class Main {
         }
         OWLOntology ontology = loadDocument(new ResolvedOperand(ontologyPath, null, null),
                 unresolved, true);
+        // The ontology file was just loaded from disk; pass its bytes so drift can
+        // verify real digests. The crate-relative key comes from the policy root when
+        // the file sits under it, else the bare file name.
+        java.util.Map<String, byte[]> artifactBytes = java.util.Map.of();
+        if (Files.isRegularFile(ontologyPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                        ontologyPath, io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip
+                                .MAX_ARTIFACT_BYTES, false, "Ontology document");
+                String key = ontologyPath.getFileName().toString();
+                if (policy.projectRoot() != null
+                        && ontologyPath.toAbsolutePath().normalize()
+                                .startsWith(policy.projectRoot().toAbsolutePath().normalize())) {
+                    key = policy.projectRoot().toAbsolutePath().normalize()
+                            .relativize(ontologyPath.toAbsolutePath().normalize())
+                            .toString().replace('\\', '/');
+                }
+                artifactBytes = java.util.Map.of(key, bytes);
+            } catch (java.io.IOException unreadable) {
+                // Drift falls back to presence-only when the bytes cannot be read.
+            }
+        }
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
                 io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generate(
                         ontology, null, policy, null, null, null,
-                        opts.values.get("--created-at"), null);
+                        opts.values.get("--created-at"), null, artifactBytes);
         Map<String, Object> result = generation.toMap();
         result.put("scope", "crate");
         result.put("wrote", false);

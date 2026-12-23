@@ -228,6 +228,10 @@ public final class ProjectCrateGenerator {
 
         if (snapshot.ontologyIri() != null) {
             graph.add(ontologyEntity(snapshot, mapped, options, hash));
+        } else {
+            // Anonymous ontology: describe it as a Dataset keyed by the root artifact's
+            // relative path with a distinct id so the File entity below stays separate.
+            graph.add(anonymousOntologyEntity(snapshot, mapped, options, hash));
         }
         for (OntologySnapshot extra : extras) {
             if (extra.ontologyIri() != null) {
@@ -259,6 +263,8 @@ public final class ProjectCrateGenerator {
         }
         if (snapshot.ontologyIri() != null) {
             artifact.put("about", ref(snapshot.ontologyIri()));
+        } else {
+            artifact.put("about", ref(options.rootArtifact() + "#ontology"));
         }
         graph.add(artifact);
 
@@ -315,6 +321,8 @@ public final class ProjectCrateGenerator {
         results.add(ref(PREVIEW_FILE));
         if (snapshot.ontologyIri() != null) {
             results.add(ref(snapshot.ontologyIri()));
+        } else {
+            results.add(ref(options.rootArtifact() + "#ontology"));
         }
         action.put("result", results);
         graph.add(action);
@@ -331,10 +339,43 @@ public final class ProjectCrateGenerator {
         crate.put("@graph", graph);
 
         RoCrateProjectProfile profile = new RoCrateProjectProfile(options.projectId(),
-                options.rootArtifact(), snapshot.ontologyIri() == null ? options.rootArtifact()
-                        : snapshot.ontologyIri(), options.profileIri(),
-                options.additionalProfiles(), options.ontologySpecificationIri());
+                options.rootArtifact(), snapshot.ontologyIri() == null
+                        ? options.rootArtifact() + "#ontology" : snapshot.ontologyIri(),
+                options.profileIri(), options.additionalProfiles(),
+                options.ontologySpecificationIri());
         return new GeneratedCrate(crate, preview, profile, version, hash);
+    }
+
+    /**
+     * Ontology Dataset for an anonymous snapshot, keyed by the root artifact's relative
+     * path with a {@code #ontology} fragment so it does not collide with the File entity
+     * for the same artifact. Carries the same content extension (counts, snapshot hash,
+     * QC evidence) as a named ontology entity.
+     */
+    private static Map<String, Object> anonymousOntologyEntity(OntologySnapshot snapshot,
+            CrateMetadataMapping.MappedMetadata mapped, Options options, String hash) {
+        Map<String, Object> entity = new LinkedHashMap<>();
+        entity.put("@id", options.rootArtifact() + "#ontology");
+        entity.put("@type", "Dataset");
+        entity.put("name", mapped.title() != null ? mapped.title() : options.rootArtifact());
+        if (mapped.description() != null) {
+            entity.put("description", mapped.description());
+        }
+        if (mapped.versionInfo() != null) {
+            entity.put("versionInfo", mapped.versionInfo());
+        }
+        entity.put("conformsTo", ref(options.ontologySpecificationIri()));
+        entity.put(EXT + "axiomCount", snapshot.axiomCount());
+        entity.put(EXT + "logicalAxiomCount", snapshot.logicalAxiomCount());
+        entity.put(EXT + "signatureEntityCount", snapshot.signatureEntityCount());
+        entity.put(EXT + "ontologyAnnotationCount", snapshot.ontologyAnnotationCount());
+        entity.put(EXT + "entityTypeCounts", new LinkedHashMap<>(snapshot.entityTypeCounts()));
+        entity.put(EXT + "directImportCount", snapshot.directImports().size());
+        entity.put(EXT + "snapshotHash", hash);
+        if (snapshot.qc() != null) {
+            addQc(entity, snapshot.qc());
+        }
+        return entity;
     }
 
     private static Map<String, Object> ontologyEntity(OntologySnapshot snapshot,
@@ -389,8 +430,19 @@ public final class ProjectCrateGenerator {
         if (!stages.isEmpty()) {
             entity.put(EXT + "qcStages", stages);
         }
-        entity.put(EXT + "qcStagesRan", qc.stagesRan());
-        entity.put(EXT + "qcStagesSkipped", qc.stagesSkipped());
+        // The profile validator requires qcStagesRan / qcStagesSkipped as arrays of stage
+        // names (string arrays), not bare counts; preserve the counts in qcFindingCount.
+        List<String> ran = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        for (OntologySnapshot.QcEvidence.StageEvidence stage : qc.stages()) {
+            if ("skipped".equals(stage.status())) {
+                skipped.add(stage.stage());
+            } else {
+                ran.add(stage.stage());
+            }
+        }
+        entity.put(EXT + "qcStagesRan", ran);
+        entity.put(EXT + "qcStagesSkipped", skipped);
         entity.put(EXT + "qcFindingCount", qc.findingCount());
         if (qc.semanticFingerprint() != null) {
             entity.put(EXT + "semanticFingerprint", qc.semanticFingerprint());

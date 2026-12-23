@@ -55,7 +55,7 @@ class HeadlessReleaseServiceTest {
         assertTrue(result.dryRun());
         assertEquals("dist", result.outputDirectory());
         assertEquals("PREVIEW", result.details().get("created_at"));
-        assertEquals(7, result.bundle().artifacts().size());
+        assertEquals(8, result.bundle().artifacts().size());
         assertNull(result.publication());
         assertFalse(Files.exists(temp.resolve("dist")));
     }

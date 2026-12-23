@@ -101,6 +101,8 @@ final class ReleaseGate {
         final String ontologyMediaType;
         final Map<String, Object> baselineDiff;        // nullable, becomes reports/diff.json
         final List<ReleaseBundleService.Artifact> extraArtifacts;
+        // Snapshot for release-crate generation (null when the ontology was not captured).
+        final io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot crateSnapshot;
         // Authorization carried for prepare_release's output-dir write.
         final DirectAccessPolicy.Rules rules;
         final ProjectPolicy policy;
@@ -131,6 +133,7 @@ final class ReleaseGate {
             this.ontologyMediaType = b.ontologyMediaType;
             this.baselineDiff = b.baselineDiff;
             this.extraArtifacts = b.extraArtifacts;
+            this.crateSnapshot = b.crateSnapshot;
             this.rules = b.rules;
             this.policy = b.policy;
         }
@@ -169,6 +172,7 @@ final class ReleaseGate {
             String ontologyMediaType;
             Map<String, Object> baselineDiff;
             List<ReleaseBundleService.Artifact> extraArtifacts = List.of();
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot crateSnapshot;
             DirectAccessPolicy.Rules rules;
             ProjectPolicy policy;
 
@@ -419,6 +423,13 @@ final class ReleaseGate {
         b.ontologyArtifactPath = "ontology" + formatSpec.extension();
         b.ontologyMediaType = formatSpec.mediaType();
         b.baselineDiff = baselineDiff;
+        // Real snapshot for crate counts/QC evidence from the captured ontology.
+        try {
+            b.crateSnapshot = io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory
+                    .snapshot(cap.snapshot.ontology());
+        } catch (RuntimeException unavailable) {
+            b.crateSnapshot = null;
+        }
         if (releaseStable && ontologyBytes != null && policy != null) {
             try {
                 b.extraArtifacts = ReleaseBundleService.collectOptInArtifacts(policy);
@@ -767,7 +778,8 @@ final class ReleaseGate {
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
                 outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,
                 outcome.extraArtifacts, outcome.emitCrate,
-                outcome.rdfDatasetFingerprint, outcome.reasoner));
+                outcome.rdfDatasetFingerprint, outcome.reasoner, null, List.of(),
+                outcome.crateSnapshot));
     }
 
     /** Explicit {@code interoperability.ro_crate} opt-in: true only when set to {@code true}. */

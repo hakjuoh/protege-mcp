@@ -50,7 +50,7 @@ class HeadlessReleaseGateServiceTest {
 
         assertEquals(GateStatus.PASS, result.gate().gate(), result.details()::toString);
         assertNotNull(result.bundle());
-        assertEquals(7, result.bundle().artifacts().size());
+        assertEquals(8, result.bundle().artifacts().size());
         assertEquals(VERSION_IRI, result.details().get("version_iri"));
         assertEquals("deny", result.details().get("network"));
         assertEquals(Boolean.TRUE, result.details().get("snapshot_consistent"));
@@ -89,7 +89,7 @@ class HeadlessReleaseGateServiceTest {
                 request(baseline.resolve("manifest.json")));
 
         assertEquals(GateStatus.PASS, compared.gate().gate(), compared.details()::toString);
-        assertEquals(8, compared.bundle().artifacts().size());
+        assertEquals(9, compared.bundle().artifacts().size());
         @SuppressWarnings("unchecked")
         Map<String, Object> summary = (Map<String, Object>) compared.details().get("baseline");
         assertEquals("compared", summary.get("status"));

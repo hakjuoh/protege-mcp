@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
 import org.semanticweb.owlapi.model.IRI;
@@ -216,6 +217,9 @@ public final class HeadlessReleaseGateService {
         ReleaseBundleService.Bundle bundle = null;
         if (gate.gate() == GateStatus.PASS && serialized != null) {
             List<ReleaseBundleService.Artifact> extras = ReleaseBundleService.collectOptInArtifacts(policy);
+            // Real snapshot for crate counts/QC evidence; the loaded root ontology is in scope.
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot crateSnapshot =
+                    OntologySnapshotFactory.snapshot(root, qc.report());
             bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
                     string(policy.effective().get("project_id")), ontologyIri, versionIri,
                     request.createdAt(), license, policy.digest(),
@@ -223,7 +227,7 @@ public final class HeadlessReleaseGateService {
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
                     string(baseline.summary().get("version_iri")), request.limit(), extras,
                     crateOptIn, qc.report().rdfDatasetFingerprint(),
-                    qc.report().request().selectedReasoner()));
+                    qc.report().request().selectedReasoner(), null, List.of(), crateSnapshot));
         }
 
         Map<String, Object> details = new LinkedHashMap<>();

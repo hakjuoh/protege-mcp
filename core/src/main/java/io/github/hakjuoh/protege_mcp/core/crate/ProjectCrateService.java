@@ -65,6 +65,21 @@ public final class ProjectCrateService {
     public static Generation generate(OWLOntology ontology, ProjectQcReport qc,
             ProjectPolicy policy, String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath) throws IOException {
+        return generate(ontology, qc, policy, projectId, rootArtifact, rootMediaType,
+                datePublished, metadataPath, Map.of());
+    }
+
+    /**
+     * Generate as above, but supply artifact bytes for real digest comparison in the drift
+     * check. Callers that loaded the ontology from disk pass the root artifact's bytes
+     * keyed by its crate-relative path; when {@code artifactBytesByPath} is empty and the
+     * metadata target sits under a project root, the root artifact file is read bounded
+     * (NOFOLLOW) from disk so its digest is still verified against the stored crate.
+     */
+    public static Generation generate(OWLOntology ontology, ProjectQcReport qc,
+            ProjectPolicy policy, String projectId, String rootArtifact, String rootMediaType,
+            String datePublished, Path metadataPath,
+            Map<String, byte[]> artifactBytesByPath) throws IOException {
         if (ontology == null) {
             throw new IllegalArgumentException("ontology must not be null");
         }
@@ -98,10 +113,48 @@ public final class ProjectCrateService {
                 : policy != null && policy.projectRoot() != null
                         ? policy.projectRoot().resolve(version.metadataFile()) : null;
         RoCrateValidationResult validation = validate(generated);
+        Map<String, byte[]> bytes = artifactBytesByPath == null ? Map.of() : artifactBytesByPath;
+        if (bytes.isEmpty() && target != null && policy != null && policy.projectRoot() != null
+                && isRelativeSinglePath(artifact)) {
+            bytes = readRootArtifactBytes(policy.projectRoot(), artifact);
+        }
         CrateDrift.DriftReport drift = target == null
                 ? new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of())
-                : CrateDrift.check(target, snapshot);
+                : CrateDrift.check(target, snapshot, bytes);
         return new Generation(generated, validation, drift, optIn);
+    }
+
+    private static boolean isRelativeSinglePath(String artifact) {
+        if (artifact == null || artifact.isBlank() || artifact.contains("\\")
+                || artifact.matches("^[A-Za-z][A-Za-z0-9+.-]*:.*")) {
+            return false;
+        }
+        try {
+            Path path = Path.of(artifact);
+            return !path.isAbsolute() && path.getNameCount() == 1
+                    && path.normalize().equals(path) && !".".equals(artifact)
+                    && !"..".equals(artifact);
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+
+    /** Bounded NOFOLLOW read of the root artifact under the project root; empty when unavailable. */
+    private static Map<String, byte[]> readRootArtifactBytes(Path projectRoot, String artifact) {
+        Path file = projectRoot.resolve(artifact).normalize();
+        if (!file.startsWith(projectRoot) || !Files.isRegularFile(file,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return Map.of();
+        }
+        try {
+            byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                    file, io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip
+                            .MAX_ARTIFACT_BYTES, false, "Root artifact (" + artifact + ")");
+            return Map.of(artifact, bytes);
+        } catch (IOException unavailable) {
+            // Drift falls back to presence-only when the bytes cannot be read.
+            return Map.of();
+        }
     }
 
     /** Persist a previously generated crate. Refuses when the crate failed self-validation. */

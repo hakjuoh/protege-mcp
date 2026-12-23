@@ -3,6 +3,8 @@ package io.github.hakjuoh.protege_mcp.core.crate;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,9 +49,23 @@ public final class CrateDrift {
     }
 
     public static DriftReport check(Path metadata, OntologySnapshot snapshot) {
+        return check(metadata, snapshot, Map.of());
+    }
+
+    /**
+     * Drift check with artifact bytes for digest comparison. When {@code artifactBytesByPath}
+     * contains bytes for a {@code File} entity's {@code @id} path, the stored {@code sha256}
+     * is recomputed and compared; without bytes for a path, only the presence/blankness of
+     * the stored digest is checked. The ontology entity (a Dataset keyed by IRI) stays
+     * presence-only. A {@code null} map is treated as empty.
+     */
+    public static DriftReport check(Path metadata, OntologySnapshot snapshot,
+            Map<String, byte[]> artifactBytesByPath) {
         if (metadata == null || snapshot == null) {
             throw new IllegalArgumentException("metadata path and snapshot are required");
         }
+        Map<String, byte[]> bytesByPath = artifactBytesByPath == null
+                ? Map.of() : artifactBytesByPath;
         String currentHash = ProjectCrateGenerator.snapshotHash(snapshot);
         if (!Files.isRegularFile(metadata)) {
             return new DriftReport("missing", null, currentHash, List.of("no crate at " + metadata));
@@ -87,8 +103,11 @@ public final class CrateDrift {
                     differences.add("versionIri stored=" + storedVersion
                             + " current=" + snapshot.versionIri());
                 }
-                // Compare stored digests on the ontology entity when present.
-                compareDigest(entity, differences);
+                // The ontology entity is a Dataset keyed by IRI, not a file: presence-only.
+                compareDigestPresence(entity, differences);
+            }
+            if (isFileEntity(entity)) {
+                compareFileDigest(entity, bytesByPath, differences);
             }
         }
         if (snapshot.ontologyIri() != null && !ontologyFound) {
@@ -103,16 +122,77 @@ public final class CrateDrift {
                 storedHash, currentHash, List.copyOf(differences));
     }
 
-    private static void compareDigest(JsonNode entity, List<String> differences) {
-        // Surface stored wfrun#sha256 / sha256 presence; a mismatch can only be
-        // detected when artifact bytes are available, which drift checking lacks,
-        // so record presence only and let the snapshot hash carry drift detection.
-        String digest = text(entity.get("https://w3id.org/ro/terms/workflow-run#sha256"));
-        if (digest == null) {
-            digest = text(entity.get("sha256"));
-        }
+    /** Presence/blankness check for a digest that cannot be recomputed (no bytes available). */
+    private static void compareDigestPresence(JsonNode entity, List<String> differences) {
+        String digest = storedDigest(entity);
         if (digest != null && digest.isBlank()) {
             differences.add("stored digest is blank");
+        }
+    }
+
+    /**
+     * Recompute the digest of a {@code File} entity when its {@code @id} path has bytes in
+     * {@code bytesByPath}; a stored digest that is missing, blank, or different from the
+     * recomputed value is drift. Without bytes for the path, fall back to presence-only.
+     */
+    private static void compareFileDigest(JsonNode entity, Map<String, byte[]> bytesByPath,
+            List<String> differences) {
+        String id = entity.path("@id").asText();
+        byte[] bytes = bytesByPath.get(id);
+        if (bytes == null) {
+            compareDigestPresence(entity, differences);
+            return;
+        }
+        String stored = storedDigest(entity);
+        String current = sha256Hex(bytes);
+        if (stored == null || stored.isBlank()) {
+            differences.add("digest stored=(missing) current=" + current + " for " + id);
+        } else if (!stripPrefix(stored).equalsIgnoreCase(stripPrefix(current))) {
+            differences.add("digest stored=" + stored + " current=" + current + " for " + id);
+        }
+    }
+
+    private static boolean isFileEntity(JsonNode entity) {
+        JsonNode type = entity.get("@type");
+        if (type == null) {
+            return false;
+        }
+        if (type.isTextual()) {
+            return "File".equals(type.textValue());
+        }
+        if (type.isArray()) {
+            for (JsonNode entry : type) {
+                if ("File".equals(entry.textValue())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String storedDigest(JsonNode entity) {
+        JsonNode value = entity.get("https://w3id.org/ro/terms/workflow-run#sha256");
+        if (value == null) {
+            value = entity.get("sha256");
+        }
+        return value != null && value.isTextual() ? value.textValue() : null;
+    }
+
+    private static String stripPrefix(String digest) {
+        return digest != null && digest.startsWith("sha256:") ? digest.substring(7) : digest;
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 
@@ -129,4 +209,5 @@ public final class CrateDrift {
         return value != null && value.isTextual() && !value.textValue().isBlank()
                 ? value.textValue() : null;
     }
+
 }

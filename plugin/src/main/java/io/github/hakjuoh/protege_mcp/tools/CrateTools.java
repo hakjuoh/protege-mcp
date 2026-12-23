@@ -96,9 +96,33 @@ public final class CrateTools {
                 DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_WRITE);
             }
             String projectId = String.valueOf(policy.effective().get("project_id"));
+            // The ontology file was already loaded from disk; pass its bytes when the
+            // resolved root artifact is that file so drift can verify real digests.
+            java.util.Map<String, byte[]> artifactBytes = java.util.Map.of();
+            java.nio.file.Path document = live.document();
+            if (document != null && java.nio.file.Files.isRegularFile(document,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
+                            document, io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip
+                                    .MAX_ARTIFACT_BYTES, false, "Ontology document");
+                    String key = rootArtifactArg != null ? rootArtifactArg
+                            : policy.projectRoot() != null
+                                    && document.toAbsolutePath().normalize()
+                                            .startsWith(policy.projectRoot().toAbsolutePath().normalize())
+                                    ? policy.projectRoot().toAbsolutePath().normalize()
+                                            .relativize(document.toAbsolutePath().normalize())
+                                            .toString().replace('\\', '/') : null;
+                    if (key != null && !key.isBlank()) {
+                        artifactBytes = java.util.Map.of(key, bytes);
+                    }
+                } catch (java.io.IOException unreadable) {
+                    // Drift falls back to presence-only when the bytes cannot be read.
+                }
+            }
             ProjectCrateService.Generation generation = ProjectCrateService.generate(
                     live.active(), null, policy, projectId,
-                    rootArtifactArg, null, createdArg, null);
+                    rootArtifactArg, null, createdArg, null, artifactBytes);
             Map<String, Object> out = generation.toMap();
             out.put("wrote", false);
             if (write) {
