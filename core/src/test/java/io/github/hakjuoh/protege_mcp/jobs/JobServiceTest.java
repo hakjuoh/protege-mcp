@@ -176,6 +176,49 @@ class JobServiceTest {
     }
 
     @Test
+    void idempotentRetryReceivesNonCountingPermitAtPreCaptureCapacityAndDoesNotConsumeQuota() {
+        MutableClock clock = new MutableClock(NOW);
+        ManualScheduler scheduler = new ManualScheduler();
+        JobRuntimeConfig tight = new JobRuntimeConfig(
+                Set.of(JobType.CLASSIFICATION), 4, 1, 4, 4,
+                Duration.ofMinutes(5));
+        JobService jobs = service(clock, scheduler, tight);
+        JobOwner owner = owner("idem-retry-capacity");
+
+        // Submit and start one job with key "k1" while activePerPrincipal == 1.
+        JobStartResult first = jobs.start(submission(owner, "k1", identity(owner), success()));
+        assertFalse(first.reused());
+
+        // Hold an unrelated pre-capture reservation or complete first; first test with active job
+        // AND while another pre-capture admission fills activePerPrincipal=1.
+        try (JobAdmission retry1 = jobs.reserve(owner, JobType.CLASSIFICATION, "k1", tight);
+             JobAdmission retry2 = jobs.reserve(owner, JobType.CLASSIFICATION, "k1", tight)) {
+            // Multiple concurrent non-counting idempotent retries must succeed at capacity
+            // and must not block a new non-retry reservation once active quota frees up.
+            JobStartResult recovered = jobs.start(
+                    submission(owner, "k1", identity(owner), success()), retry1);
+            assertTrue(recovered.reused());
+            assertEquals(first.job().jobId(), recovered.job().jobId());
+
+            // Complete the first job so active quota is free; retry2 (non-counting) is still held
+            // and must NOT count against activePerPrincipal=1 for a new key "k2".
+            scheduler.runNext();
+            try (JobAdmission fresh = jobs.reserve(owner, JobType.CLASSIFICATION, "k2", tight)) {
+                assertNotNull(fresh);
+                // While "fresh" holds the sole activePerPrincipal=1 counting admission,
+                // another idempotent retry for completed "k1" must STILL receive a permit!
+                try (JobAdmission retryAtFullCap = jobs.reserve(
+                        owner, JobType.CLASSIFICATION, "k1", tight)) {
+                    JobStartResult recoveredAtFullCap = jobs.start(
+                            submission(owner, "k1", identity(owner), success()), retryAtFullCap);
+                    assertTrue(recoveredAtFullCap.reused());
+                    assertEquals(first.job().jobId(), recoveredAtFullCap.job().jobId());
+                }
+            }
+        }
+    }
+
+    @Test
     void rejectedCaptureCleanupRunsAfterServiceMonitorIsReleased() {
         JobRuntimeConfig semanticOnly = new JobRuntimeConfig(
                 Set.of(JobType.SEMANTIC_DIFF), 32, 8, 32, 128,

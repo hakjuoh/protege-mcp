@@ -100,26 +100,17 @@ public final class JobService implements AutoCloseable {
             throw failure("job_type_disabled",
                     "The project policy does not allow this job type.", false);
         }
-        long ownerCaptures = admissions.values().stream()
-                .filter(admission -> admission.owner.principalFingerprint()
-                        .equals(owner.principalFingerprint()))
-                .count();
-        if (ownerCaptures >= resolved.activePerPrincipal()
-                || admissions.size() >= resolved.retainedPerBackend()) {
-            throw failure("job_capture_capacity_exceeded",
-                    "The bounded pre-capture job capacity is exhausted.", true);
-        }
         Instant now = clock.instant();
         boolean idempotent = registry.idempotent(owner, type, key, now) != null;
         boolean quotaReserved = !idempotent;
         if (quotaReserved) {
-            long principalReservations = admissions.values().stream()
-                    .filter(admission -> admission.quotaReserved)
-                    .filter(admission -> admission.owner.principalFingerprint()
-                            .equals(owner.principalFingerprint()))
-                    .count();
-            long backendReservations = admissions.values().stream()
-                    .filter(admission -> admission.quotaReserved).count();
+            long principalReservations = quotaReservations(owner.principalFingerprint());
+            long backendReservations = quotaReservations(null);
+            if (principalReservations >= resolved.activePerPrincipal()
+                    || backendReservations >= resolved.retainedPerBackend()) {
+                throw failure("job_capture_capacity_exceeded",
+                        "The bounded pre-capture job capacity is exhausted.", true);
+            }
             registry.admit(owner, resolved, principalReservations, backendReservations);
             if (registry.queuedCount() + backendReservations
                     >= resolved.queueCapacity()) {
