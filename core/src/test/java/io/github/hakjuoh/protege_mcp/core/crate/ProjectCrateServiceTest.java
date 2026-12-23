@@ -95,6 +95,46 @@ class ProjectCrateServiceTest {
     }
 
     @Test
+    void callerBytesForNonRootFilesSurviveDiskReadOfRootArtifact(@TempDir Path temp)
+            throws Exception {
+        Path src = Files.createDirectories(temp.resolve("src"));
+        byte[] artifact = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(src.resolve("ontology.ttl"), artifact);
+        Path policyPath = writePolicy(temp, "src/ontology.ttl");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(policyPath,
+                        src.resolve("ontology.ttl"));
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        OntologySnapshot snapshot = snapshot();
+        // Stored crate carries an attached File entity whose digest does not match
+        // the caller-supplied bytes, so drift flags it only when the caller entry
+        // reaches the drift check alongside the disk-read root artifact.
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "nested-root", "src/ontology.ttl", null, "2026-12-23", null, null, null,
+                List.of(), null, null, RoCrateVersion.V1_1, (long) artifact.length,
+                ProjectCrateGenerator.sha256(new String(artifact,
+                        java.nio.charset.StandardCharsets.UTF_8)));
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(
+                snapshot, options, CrateMetadataMapping.PolicyFallback.none(),
+                List.of(new ProjectCrateGenerator.AttachedFile("reports/qc.json",
+                        "application/json", "sha256:" + "d".repeat(64), 12)));
+        ProjectCrateService.write(new ProjectCrateService.Generation(generated,
+                ProjectCrateService.validate(generated),
+                new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of()),
+                true), temp.resolve("ro-crate-metadata.json"));
+
+        byte[] reportBytes = "report-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var generation = ProjectCrateService.generate(snapshot, policy, null,
+                "src/ontology.ttl", null, "2026-12-23", null,
+                Map.of("reports/qc.json", reportBytes));
+        assertTrue(generation.drift().differences().stream()
+                        .anyMatch(d -> d.startsWith("digest stored=") && d.endsWith("reports/qc.json")),
+                "caller bytes for non-root files must survive the root-artifact disk read: "
+                        + generation.drift().differences());
+    }
+
+    @Test
     void policyFallbackCopiesObjectAndArrayLicenseAndCreator(@TempDir Path temp)
             throws Exception {
         Files.writeString(temp.resolve("ontology.ttl"), "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n");

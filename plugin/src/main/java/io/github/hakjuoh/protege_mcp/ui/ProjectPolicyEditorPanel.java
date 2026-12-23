@@ -384,7 +384,12 @@ final class ProjectPolicyEditorPanel extends JPanel {
         updateButtons();
     }
 
-    /** Live snapshot for scaffold metadata generation; null when no source is wired. */
+    /**
+     * Live snapshot for scaffold metadata generation; null when no source is wired.
+     * The snapshot source reads the OWLModelManager, so callers must capture this on
+     * the EDT (before handing work to {@code workerExecutor}) and pass the captured
+     * value into the worker task rather than calling {@code snapshot()} inside it.
+     */
     private io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot() {
         if (snapshotSource == null) {
             return null;
@@ -418,6 +423,10 @@ final class ProjectPolicyEditorPanel extends JPanel {
         }
         long gen = opGeneration.next();
         setBusy(true, "Loading…");
+        // Capture the live snapshot on the EDT before the worker runs: the
+        // snapshot source reads OWLModelManager, which is EDT-only.
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot capturedSnapshot =
+                snapshot();
         workerExecutor.execute(() -> {
             try {
                 LoadedPolicy loaded = ProjectPolicyEditorService.load(
@@ -426,7 +435,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         && activeDocument != null && activeOntologyIri != null)
                         ? ProjectPolicyEditorService.previewStarter(
                                 policyPath, activeDocument, activeOntologyIri,
-                                installedReasoners, selectedReasoner, null, snapshot())
+                                installedReasoners, selectedReasoner, null, capturedSnapshot)
                         : null;
                 edtDispatcher.accept(() -> {
                     if (!opGeneration.isCurrent(gen)) {
@@ -455,11 +464,14 @@ final class ProjectPolicyEditorPanel extends JPanel {
         }
         long gen = opGeneration.next();
         setBusy(true, "Generating starter…");
+        // Capture on the EDT before the worker runs (snapshot source is EDT-only).
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot capturedSnapshot =
+                snapshot();
         workerExecutor.execute(() -> {
             try {
                 StarterPreview preview = ProjectPolicyEditorService.previewStarter(
                         policyPath, activeDocument, activeOntologyIri,
-                        installedReasoners, selectedReasoner, null, snapshot());
+                        installedReasoners, selectedReasoner, null, capturedSnapshot);
                 edtDispatcher.accept(() -> {
                     if (!opGeneration.isCurrent(gen)) {
                         return;
@@ -607,6 +619,9 @@ final class ProjectPolicyEditorPanel extends JPanel {
         Map<String, Object> patch = applySettings ? buildPatchFromControls() : null;
         String expectedHash = sourceHash;
         setBusy(true, "Saving…");
+        // Capture on the EDT before the worker runs (snapshot source is EDT-only).
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot capturedSnapshot =
+                snapshot();
         workerExecutor.execute(() -> {
             try {
                 String effectiveYaml = applySettings
@@ -614,7 +629,7 @@ final class ProjectPolicyEditorPanel extends JPanel {
                         : draft;
                 SaveResult result = ProjectPolicyEditorService.save(
                         policyPath, effectiveYaml, expectedHash, !fileExists,
-                        activeDocument, activeOntologyIri, installedReasoners, snapshot());
+                        activeDocument, activeOntologyIri, installedReasoners, capturedSnapshot);
                 edtDispatcher.accept(() -> {
                     if (!opGeneration.isCurrent(gen)) {
                         return;

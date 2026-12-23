@@ -70,7 +70,7 @@ class ProjectPolicyRegistrySyncTest {
     }
 
     @Test
-    void createWritesScaffoldMetadataAtTheDeclaredPath(@TempDir Path directory) throws Exception {
+    void createWritesNoCrateFilesWithoutRoCrateOptIn(@TempDir Path directory) throws Exception {
         Path ontology = Files.writeString(directory.resolve("ontology.ttl"), "");
         ProjectPolicyRegistrySync.Preview preview = ProjectPolicyRegistrySync.preview(
                 ontology, "https://example.org/root", List.of(), null, ProviderOwnerConfig.empty(),
@@ -79,9 +79,12 @@ class ProjectPolicyRegistrySyncTest {
         ProjectPolicyRegistrySync.Result result = ProjectPolicyRegistrySync.apply(
                 ontology, "https://example.org/root", List.of(), preview, ProviderOwnerConfig.empty());
         assertTrue(result.created());
-        // metadataPath is now real: create() persists the scaffold crate next to the policy.
-        assertTrue(Files.isRegularFile(directory.resolve("ro-crate-metadata.json")),
-                "RegistrySync.create should write the scaffold metadata");
+        // Registry sync must never write crate files: emission requires the
+        // explicit interoperability.ro_crate opt-in, which a plain sync lacks.
+        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")),
+                "RegistrySync.create must not write ro-crate-metadata.json without opt-in");
+        assertFalse(Files.exists(directory.resolve("ro-crate-preview.html")),
+                "RegistrySync.create must not write ro-crate-preview.html without opt-in");
     }
 
     @Test
@@ -215,8 +218,11 @@ class ProjectPolicyRegistrySyncTest {
         assertTrue(created.policy().valid());
         assertEquals(PolicyVersionRange.currentRange(), created.policy().pluginVersion());
         assertEquals("ebi", provider(created.policy()).get("origin_alias"));
-        assertTrue(Files.isRegularFile(directory.resolve("ro-crate-metadata.json")),
-                "create() now writes the scaffold metadata at its declared path");
+        // Registry sync writes only the policy: crate files stay opt-in.
+        assertFalse(Files.exists(directory.resolve("ro-crate-metadata.json")),
+                "create() must not write ro-crate-metadata.json without opt-in");
+        assertFalse(Files.exists(directory.resolve("ro-crate-preview.html")),
+                "create() must not write ro-crate-preview.html without opt-in");
         String authored = Files.readString(created.path());
         assertTrue(authored.contains("# Protégé MCP project policy"));
         assertFalse(authored.contains("https://www.ebi.ac.uk/ols4"));

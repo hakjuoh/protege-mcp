@@ -139,6 +139,64 @@ class ProjectCrateGeneratorTest {
     }
 
     @Test
+    void extraOntologyAlsoImportedEmitsOneEntityAndOneHasPart() throws Exception {
+        // The most common multi-ontology shape: the root imports the module and
+        // both are bound as extras. The module IRI must appear exactly once in
+        // @graph (no entity_id_duplicate) and once in root hasPart, and the
+        // module's creator entity must be present so its creator ref resolves.
+        String module = "https://example.org/ont/module";
+        OntologySnapshot root = new OntologySnapshot(ONT, VER, false, 42, 30,
+                Map.of("Class", 3), 4, 2, List.of(module),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true),
+                        new ImportedOntologyRow(module, "https://example.org/ont/module/1.0.0",
+                                null, "direct", 1, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Root Ontology", "en", null)),
+                null);
+        OntologySnapshot moduleSnapshot = new OntologySnapshot(module,
+                "https://example.org/ont/module/1.0.0", false, 7, 5,
+                Map.of("Class", 2), 2, 1, List.of(),
+                List.of(new ImportedOntologyRow(module, "https://example.org/ont/module/1.0.0",
+                        null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                                "Module Ontology", "en", null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCT_CREATOR,
+                                "Grace Hopper", null, null)),
+                null);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(root,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of(), List.of(moduleSnapshot));
+        assertCrateValid(crate);
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        int moduleEntities = 0;
+        for (JsonNode node : document.get("@graph")) {
+            if (module.equals(node.path("@id").asText())) {
+                moduleEntities++;
+            }
+        }
+        assertEquals(1, moduleEntities, "module IRI must be emitted exactly once");
+        JsonNode rootEntity = entity(document, "./");
+        int hasPartCount = 0;
+        for (JsonNode part : rootEntity.get("hasPart")) {
+            if (module.equals(part.path("@id").asText())) {
+                hasPartCount++;
+            }
+        }
+        assertEquals(1, hasPartCount, "hasPart must list the module once");
+        JsonNode moduleEntity = entity(document, module);
+        assertEquals(7, moduleEntity.get(RoCrateOntologyExtension.AXIOM_COUNT).intValue(),
+                "the bound module snapshot (not the detached import row) must win");
+        assertTrue(moduleEntity.has("creator"), "module creator ref must be emitted");
+        boolean creatorPresent = false;
+        for (JsonNode node : document.get("@graph")) {
+            if ("Grace Hopper".equals(node.path("name").asText())) {
+                creatorPresent = true;
+            }
+        }
+        assertTrue(creatorPresent, "module creator entity must be present in @graph");
+    }
+
+    @Test
     void qcPassGoldenFixtureMatchesGeneratedOutput() throws Exception {
         OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
                 List.of(new OntologySnapshot.QcEvidence.StageEvidence("structural", "pass", 0),

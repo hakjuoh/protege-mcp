@@ -187,21 +187,25 @@ public final class ProjectCrateGenerator {
         }
         root.put("conformsTo", conforms.size() == 1 ? conforms.get(0) : conforms);
         List<Map<String, Object>> hasPart = new ArrayList<>();
+        // Ontology IRIs already emitted as graph entities, in emission order. A bound
+        // extra ontology that the root also imports must produce one entity and one
+        // hasPart entry, not a duplicate @id.
+        java.util.LinkedHashSet<String> emittedOntologyIds = new java.util.LinkedHashSet<>();
         hasPart.add(ref(options.rootArtifact()));
         if (snapshot.ontologyIri() != null) {
             hasPart.add(ref(snapshot.ontologyIri()));
+            emittedOntologyIds.add(snapshot.ontologyIri());
         }
         for (ImportedOntologyRow row : snapshot.importsClosure()) {
             if (!"root".equals(row.role())) {
-                String key = row.ontologyIri() != null ? row.ontologyIri()
-                        : row.versionIri() != null ? row.versionIri() : row.documentIri();
-                if (key != null) {
+                String key = importKey(row);
+                if (key != null && emittedOntologyIds.add(key)) {
                     hasPart.add(ref(key));
                 }
             }
         }
         for (OntologySnapshot extra : extras) {
-            if (extra.ontologyIri() != null) {
+            if (extra.ontologyIri() != null && emittedOntologyIds.add(extra.ontologyIri())) {
                 hasPart.add(ref(extra.ontologyIri()));
             }
         }
@@ -229,21 +233,36 @@ public final class ProjectCrateGenerator {
             graph.add(extraEntity);
         }
 
+        // IRIs already emitted as ontology Dataset entities (root + extras).
+        // Import-closure rows for these are covered by the fuller entity and
+        // must not also emit a detached importEntity under the same @id.
+        java.util.LinkedHashSet<String> ontologyEntityIds = new java.util.LinkedHashSet<>();
         if (snapshot.ontologyIri() != null) {
             graph.add(ontologyEntity(snapshot, mapped, options, hash));
+            ontologyEntityIds.add(snapshot.ontologyIri());
         } else {
             // Anonymous ontology: describe it as a Dataset keyed by the root artifact's
             // relative path with a distinct id so the File entity below stays separate.
             graph.add(anonymousOntologyEntity(snapshot, mapped, options, hash));
         }
+        // Contextual entities (creators, license) referenced from extra ontology
+        // entities, collected here and appended after the file entities below.
+        List<Map<String, Object>> extraContextualEntities = new ArrayList<>();
         for (OntologySnapshot extra : extras) {
-            if (extra.ontologyIri() != null) {
-                graph.add(ontologyEntity(extra, CrateMetadataMapping.map(extra, fallback),
-                        options, snapshotHash(extra)));
+            if (extra.ontologyIri() != null && ontologyEntityIds.add(extra.ontologyIri())) {
+                CrateMetadataMapping.MappedMetadata extraMapped =
+                        CrateMetadataMapping.map(extra, fallback);
+                graph.add(ontologyEntity(extra, extraMapped, options, snapshotHash(extra)));
+                for (Map<String, Object> creator : extraMapped.creatorEntities()) {
+                    extraContextualEntities.add(creator);
+                }
+                if (extraMapped.licenseEntity() != null) {
+                    extraContextualEntities.add(extraMapped.licenseEntity());
+                }
             }
         }
         for (ImportedOntologyRow row : snapshot.importsClosure()) {
-            if (!"root".equals(row.role())) {
+            if (!"root".equals(row.role()) && !ontologyEntityIds.contains(importKey(row))) {
                 graph.add(importEntity(row));
             }
         }
@@ -300,11 +319,19 @@ public final class ProjectCrateGenerator {
         previewEntity.put("https://w3id.org/ro/terms/workflow-run#sha256", sha256(preview));
         graph.add(previewEntity);
 
+        java.util.LinkedHashSet<String> emittedContextualIds = new java.util.LinkedHashSet<>();
         for (Map<String, Object> creator : mapped.creatorEntities()) {
             graph.add(creator);
+            emittedContextualIds.add(String.valueOf(creator.get("@id")));
         }
         if (mapped.licenseEntity() != null) {
             graph.add(mapped.licenseEntity());
+            emittedContextualIds.add(String.valueOf(mapped.licenseEntity().get("@id")));
+        }
+        for (Map<String, Object> contextual : extraContextualEntities) {
+            if (emittedContextualIds.add(String.valueOf(contextual.get("@id")))) {
+                graph.add(contextual);
+            }
         }
 
         Map<String, Object> action = new LinkedHashMap<>();
@@ -463,6 +490,12 @@ public final class ProjectCrateGenerator {
         if (qc.releaseStable() != null) {
             entity.put(EXT + "releaseStable", qc.releaseStable());
         }
+    }
+
+    /** The @id an import-closure row is emitted under: ontology IRI, else version, else document. */
+    private static String importKey(ImportedOntologyRow row) {
+        return row.ontologyIri() != null ? row.ontologyIri()
+                : row.versionIri() != null ? row.versionIri() : row.documentIri();
     }
 
     private static Map<String, Object> importEntity(ImportedOntologyRow row) {

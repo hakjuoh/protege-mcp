@@ -165,8 +165,13 @@ public final class ProjectCrateService {
                 && isRelativePath(artifact)) {
             Map<String, byte[]> read = readRootArtifactBytes(policy.projectRoot(), artifact);
             if (!read.isEmpty()) {
-                bytes = read;
-                rootBytes = read.get(artifact);
+                // Merge, don't replace: caller-supplied bytes for other files
+                // must survive so drift checks them too. The disk-read root
+                // entry wins for its own key.
+                Map<String, byte[]> merged = new LinkedHashMap<>(bytes);
+                merged.putAll(read);
+                bytes = merged;
+                rootBytes = merged.get(artifact);
             }
         }
         ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
