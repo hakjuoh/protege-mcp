@@ -69,92 +69,86 @@ final class SessionToolProfileFilter implements Filter {
 
         AuthenticatedPrincipal principal = principalOf(httpReq);
         // Always publish the principal so a session-factory fallback on this thread can
-        // re-negotiate with the real capabilities/catalog instead of failing open.
+        // re-negotiate with the real capabilities/catalog instead of failing open. One enclosing
+        // try/finally guarantees both pending principal and pending profile are cleared on every
+        // exit path (413, negotiation rejection, IO/servlet exceptions, and normal completion).
         registry.setPendingPrincipalForRequest(principal);
-        Set<String> sessionCatalog = registry.catalogFor(principal);
-        Set<String> capabilities = principal == null ? Set.of() : principal.capabilities();
+        try {
+            Set<String> sessionCatalog = registry.catalogFor(principal);
+            Set<String> capabilities = principal == null ? Set.of() : principal.capabilities();
 
-        if (hasSessionId) {
-            NegotiatedProfile bound = registry.get(sessionId);
-            try {
-                if (bound != null) {
-                    ToolProfileNegotiator.validateFollowUp(bound, queryProfiles, headerProfiles);
-                } else if (!queryProfiles.isEmpty() || !headerProfiles.isEmpty()) {
-                    // Reject malformed/conflicting/widening headers even for unknown session ids.
-                    ToolProfileNegotiator.negotiate(
+            if (hasSessionId) {
+                NegotiatedProfile bound = registry.get(sessionId);
+                try {
+                    if (bound != null) {
+                        ToolProfileNegotiator.validateFollowUp(bound, queryProfiles, headerProfiles);
+                    } else if (!queryProfiles.isEmpty() || !headerProfiles.isEmpty()) {
+                        // Reject malformed/conflicting/widening headers even for unknown session ids.
+                        ToolProfileNegotiator.negotiate(
+                                registry.serverCeiling(),
+                                capabilities,
+                                sessionCatalog,
+                                queryProfiles,
+                                headerProfiles,
+                                InitializeChannels.none());
+                    }
+                } catch (NegotiationException rejected) {
+                    writeRejected(httpResp, null, rejected);
+                    return;
+                }
+                chain.doFilter(httpReq, httpResp);
+                if ("DELETE".equalsIgnoreCase(httpReq.getMethod())
+                        && httpResp.getStatus() >= 200 && httpResp.getStatus() < 300) {
+                    registry.remove(sessionId);
+                }
+                return;
+            }
+
+            if ("POST".equalsIgnoreCase(httpReq.getMethod())) {
+                long declaredLength = httpReq.getContentLengthLong();
+                if (declaredLength > MAX_INSPECTED_BODY_BYTES) {
+                    httpResp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return;
+                }
+                byte[] body = readUpTo(httpReq, MAX_INSPECTED_BODY_BYTES + 1);
+                if (body.length > MAX_INSPECTED_BODY_BYTES) {
+                    httpResp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return;
+                }
+                InitializeInspection inspection = inspectPostBody(body);
+                final NegotiatedProfile negotiated;
+                try {
+                    negotiated = ToolProfileNegotiator.negotiate(
                             registry.serverCeiling(),
                             capabilities,
                             sessionCatalog,
                             queryProfiles,
                             headerProfiles,
-                            InitializeChannels.none());
+                            inspection.channels());
+                } catch (NegotiationException rejected) {
+                    writeRejected(httpResp, inspection.jsonRpcId(), rejected);
+                    return;
                 }
-            } catch (NegotiationException rejected) {
-                writeRejected(httpResp, null, rejected);
+                CachedBodyRequest wrappedRequest = new CachedBodyRequest(httpReq, body);
+                SessionCapturingResponse wrappedResponse = new SessionCapturingResponse(
+                        httpResp, sid -> registry.bind(sid, negotiated));
+                registry.setPendingForRequest(negotiated);
+                chain.doFilter(wrappedRequest, wrappedResponse);
                 return;
             }
-            try {
-                chain.doFilter(httpReq, httpResp);
-            } finally {
-                registry.clearPendingForRequest();
-            }
-            if ("DELETE".equalsIgnoreCase(httpReq.getMethod())
-                    && httpResp.getStatus() >= 200 && httpResp.getStatus() < 300) {
-                registry.remove(sessionId);
-            }
-            return;
-        }
 
-        if ("POST".equalsIgnoreCase(httpReq.getMethod())) {
-            long declaredLength = httpReq.getContentLengthLong();
-            if (declaredLength > MAX_INSPECTED_BODY_BYTES) {
-                httpResp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                return;
-            }
-            byte[] body = readUpTo(httpReq, MAX_INSPECTED_BODY_BYTES + 1);
-            if (body.length > MAX_INSPECTED_BODY_BYTES) {
-                httpResp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                return;
-            }
-            InitializeInspection inspection = inspectPostBody(body);
-            final NegotiatedProfile negotiated;
             try {
-                negotiated = ToolProfileNegotiator.negotiate(
+                ToolProfileNegotiator.negotiate(
                         registry.serverCeiling(),
                         capabilities,
                         sessionCatalog,
                         queryProfiles,
                         headerProfiles,
-                        inspection.channels());
+                        InitializeChannels.none());
             } catch (NegotiationException rejected) {
-                writeRejected(httpResp, inspection.jsonRpcId(), rejected);
+                writeRejected(httpResp, null, rejected);
                 return;
             }
-            CachedBodyRequest wrappedRequest = new CachedBodyRequest(httpReq, body);
-            SessionCapturingResponse wrappedResponse = new SessionCapturingResponse(
-                    httpResp, sid -> registry.bind(sid, negotiated));
-            registry.setPendingForRequest(negotiated);
-            try {
-                chain.doFilter(wrappedRequest, wrappedResponse);
-            } finally {
-                registry.clearPendingForRequest();
-            }
-            return;
-        }
-
-        try {
-            ToolProfileNegotiator.negotiate(
-                    registry.serverCeiling(),
-                    capabilities,
-                    sessionCatalog,
-                    queryProfiles,
-                    headerProfiles,
-                    InitializeChannels.none());
-        } catch (NegotiationException rejected) {
-            writeRejected(httpResp, null, rejected);
-            return;
-        }
-        try {
             chain.doFilter(httpReq, httpResp);
         } finally {
             registry.clearPendingForRequest();

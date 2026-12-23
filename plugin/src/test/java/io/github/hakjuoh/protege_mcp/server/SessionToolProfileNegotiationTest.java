@@ -377,4 +377,80 @@ final class SessionToolProfileNegotiationTest {
         assertEquals(413, errorStatus.get());
         assertFalse(chainInvoked.get(), "Oversized sessionless POST must never bypass filter");
     }
+
+    @Test
+    void rejectionAndOversizedBodyPathsClearPendingPrincipalAndProfile() throws Exception {
+        SessionToolProfileRegistry registry = new SessionToolProfileRegistry(
+                ToolProfile.FULL,
+                io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names());
+        SessionToolProfileFilter filter = new SessionToolProfileFilter(registry);
+        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
+                1, "assistant:codex", "turn-1", "Codex", Set.of("profile:qc-only"), null);
+
+        // 1) Oversized POST (413) clears pending principal
+        jakarta.servlet.http.HttpServletRequest oversizedReq =
+                (jakarta.servlet.http.HttpServletRequest) Proxy.newProxyInstance(
+                        jakarta.servlet.http.HttpServletRequest.class.getClassLoader(),
+                        new Class<?>[] { jakarta.servlet.http.HttpServletRequest.class },
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "getMethod" -> "POST";
+                            case "getContentLengthLong" -> 5L * 1024L * 1024L;
+                            case "getHeader" -> null;
+                            case "getHeaders" -> java.util.Collections.emptyEnumeration();
+                            case "getQueryString" -> null;
+                            case "getAttribute" -> AuthenticatedPrincipal.REQUEST_ATTRIBUTE.equals(args[0])
+                                    ? principal : null;
+                            default -> null;
+                        });
+        java.util.concurrent.atomic.AtomicInteger status413 = new java.util.concurrent.atomic.AtomicInteger(-1);
+        jakarta.servlet.http.HttpServletResponse resp413 =
+                (jakarta.servlet.http.HttpServletResponse) Proxy.newProxyInstance(
+                        jakarta.servlet.http.HttpServletResponse.class.getClassLoader(),
+                        new Class<?>[] { jakarta.servlet.http.HttpServletResponse.class },
+                        (proxy, method, args) -> {
+                            if ("sendError".equals(method.getName()) && args != null && args.length >= 1) {
+                                status413.set(((Number) args[0]).intValue());
+                            }
+                            return null;
+                        });
+        filter.doFilter(oversizedReq, resp413, (req, res) -> { });
+        assertEquals(413, status413.get());
+        assertEquals(null, registry.consumePendingPrincipalForRequest(),
+                "413 rejection must clear pending principal");
+        assertEquals(null, registry.consumePendingForRequest(),
+                "413 rejection must clear pending profile");
+
+        // 2) Negotiation rejection (400 invalid query profile) clears pending principal
+        jakarta.servlet.http.HttpServletRequest badNegotiateReq =
+                (jakarta.servlet.http.HttpServletRequest) Proxy.newProxyInstance(
+                        jakarta.servlet.http.HttpServletRequest.class.getClassLoader(),
+                        new Class<?>[] { jakarta.servlet.http.HttpServletRequest.class },
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "getMethod" -> "GET";
+                            case "getHeader" -> null;
+                            case "getHeaders" -> java.util.Collections.emptyEnumeration();
+                            case "getQueryString" -> "tool_profile=bogus";
+                            case "getAttribute" -> AuthenticatedPrincipal.REQUEST_ATTRIBUTE.equals(args[0])
+                                    ? principal : null;
+                            default -> null;
+                        });
+        java.util.concurrent.atomic.AtomicInteger status400 = new java.util.concurrent.atomic.AtomicInteger(-1);
+        java.io.StringWriter bodyOut = new java.io.StringWriter();
+        java.io.PrintWriter writer = new java.io.PrintWriter(bodyOut);
+        jakarta.servlet.http.HttpServletResponse resp400 =
+                (jakarta.servlet.http.HttpServletResponse) Proxy.newProxyInstance(
+                        jakarta.servlet.http.HttpServletResponse.class.getClassLoader(),
+                        new Class<?>[] { jakarta.servlet.http.HttpServletResponse.class },
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "setStatus" -> { status400.set(((Number) args[0]).intValue()); yield null; }
+                            case "getWriter" -> writer;
+                            default -> null;
+                        });
+        filter.doFilter(badNegotiateReq, resp400, (req, res) -> { });
+        assertEquals(400, status400.get());
+        assertEquals(null, registry.consumePendingPrincipalForRequest(),
+                "negotiation rejection must clear pending principal");
+        assertEquals(null, registry.consumePendingForRequest(),
+                "negotiation rejection must clear pending profile");
+    }
 }
