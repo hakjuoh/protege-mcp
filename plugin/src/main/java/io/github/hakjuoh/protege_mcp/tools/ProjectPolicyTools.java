@@ -411,6 +411,9 @@ public final class ProjectPolicyTools {
         List<Map<String, Object>> warnings = new ArrayList<>();
         collectIssues(candidate, errors, warnings);
         if (!candidate.valid()) {
+            if (preview != null) {
+                rollbackCreatedMetadata(preview, createdPreview, scaffold.previewHtmlBytes());
+            }
             if (metadata != null) {
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
             }
@@ -428,11 +431,17 @@ public final class ProjectPolicyTools {
             // A fresh scaffold never replaces a policy that appeared after the initial absence check.
             atomicWrite(target, bytes, false);
         } catch (FileAlreadyExistsException exists) {
+            if (preview != null) {
+                rollbackCreatedMetadata(preview, createdPreview, scaffold.previewHtmlBytes());
+            }
             if (metadata != null) {
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
             }
             return policyChanged(target);
         } catch (IOException e) {
+            if (preview != null) {
+                rollbackCreatedMetadata(preview, createdPreview, scaffold.previewHtmlBytes());
+            }
             if (metadata != null) {
                 rollbackCreatedMetadata(metadata, createdMetadata, scaffold.metadataBytes());
             }

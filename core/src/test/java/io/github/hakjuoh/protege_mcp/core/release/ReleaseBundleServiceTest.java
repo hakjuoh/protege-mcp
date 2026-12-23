@@ -257,7 +257,7 @@ class ReleaseBundleServiceTest {
         ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(new ReleaseBundleService.Request(
                 "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
                 CREATED, null, FP, FP, true, gate(), ontology, "ontology.ttl", "text/turtle",
-                null, null, 50, List.of(), true, null, null, null, List.of(), snapshot));
+                null, null, 50, List.of(), true, null, null, List.of(), snapshot));
         String crateJson = new String(bundle.artifacts().stream()
                 .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
                 .content(), StandardCharsets.UTF_8);
@@ -301,6 +301,50 @@ class ReleaseBundleServiceTest {
         ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(anonymous);
         assertTrue(bundle.artifacts().stream()
                 .anyMatch(a -> "ro-crate-metadata.json".equals(a.path())));
+    }
+
+    @Test
+    void suppliedSnapshotWithoutQcStillCarriesAggregatedGateEvidence() throws Exception {
+        // Plugin-style: snapshot built with no QC evidence, but the aggregated gate
+        // carries a reasoner, policy digest, and a synthetic release stage.
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot =
+                new io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot(
+                        "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                        false, 12, 10, Map.of("Class", 2), 2, 1,
+                        List.of(), List.of(), List.of(), null);
+        byte[] ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                .getBytes(StandardCharsets.UTF_8);
+        StageResult qcStage = new StageResult("interoperability", StageStatus.PASS, null,
+                List.of(), Map.of());
+        StageResult releaseStage = new StageResult("release", StageStatus.PASS, null,
+                List.of(), Map.of());
+        GateResult aggregated = GateResult.aggregate(">=0.9.0", FP,
+                List.of("interoperability", "release"), List.of(qcStage, releaseStage),
+                FindingSeverity.ERROR);
+        ReleaseBundleService.Bundle bundle = ReleaseBundleService.build(
+                new ReleaseBundleService.Request("project", "https://example.org/ontology",
+                        "https://example.org/ontology/1.0.0", CREATED, null, FP, FP, true,
+                        aggregated, ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                        List.of(), true, "rdf-dataset-fingerprint-value", "ELK",
+                        List.of(), snapshot));
+        String crateJson = new String(bundle.artifacts().stream()
+                .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
+                .content(), StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode document =
+                io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
+        String ext = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#";
+        boolean evidence = false;
+        for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
+            if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
+                evidence = "pass".equals(entity.path(ext + "qcGate").asText())
+                        && FP.equals(entity.path(ext + "semanticFingerprint").asText())
+                        && FP.equals(entity.path(ext + "policySha256").asText())
+                        && "ELK".equals(entity.path(ext + "reasoner").asText())
+                        && entity.path(ext + "qcStages").size() == 2
+                        && entity.path(ext + "qcStagesRan").size() == 2;
+            }
+        }
+        assertTrue(evidence, crateJson);
     }
 
     private static GateResult gate() {

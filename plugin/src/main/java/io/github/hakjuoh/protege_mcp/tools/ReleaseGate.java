@@ -778,7 +778,7 @@ final class ReleaseGate {
                 outcome.ontologyBytes, outcome.ontologyArtifactPath, outcome.ontologyMediaType,
                 outcome.baselineDiff, str(outcome.baseline.get("version_iri")), outcome.limit,
                 outcome.extraArtifacts, outcome.emitCrate,
-                outcome.rdfDatasetFingerprint, outcome.reasoner, null, List.of(),
+                outcome.rdfDatasetFingerprint, outcome.reasoner, List.of(),
                 outcome.crateSnapshot));
     }
 

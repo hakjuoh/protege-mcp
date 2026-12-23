@@ -83,7 +83,25 @@ public final class ProjectCrateService {
         if (ontology == null) {
             throw new IllegalArgumentException("ontology must not be null");
         }
-        OntologySnapshot snapshot = OntologySnapshotFactory.snapshot(ontology, qc);
+        return generate(OntologySnapshotFactory.snapshot(ontology, qc), policy, projectId,
+                rootArtifact, rootMediaType, datePublished, metadataPath, artifactBytesByPath);
+    }
+
+    /**
+     * Generate from a pre-captured immutable snapshot (e.g. taken on the EDT) instead of
+     * re-traversing the live ontology. The root artifact's bytes are resolved before the
+     * generator runs — caller-supplied bytes keyed by the effective artifact path first,
+     * then a bounded NOFOLLOW read under the policy project root — so the stored File
+     * entity carries {@code contentSize} and {@code wfrun#sha256} and a re-check right
+     * after writing reports clean.
+     */
+    public static Generation generate(OntologySnapshot snapshot, ProjectPolicy policy,
+            String projectId, String rootArtifact, String rootMediaType,
+            String datePublished, Path metadataPath,
+            Map<String, byte[]> artifactBytesByPath) throws IOException {
+        if (snapshot == null) {
+            throw new IllegalArgumentException("snapshot must not be null");
+        }
         String id = policy != null && policy.loaded()
                 ? string(policy.effective().get("project_id")) : projectId;
         String artifact = policy != null && policy.loaded()
@@ -104,38 +122,71 @@ public final class ProjectCrateService {
                 : io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.fromFormat(format);
         boolean optIn = crateOptIn(policy);
         CrateMetadataMapping.PolicyFallback fallback = policyFallback(policy);
+        Map<String, byte[]> bytes = artifactBytesByPath == null ? Map.of() : artifactBytesByPath;
+        byte[] rootBytes = bytes.get(artifact);
+        if (rootBytes == null && policy != null && policy.projectRoot() != null
+                && isRelativePath(artifact)) {
+            Map<String, byte[]> read = readRootArtifactBytes(policy.projectRoot(), artifact);
+            if (!read.isEmpty()) {
+                bytes = read;
+                rootBytes = read.get(artifact);
+            }
+        }
         ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
                 id, artifact, rootMediaType, date, null, null, null, extraProfiles,
-                null, null, version);
+                null, null, version,
+                rootBytes == null ? null : (long) rootBytes.length,
+                rootBytes == null ? null : sha256(rootBytes));
         ProjectCrateGenerator.GeneratedCrate generated =
                 ProjectCrateGenerator.generate(snapshot, options, fallback, List.of());
         Path target = metadataPath != null ? metadataPath
                 : policy != null && policy.projectRoot() != null
                         ? policy.projectRoot().resolve(version.metadataFile()) : null;
         RoCrateValidationResult validation = validate(generated);
-        Map<String, byte[]> bytes = artifactBytesByPath == null ? Map.of() : artifactBytesByPath;
-        if (bytes.isEmpty() && target != null && policy != null && policy.projectRoot() != null
-                && isRelativeSinglePath(artifact)) {
-            bytes = readRootArtifactBytes(policy.projectRoot(), artifact);
-        }
         CrateDrift.DriftReport drift = target == null
                 ? new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of())
                 : CrateDrift.check(target, snapshot, bytes);
         return new Generation(generated, validation, drift, optIn);
     }
 
-    private static boolean isRelativeSinglePath(String artifact) {
+    /**
+     * True for a normalized relative path with at least one segment and no {@code ..}
+     * segment, so nested root artifacts such as {@code src/ontology.ttl} are readable
+     * while escapes outside the project root are refused.
+     */
+    private static boolean isRelativePath(String artifact) {
         if (artifact == null || artifact.isBlank() || artifact.contains("\\")
                 || artifact.matches("^[A-Za-z][A-Za-z0-9+.-]*:.*")) {
             return false;
         }
         try {
             Path path = Path.of(artifact);
-            return !path.isAbsolute() && path.getNameCount() == 1
-                    && path.normalize().equals(path) && !".".equals(artifact)
-                    && !"..".equals(artifact);
+            if (path.isAbsolute() || path.getNameCount() < 1
+                    || !path.normalize().equals(path)) {
+                return false;
+            }
+            for (Path segment : path) {
+                if ("..".equals(segment.toString())) {
+                    return false;
+                }
+            }
+            return true;
         } catch (RuntimeException invalid) {
             return false;
+        }
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 
@@ -231,8 +282,16 @@ public final class ProjectCrateService {
         if (metadata instanceof Map<?, ?> map) {
             if (map.get("title") instanceof String t) values.put("title", t);
             if (map.get("description") instanceof String d) values.put("description", d);
-            if (map.get("license") instanceof String l) values.put("license", l);
-            if (map.get("creator") instanceof String c) values.put("creator", c);
+            // Schema allows license as a string or {"@id"} object and creator as either
+            // plus an array of those; CrateMetadataMapping handles all shapes.
+            Object license = map.get("license");
+            if (license instanceof String || license instanceof Map<?, ?>) {
+                values.put("license", license);
+            }
+            Object creator = map.get("creator");
+            if (creator instanceof String || creator instanceof Map<?, ?> || creator instanceof List<?>) {
+                values.put("creator", creator);
+            }
         }
         return new CrateMetadataMapping.PolicyFallback(values);
     }

@@ -19,7 +19,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
 | [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 111 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, diffs, and the 54-tool stdio MCP server without Protégé. |
+| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, diffs, and the 55-tool stdio MCP server without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
 | [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy discovery and validation, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
@@ -32,7 +32,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 ## Highlights
 
 - **111 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
-  ontology (plus **54 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
+  ontology (plus **55 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
   edit, bulk-refactor, audit modeling quality and FOL alignment, diagnose missing inferences, compile
   cross-framework bridges, author ABox fixtures and verification suites, run SWRL rules, SPARQL 1.1, and
   SHACL, export and compile bidirectional templates, triage SSSOM mappings, and reason.

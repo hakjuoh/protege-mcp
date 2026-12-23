@@ -128,7 +128,7 @@ class ReleaseCoreTest {
                 "proj", "https://example.org/ont", "https://example.org/ont/1.0.0",
                 "2026-07-18T00:00:00Z", Map.of("@id", "https://spdx.org/licenses/BSD-2-Clause.html"),
                 FP, FP, true, gate, ontology, "ontology.ttl", "text/turtle", null, null, 50,
-                List.of(), true, null, null, null, List.of(), snapshot));
+                List.of(), true, null, null, List.of(), snapshot));
         String crateJson = new String(bundle.artifacts().stream()
                 .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
                 .content(), java.nio.charset.StandardCharsets.UTF_8);

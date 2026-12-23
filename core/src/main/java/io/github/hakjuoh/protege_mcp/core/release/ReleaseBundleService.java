@@ -32,7 +32,7 @@ public final class ReleaseBundleService {
             byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
             Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
             List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
-            String reasoner, String previewHtml,
+            String reasoner,
             List<io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow> importsClosure,
             OntologySnapshot snapshot) {
 
@@ -44,7 +44,7 @@ public final class ReleaseBundleService {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
-                    findingLimit, List.of(), false, null, null, null, List.of(), null);
+                    findingLimit, List.of(), false, null, null, List.of(), null);
         }
 
         public Request(String projectId, String ontologyIri, String versionIri,
@@ -56,7 +56,7 @@ public final class ReleaseBundleService {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
-                    findingLimit, extraArtifacts, false, null, null, null, List.of(), null);
+                    findingLimit, extraArtifacts, false, null, null, List.of(), null);
         }
 
         public Request(String projectId, String ontologyIri, String versionIri,
@@ -70,7 +70,7 @@ public final class ReleaseBundleService {
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
                     findingLimit, extraArtifacts, emitCrate, rdfDatasetFingerprint, reasoner,
-                    null, List.of(), null);
+                    List.of(), null);
         }
 
         /**
@@ -84,13 +84,13 @@ public final class ReleaseBundleService {
                 byte[] ontologyBytes, String ontologyArtifactPath, String ontologyMediaType,
                 Map<String, Object> baselineDiff, String baselineVersionIri, int findingLimit,
                 List<Artifact> extraArtifacts, boolean emitCrate, Object rdfDatasetFingerprint,
-                String reasoner, String previewHtml,
+                String reasoner,
                 List<io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow> importsClosure) {
             this(projectId, ontologyIri, versionIri, createdAt, license, policySha256,
                     semanticFingerprint, releaseStable, gate, ontologyBytes,
                     ontologyArtifactPath, ontologyMediaType, baselineDiff, baselineVersionIri,
                     findingLimit, extraArtifacts, emitCrate, rdfDatasetFingerprint, reasoner,
-                    previewHtml, importsClosure, null);
+                    importsClosure, null);
         }
 
         public Request {
@@ -248,10 +248,18 @@ public final class ReleaseBundleService {
      * anonymous snapshot, which the generator keys by the root artifact.
      */
     private static OntologySnapshot releaseSnapshot(Request request) {
-        if (request.snapshot() != null) {
-            return request.snapshot();
-        }
         OntologySnapshot.QcEvidence qc = qcEvidence(request);
+        if (request.snapshot() != null) {
+            // Always re-attach evidence derived from the aggregated request.gate(), even
+            // when the caller supplied a snapshot: a caller-built snapshot may carry no
+            // QC or QC from a pre-aggregation report, and the crate must reflect the gate.
+            OntologySnapshot supplied = request.snapshot();
+            return new OntologySnapshot(supplied.ontologyIri(), supplied.versionIri(),
+                    supplied.anonymous(), supplied.axiomCount(), supplied.logicalAxiomCount(),
+                    supplied.entityTypeCounts(), supplied.signatureEntityCount(),
+                    supplied.ontologyAnnotationCount(), supplied.directImports(),
+                    supplied.importsClosure(), supplied.annotations(), qc);
+        }
         if (request.ontologyIri() == null) {
             return new OntologySnapshot(null, null, true, 0, 0, Map.of(), 0, 0, List.of(),
                     request.importsClosure(), List.of(), qc);

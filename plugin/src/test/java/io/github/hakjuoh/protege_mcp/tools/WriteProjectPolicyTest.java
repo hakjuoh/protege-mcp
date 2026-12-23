@@ -188,6 +188,22 @@ class WriteProjectPolicyTest {
     }
 
     @Test
+    void invalidFreshCratePatchLeavesNeitherPolicyMetadataNorPreview(@TempDir Path temp)
+            throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+
+        Map<String, Object> result = structured(call(ctx,
+                Map.of("patch", Map.of("project_id", "",
+                        "interoperability", Map.of("ro_crate", true)))));
+
+        assertEquals(false, result.get("written"), result::toString);
+        assertEquals("policy_invalid", result.get("error_code"));
+        assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)));
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
+        assertFalse(Files.exists(temp.resolve("ro-crate-preview.html")));
+    }
+
+    @Test
     void generalPatchUpdatesMultipleSectionsAndPreservesUnrelatedContent(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);

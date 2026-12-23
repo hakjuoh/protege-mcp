@@ -45,7 +45,7 @@ public final class CrateTools {
         try {
             snapshot = OntologySnapshotFactory.snapshot(active);
         } catch (RuntimeException unavailable) {
-            // Generation below re-derives the snapshot from the ontology reference.
+            // Generation falls back to deriving the snapshot from the ontology reference.
         }
         return new Live(active, documentFile == null ? null : documentFile.toPath(), snapshot);
     }
@@ -120,9 +120,13 @@ public final class CrateTools {
                     // Drift falls back to presence-only when the bytes cannot be read.
                 }
             }
-            ProjectCrateService.Generation generation = ProjectCrateService.generate(
-                    live.active(), null, policy, projectId,
-                    rootArtifactArg, null, createdArg, null, artifactBytes);
+            // Prefer the immutable snapshot captured on the EDT; only when capture
+            // failed, fall back to deriving it from the live ontology off-thread.
+            ProjectCrateService.Generation generation = live.snapshot() != null
+                    ? ProjectCrateService.generate(live.snapshot(), policy, projectId,
+                            rootArtifactArg, null, createdArg, null, artifactBytes)
+                    : ProjectCrateService.generate(live.active(), null, policy, projectId,
+                            rootArtifactArg, null, createdArg, null, artifactBytes);
             Map<String, Object> out = generation.toMap();
             out.put("wrote", false);
             if (write) {

@@ -227,7 +227,7 @@ public final class HeadlessReleaseGateService {
                     "ontology" + format.extension(), format.mediaType(), baseline.diff(),
                     string(baseline.summary().get("version_iri")), request.limit(), extras,
                     crateOptIn, qc.report().rdfDatasetFingerprint(),
-                    qc.report().request().selectedReasoner(), null, List.of(), crateSnapshot));
+                    qc.report().request().selectedReasoner(), List.of(), crateSnapshot));
         }
 
         Map<String, Object> details = new LinkedHashMap<>();
