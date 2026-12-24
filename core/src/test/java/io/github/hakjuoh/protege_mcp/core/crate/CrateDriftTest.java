@@ -22,6 +22,7 @@ import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologyAnnotation;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension;
 import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion;
 
 /** Digest comparison in drift detection when artifact bytes are available. */
@@ -29,7 +30,7 @@ class CrateDriftTest {
 
     private static final String ONT = "https://example.org/ont/root";
     private static final String VER = "https://example.org/ont/root/1.0.0";
-    private static final String SHA256_TERM = "https://w3id.org/ro/terms/workflow-run#sha256";
+    private static final String SHA256_TERM = RoCrateOntologyExtension.SHA256_KEY;
 
     @Test
     void matchingDigestIsClean(@TempDir Path temp) throws Exception {

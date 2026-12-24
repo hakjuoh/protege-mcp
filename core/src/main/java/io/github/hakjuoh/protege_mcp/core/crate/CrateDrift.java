@@ -86,19 +86,19 @@ public final class CrateDrift {
         List<String> differences = new ArrayList<>();
         for (JsonNode entity : graph) {
             if ("./".equals(entity.path("@id").asText())) {
-                storedHash = text(entity.get(RoCrateOntologyExtension.SNAPSHOT_HASH));
+                storedHash = text(entity.get(RoCrateOntologyExtension.SNAPSHOT_HASH_KEY));
             }
             if (snapshot.ontologyIri() != null && snapshot.ontologyIri().equals(entity.path("@id").asText())) {
                 ontologyFound = true;
-                compareCount(entity, RoCrateOntologyExtension.AXIOM_COUNT, snapshot.axiomCount(),
+                compareCount(entity, RoCrateOntologyExtension.AXIOM_COUNT_KEY, snapshot.axiomCount(),
                         "axiomCount", differences);
-                compareCount(entity, RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT,
+                compareCount(entity, RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT_KEY,
                         snapshot.logicalAxiomCount(), "logicalAxiomCount", differences);
-                compareCount(entity, RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT,
+                compareCount(entity, RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT_KEY,
                         snapshot.signatureEntityCount(), "signatureEntityCount", differences);
-                compareCount(entity, RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT,
+                compareCount(entity, RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT_KEY,
                         snapshot.ontologyAnnotationCount(), "ontologyAnnotationCount", differences);
-                String storedVersion = text(entity.get(RoCrateOntologyExtension.VERSION_IRI));
+                String storedVersion = text(entity.get(RoCrateOntologyExtension.VERSION_IRI_KEY));
                 if (!java.util.Objects.equals(storedVersion, snapshot.versionIri())) {
                     differences.add("versionIri stored=" + storedVersion
                             + " current=" + snapshot.versionIri());
@@ -171,10 +171,7 @@ public final class CrateDrift {
     }
 
     private static String storedDigest(JsonNode entity) {
-        JsonNode value = entity.get("https://w3id.org/ro/terms/workflow-run#sha256");
-        if (value == null) {
-            value = entity.get("sha256");
-        }
+        JsonNode value = entity.get(RoCrateOntologyExtension.SHA256_KEY);
         return value != null && value.isTextual() ? value.textValue() : null;
     }
 

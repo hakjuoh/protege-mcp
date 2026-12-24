@@ -39379,6 +39379,29 @@
           "bytes" : {
             "type" : "integer"
           },
+          "crate_warnings" : {
+            "description" : "Non-blocking structured warnings about a bootstrapped/scaffolded RO-Crate (e.g. a missing root license). Present only when a crate was bootstrapped and a warning applies; never gates the write.",
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "code" : {
+                  "type" : "string"
+                },
+                "fix" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                },
+                "severity" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "code", "severity", "message", "fix" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
           "created_from_template" : {
             "type" : "boolean"
           },
@@ -39504,6 +39527,29 @@
         "properties" : {
           "bytes" : {
             "type" : "integer"
+          },
+          "crate_warnings" : {
+            "description" : "Non-blocking structured warnings about a bootstrapped/scaffolded RO-Crate (e.g. a missing root license). Present only when a crate was bootstrapped and a warning applies; never gates the write.",
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "code" : {
+                  "type" : "string"
+                },
+                "fix" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                },
+                "severity" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "code", "severity", "message", "fix" ],
+              "type" : "object"
+            },
+            "type" : "array"
           },
           "created_from_template" : {
             "type" : "boolean"

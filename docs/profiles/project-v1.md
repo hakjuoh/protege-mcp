@@ -69,31 +69,46 @@ specific profile MAY add those requirements.
 ## Context and storage rules
 
 The metadata document MUST be stored under the selected version's metadata filename from the table
-above; validation checks the on-disk name, not only the descriptor entity. Every `@context` entry
-MUST be a string: the selected Recommendation context MUST be present, and no other supported
-Recommendation context may appear beside it, so an offline consumer can never be ambiguous about
-which specification governs the crate. Inline (object-form) context entries are rejected because
-they could silently redefine core RO-Crate terms that offline validation cannot re-resolve.
-Additional string entries are permitted but are not dereferenced.
+above; validation checks the on-disk name, not only the descriptor entity. `@context` is either a
+single string or an array of exactly two entries — the selected Recommendation context string
+followed by one inline prefix-map object — and no other supported Recommendation context may
+appear beside it, so an offline consumer can never be ambiguous about which specification governs
+the crate. A second string context, more than two entries, or an inline object that defines terms
+(object/array values or non-namespace strings) is rejected, because it could silently redefine
+core RO-Crate terms that offline validation cannot re-resolve. The inline object may bind only
+new prefix names (no `:`, not a core RO-Crate term, not a duplicate) to absolute namespace IRIs
+ending in `#` or `/`. Generated crates always use the array form with the single fixed prefix
+map `{"pmcp": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#", "wfrun":
+"https://w3id.org/ro/terms/workflow-run#", "owl": "http://www.w3.org/2002/07/owl#"}` (see
+[Ontology-content extension](#ontology-content-extension-additive-optional)).
 
 ## Ontology-content extension (additive, optional)
 
 The profile also defines an additive ontology-content extension for crates generated from live
 ontology state. Every extension term is OPTIONAL: identity-only crates remain valid, and
 consumers that only understand the required graph above ignore extension properties. Terms use
-full IRIs under `https://hakjuoh.github.io/protege-mcp/profiles/project-v1#` so no inline
-`@context` term map is needed.
+compact `pmcp:` keys bound by the `@context` prefix map (`pmcp` →
+`https://hakjuoh.github.io/protege-mcp/profiles/project-v1#`), and file digests use
+`wfrun:sha256` / version information uses `owl:versionInfo`. Full-IRI property keys MUST NOT
+appear in `@graph`: external validators reject them as unexpected compaction keys, and the
+profile validator rejects them outright. The names below are given in compact form.
 
 The ontology `Dataset` entity (keyed by ontology IRI) MAY carry `versionIri`, `axiomCount`,
 `logicalAxiomCount`, `signatureEntityCount`, `ontologyAnnotationCount`, `entityTypeCounts`
-(an object mapping entity-type names to counts), and `directImportCount`. Import-closure
+(an array of `{"@id"}` references to hoisted `PropertyValue` entities, one per entity type:
+`@id` is `<base>#entity-type-count-<Type>` where `<base>` is the parent `@id` up to its
+first `#`, with `name` and a non-negative integer `value` literal — the context-mapped
+`schema.org/value` term; source iteration order is preserved), and `directImportCount`. Import-closure
 members MAY appear as detached `Dataset` entities keyed by their ontology IRI, marked
 `detached: true`, with `importRole` (`root`, `direct`, or `transitive`) and `importDepth`;
 detached entities carry IRI coordinates only, never `contentSize` or checksum digests.
 Attached (bundled) files keep their digests and sizes.
 
-When QC evidence is supplied, the ontology entity MAY carry `qcGate`, `qcStages` (rows with
-`stage`, `status`, and `findingCount`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`,
+When QC evidence is supplied, the ontology entity MAY carry `qcGate`, `qcStages` (an array of
+`{"@id"}` references to hoisted `PropertyValue` stage entities, one per stage in original order:
+`@id` is `<base>#qc-stage-<N>` where `<base>` is the parent `@id` up to its first `#`, with
+0-based `N`, carrying `stage`, `status`, and a non-negative integer `pmcp:findingCount`
+—the bare `findingCount` key is undefined in the normative RO-Crate `@context`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`,
 `semanticFingerprint`, `rdfDatasetFingerprint`, `policySha256`, `reasoner`, and
 `releaseStable`. Absent QC input MUST NOT fabricate verdicts. A `CreateAction` provenance
 record MAY name the generator as `instrument`, carry an `agent` reusing creator contextual
@@ -105,9 +120,29 @@ Annotation mapping: `dcterms:title`/`rdfs:label` populate `name`, `dcterms:descr
 `rdfs:comment` populate `description`, `dcterms:license` populates `license` (a contextual
 `CreativeWork` entity when it is an IRI, otherwise a plain string), `dcterms:creator`
 populates creator `Person`/`Organization` contextual entities, and `owl:versionInfo`
-populates `versionInfo`. Precedence is ontology annotations over policy values over
+populates `owl:versionInfo`. Precedence is ontology annotations over policy values over
 absence — nothing is invented. `ro-crate-preview.html` is generated from the same snapshot
-as the metadata and included as a `File` entity.
+as the metadata and emitted as a `CreativeWork` **Contextual Entity** (`about` `./`,
+keeping `encodingFormat`/`contentSize`/`wfrun:sha256` for digest tracking) linked from the
+`CreateAction` provenance record's `result` — deliberately not a `File` Data Entity and
+not listed in root `hasPart`, so neither the RECOMMENDED-against preview listing nor an
+orphan-File failure applies. The preview file itself is still written next to the metadata.
+
+When no license is known, every crate-producing path (`generate_project_crate`,
+`crate generate`, `prepare_release`, `run_release_gate`, and `write_project_policy`
+bootstrap) reports a non-blocking structured `license_missing` warning (with a `fix`
+pointing at `dcterms:license` or `interoperability.metadata.license`) alongside the
+legacy `license_missing_external_validator` advisory, so a caller learns why external
+validators flag the crate instead of discovering it downstream.
+
+> **Breaking change in 0.9.0:** crates generated before 0.9.0 carried `entityTypeCounts` and
+> `qcStages` inline (objects/row arrays) and hoisted entities used bare `count`/`findingCount`
+> keys. The profile validator now rejects those pre-0.9.0 shapes (no dual-shape tolerance) —
+> regenerate with `generate_project_crate` (or `crate generate`); crates are regenerable
+> artifacts, not stored data. Full-IRI property keys (e.g.
+> `https://hakjuoh.github.io/protege-mcp/profiles/project-v1#axiomCount`) are likewise
+> rejected; only the compact `pmcp:`/`wfrun:`/`owl:` forms bound by the `@context` prefix
+> map are valid.
 
 Generation is opt-in: crates are produced only when `interoperability.ro_crate: true` in the
 project policy. Entry points are the `generate_project_crate` MCP tool, the

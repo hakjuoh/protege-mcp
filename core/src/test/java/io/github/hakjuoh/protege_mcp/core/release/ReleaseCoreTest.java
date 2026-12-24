@@ -133,16 +133,20 @@ class ReleaseCoreTest {
                 .filter(a -> "ro-crate-metadata.json".equals(a.path())).findFirst().orElseThrow()
                 .content(), java.nio.charset.StandardCharsets.UTF_8);
         JsonNode root = ContractJson.mapper().readTree(crateJson);
-        // String-only @context: the checksum term is written as its full IRI on entities.
-        assertEquals("https://w3id.org/ro/crate/1.1/context", root.get("@context").asText());
-        String shaTerm = "https://w3id.org/ro/terms/workflow-run#sha256";
+        // @context is the normative context plus the fixed prefix map, so the
+        // checksum term is written in compact wfrun:sha256 form.
+        assertTrue(root.get("@context").isArray());
+        assertEquals("https://w3id.org/ro/crate/1.1/context", root.get("@context").get(0).asText());
+        assertEquals("https://w3id.org/ro/terms/workflow-run#",
+                root.get("@context").get(1).get("wfrun").asText());
+        String shaTerm = "wfrun:sha256";
         boolean usesChecksumTerm = false;
         for (JsonNode node : root.get("@graph")) {
             if (node.has(shaTerm)) {
                 usesChecksumTerm = true;
             }
         }
-        assertTrue(usesChecksumTerm, "file entities must carry the full wfrun#sha256 IRI");
+        assertTrue(usesChecksumTerm, "file entities must carry the compact wfrun:sha256 key");
         boolean conformsToProfile = false;
         boolean descriptorOnlyBase = false;
         boolean hasCreateAction = false;

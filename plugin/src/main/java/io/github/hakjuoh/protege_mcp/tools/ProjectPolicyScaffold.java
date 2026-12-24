@@ -43,13 +43,26 @@ final class ProjectPolicyScaffold {
             List<String> installedReasoners, String selectedReasoner,
             String configuredProjectId) {
         return prepare(target, documentPath, ontologyIri, installedReasoners, selectedReasoner,
-                configuredProjectId, null);
+                configuredProjectId, null, io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1);
     }
 
     static Scaffold prepare(Path target, Path documentPath, String ontologyIri,
             List<String> installedReasoners, String selectedReasoner,
             String configuredProjectId,
             io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot) {
+        return prepare(target, documentPath, ontologyIri, installedReasoners, selectedReasoner,
+                configuredProjectId, snapshot,
+                io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1);
+    }
+
+    /** Format-aware scaffold: generated metadata honors the requested RO-Crate version. */
+    static Scaffold prepare(Path target, Path documentPath, String ontologyIri,
+            List<String> installedReasoners, String selectedReasoner,
+            String configuredProjectId,
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot,
+            io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion crateVersion) {
+        io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion version = crateVersion == null
+                ? io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1 : crateVersion;
         if (documentPath == null || !Files.isRegularFile(documentPath)) {
             throw new ToolArgException("The active ontology must be saved to a regular local file "
                     + "before a valid project policy can be generated.");
@@ -78,15 +91,15 @@ final class ProjectPolicyScaffold {
         byte[] previewHtmlBytes = null;
         if (snapshot != null) {
             io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.GeneratedCrate generated =
-                    snapshotCrate(snapshot, projectId, rootArtifact);
+                    snapshotCrate(snapshot, projectId, rootArtifact, version);
             metadataBytes = generated.metadataJson().getBytes(StandardCharsets.UTF_8);
             previewHtmlBytes = generated.previewHtml().getBytes(StandardCharsets.UTF_8);
         } else {
-            metadataBytes = metadata(projectId, rootArtifact, ontologyIri);
+            metadataBytes = metadata(projectId, rootArtifact, ontologyIri, version);
         }
         CatalogBoundaryHint catalogBoundary = inspectCatalogBoundary(document.getParent(), projectRoot);
         return new Scaffold(projectRoot, projectId, ProjectPolicyTemplate.GENERAL, template.pluginVersion(),
-                rootArtifact, template, policyBytes, projectRoot.resolve(RO_CRATE_METADATA),
+                rootArtifact, template, policyBytes, projectRoot.resolve(version.metadataFile()),
                 metadataBytes, catalogBoundary, previewHtmlBytes);
     }
 
@@ -110,10 +123,11 @@ final class ProjectPolicyScaffold {
      * snapshot. License is omitted rather than placeholdered; new-project scaffolds with
      * a live ontology go through {@link #metadata(io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot, String, String)}.
      */
-    private static byte[] metadata(String projectId, String rootArtifact, String ontologyIri) {
-        Map<String, Object> descriptor = entity(RO_CRATE_METADATA, "CreativeWork");
+    private static byte[] metadata(String projectId, String rootArtifact, String ontologyIri,
+            io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion version) {
+        Map<String, Object> descriptor = entity(version.metadataFile(), "CreativeWork");
         descriptor.put("about", ref("./"));
-        descriptor.put("conformsTo", ref("https://w3id.org/ro/crate/1.1"));
+        descriptor.put("conformsTo", ref(version.specification()));
 
         Map<String, Object> root = entity("./", "Dataset");
         root.put("name", projectId + " ontology project");
@@ -135,7 +149,10 @@ final class ProjectPolicyScaffold {
         ontology.put("conformsTo", ref(ProjectInteroperability.OWL2_SPEC));
 
         Map<String, Object> crate = new LinkedHashMap<>();
-        crate.put("@context", "https://w3id.org/ro/crate/1.1/context");
+        // Same @context shape as the shared generator: normative string plus the fixed
+        // prefix map, so identity-only fallback crates stay compact-key compatible.
+        crate.put("@context", List.of(version.context(),
+                io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension.prefixMapObject()));
         crate.put("@graph", List.of(descriptor, root, profile, artifact, ontology));
         try {
             return (JSON.writeValueAsString(crate) + "\n").getBytes(StandardCharsets.UTF_8);
@@ -147,18 +164,22 @@ final class ProjectPolicyScaffold {
     /** Content-describing scaffold metadata built from a live snapshot via the shared generator. */
     static byte[] metadata(io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot,
             String projectId, String rootArtifact) {
-        return snapshotCrate(snapshot, projectId, rootArtifact).metadataJson()
+        return snapshotCrate(snapshot, projectId, rootArtifact,
+                io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1).metadataJson()
                 .getBytes(StandardCharsets.UTF_8);
     }
 
     private static io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.GeneratedCrate
             snapshotCrate(io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot,
-                    String projectId, String rootArtifact) {
+                    String projectId, String rootArtifact,
+                    io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion version) {
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.Options options =
                 new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.Options(
                         projectId, rootArtifact, mediaType(rootArtifact),
                         LocalDate.now(ZoneOffset.UTC).toString(), null, null, null,
-                        List.of(), null, null, io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1);
+                        List.of(), null, null, version,
+                        null, null,
+                        io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion());
         return io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.generate(
                 snapshot, options,
                 io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback.none(),

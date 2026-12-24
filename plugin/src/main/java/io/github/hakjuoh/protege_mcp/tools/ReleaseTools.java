@@ -92,6 +92,10 @@ public final class ReleaseTools {
                     .put("created_at", createdAt)
                     .put("version_iri", outcome.versionIri)
                     .put("artifacts", written);
+            List<Map<String, Object>> crateWarnings = ReleaseGate.crateWarnings(outcome, createdAt);
+            if (!crateWarnings.isEmpty()) {
+                response.put("warnings", crateWarnings);
+            }
             if (published.backupPath() != null) {
                 response.put("backup_path", published.backupPath().toString());
             }
@@ -170,6 +174,7 @@ public final class ReleaseTools {
 
     private static Map<String, Object> dryRunResult(ReleaseGate.Outcome outcome, String createdAt) {
         List<ReleaseGate.Artifact> artifacts = ReleaseGate.artifacts(outcome, createdAt);
+        List<Map<String, Object>> crateWarnings = ReleaseGate.crateWarnings(outcome, createdAt);
         List<Map<String, Object>> artifactList = new ArrayList<>();
         Map<String, ReleaseGate.Artifact> byPath = new LinkedHashMap<>();
         for (ReleaseGate.Artifact artifact : artifacts) {
@@ -200,6 +205,9 @@ public final class ReleaseTools {
                 .put("reports", reports);
         if (byPath.containsKey("ro-crate-metadata.json")) {
             dry.put("ro_crate", bounded(content(byPath, "ro-crate-metadata.json")));
+        }
+        if (!crateWarnings.isEmpty()) {
+            dry.put("warnings", crateWarnings);
         }
         return dry.put("note", "dry_run=true computed every artifact but wrote nothing; pass "
                         + "dry_run=false (with confirm-writes/read-only honored) to commit them.")

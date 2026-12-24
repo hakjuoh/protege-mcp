@@ -51,7 +51,7 @@ class CrateToolsTest {
         // The EDT-captured snapshot path still resolves the root artifact digest from
         // disk, so the stored File entity carries contentSize + wfrun#sha256.
         assertTrue(json.contains("\"contentSize\""), json);
-        assertTrue(json.contains("https://w3id.org/ro/terms/workflow-run#sha256"), json);
+        assertTrue(json.contains("\"wfrun:sha256\""), json);
     }
 
     @Test

@@ -49,6 +49,9 @@ public final class HeadlessReleaseResults {
             }
         }
         result.put("artifacts", artifacts);
+        if (bundle != null && !bundle.warnings().isEmpty()) {
+            result.put("warnings", bundle.warnings());
+        }
         if (release.publication() != null) {
             Map<String, Object> publication = new LinkedHashMap<>();
             publication.put("previous_existed", release.publication().previousExisted());
