@@ -25,6 +25,7 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr [--source FILE] [--output FILE] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar crate generate --project FILE --ontology FILE [--created-at UTC] [--write] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
@@ -187,7 +188,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the fifty-four supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the 55 supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,

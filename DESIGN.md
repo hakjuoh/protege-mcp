@@ -247,8 +247,8 @@ status.
 ### 7.2 Workspace revisions
 
 The live adapter tracks a per-window revision envelope containing the workspace id, monotonic edit version,
-and semantic/document fingerprints. Closure changes, policy/import-lock identity, and the applicable
-operation determine whether a preview or captured result is still current.
+and semantic/document fingerprints. Closure changes, policy digest, and the applicable operation determine whether a preview or captured
+result is still current.
 
 `ToolContext` also owns a server-wide write mutex. It prevents two multi-hop MCP write pipelines from
 interleaving with each other; GUI edits cannot take that lock, so every multi-hop guarded write still performs
@@ -289,12 +289,12 @@ The `core` module groups reusable semantics by responsibility:
   records plus canonical JSON handling.
 - `policy`: strict policy loading (`version` is a plugin version range), physical workspace membership, schema/semantic validation,
   project-root confinement, search policy, reasoner naming, module inspection, and RO-Crate settings.
-- `core.workspace`: captured project snapshots, offline catalog/import-lock resolution, fingerprints, and
+- `core.workspace`: captured project snapshots, offline catalog-only import resolution, fingerprints, and
   checksum-guarded single-file or release-directory transactions.
-- `template`: canonical Pattern IR (`PatternBundle`), pluggable `TemplateFormatCodec` SPI
+- `template`: pluggable `TemplateFormatCodec` SPI
   (`ServiceLoader` registry) with bidirectional OTTR (Lutra-conformant expander, bundled offline
-  `tpl.ottr.xyz` OWL/RDFS/RDF standard library, external libraries, emitter), ROBOT 1.9 (parser,
-  compiler, emitter), and Pattern IR codecs, plus deterministic ontology instance matching
+  `tpl.ottr.xyz` OWL/RDFS/RDF standard library, external libraries, emitter) and ROBOT 1.9 (parser,
+  compiler, emitter), plus deterministic ontology instance matching
   (`TemplateOntologyMatcher`), round-trip OWL verification (`TemplateRoundTripVerifier`), and
   entity reuse analysis (`EntityReuseAnalyzer`).
 - `core.qc`: structural, governance, invariant, CQ, SHACL, import-graph, and complete project-QC services.
@@ -308,7 +308,7 @@ The `core` module groups reusable semantics by responsibility:
 - `ro_crate`: host-independent RO-Crate project-profile parsing and validation.
 
 The canonical authoring policy is `<project>/.protege-mcp/project.yaml`; its parent is the project root.
-Policy discovery, asset resolution, imports, catalogs, locks, QC, and release outputs use canonical paths and
+Policy discovery, asset resolution, imports, catalogs, QC, and release outputs use canonical paths and
 reject project escapes and unsafe symlink resolution. Release mode and the headless workspace resolve imports
 from captured local documents and do not silently fetch mutable network resources.
 
@@ -395,7 +395,7 @@ The executable CLI supports:
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains fifty-four tools (including full 3-tool template parity with the live
+The stdio surface contains 55 tools (including full 3-tool template parity with the live
 server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
 plus suite/coverage authoring, FOL alignment, missing-inference abduction, cross-framework bridge,
 project, release, SSSOM triage, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
@@ -536,7 +536,7 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the fifty-four project, release, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
+- The headless stdio server intentionally exposes only the 55 project, release, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
   tools above, not the live 110-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 

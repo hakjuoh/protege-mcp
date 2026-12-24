@@ -139,6 +139,133 @@ class CrateDriftTest {
         assertEquals("clean", report.status(), () -> report.differences().toString());
     }
 
+    @Test
+    void staleExtraOntologyReportsDrift(@TempDir Path temp) throws Exception {
+        OntologySnapshot primary = snapshot();
+        OntologySnapshot extra = extraSnapshot(10, "https://example.org/ont/extra/1.0.0");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(primary,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of(), List.of(extra));
+        Path manifest = write(temp, crate.metadataJson());
+        OntologySnapshot changedExtra = extraSnapshot(11, "https://example.org/ont/extra/1.0.0");
+        CrateDrift.DriftReport report = CrateDrift.check(manifest, primary, Map.of(),
+                List.of(changedExtra));
+        assertEquals("drifted", report.status());
+        assertTrue(report.differences().stream()
+                .anyMatch(d -> d.contains("https://example.org/ont/extra")),
+                () -> report.differences().toString());
+    }
+
+    @Test
+    void missingExtraEntityReportsDrift(@TempDir Path temp) throws Exception {
+        OntologySnapshot primary = snapshot();
+        OntologySnapshot extra = extraSnapshot(10, "https://example.org/ont/extra/1.0.0");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(primary,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of(), List.of(extra));
+        ObjectMapper mapper = ContractJson.mapper();
+        JsonNode document = mapper.readTree(crate.metadataJson());
+        ArrayNode graph = (ArrayNode) document.get("@graph");
+        for (int i = graph.size() - 1; i >= 0; i--) {
+            if ("https://example.org/ont/extra".equals(graph.get(i).path("@id").asText())) {
+                graph.remove(i);
+            }
+        }
+        Path manifest = write(temp, mapper.writeValueAsString(document));
+        CrateDrift.DriftReport report = CrateDrift.check(manifest, primary, Map.of(),
+                List.of(extra));
+        assertEquals("drifted", report.status());
+        assertTrue(report.differences().stream()
+                .anyMatch(d -> d.startsWith("ontology entity not found: https://example.org/ont/extra")),
+                () -> report.differences().toString());
+    }
+
+    @Test
+    void unchangedMultiOntologyCrateIsClean(@TempDir Path temp) throws Exception {
+        OntologySnapshot primary = snapshot();
+        OntologySnapshot extra = extraSnapshot(10, "https://example.org/ont/extra/1.0.0");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(primary,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of(), List.of(extra));
+        Path manifest = write(temp, crate.metadataJson());
+        assertEquals("clean", CrateDrift.check(manifest, primary, Map.of(), List.of(extra)).status(),
+                () -> "multi-ontology crate should be clean");
+    }
+
+    @Test
+    void qcOnlyChangeReportsDrift(@TempDir Path temp) throws Exception {
+        OntologySnapshot withPass = withQc("pass", "fp-pass");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(withPass,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifest = write(temp, crate.metadataJson());
+        OntologySnapshot withFail = withQc("fail", "fp-fail");
+        CrateDrift.DriftReport report = CrateDrift.check(manifest, withFail);
+        assertEquals("drifted", report.status());
+        assertTrue(report.differences().stream().anyMatch(d -> d.startsWith("qcGate")),
+                () -> report.differences().toString());
+    }
+
+    @Test
+    void unchangedQcBearingCrateIsClean(@TempDir Path temp) throws Exception {
+        OntologySnapshot qcSnapshot = withQc("pass", "fp-pass");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(qcSnapshot,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifest = write(temp, crate.metadataJson());
+        assertEquals("clean", CrateDrift.check(manifest, qcSnapshot).status(),
+                () -> "QC-bearing crate should be clean when unchanged");
+    }
+
+    @Test
+    void annotationValueOnlyChangeReportsDrift(@TempDir Path temp) throws Exception {
+        OntologySnapshot original = snapshot();
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(original,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifest = write(temp, crate.metadataJson());
+        OntologySnapshot retitled = new OntologySnapshot(ONT, VER, false, 42, 30,
+                Map.of("Class", 3, "ObjectProperty", 1), 4, 2,
+                List.of("https://example.org/ont/imported"),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true),
+                        new ImportedOntologyRow("https://example.org/ont/imported", null, null,
+                                "direct", 1, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Renamed Ontology", "en", null)), null);
+        CrateDrift.DriftReport report = CrateDrift.check(manifest, retitled);
+        assertEquals("drifted", report.status());
+        assertTrue(report.differences().stream().anyMatch(d -> d.startsWith("snapshotHash")),
+                () -> report.differences().toString());
+    }
+
+    @Test
+    void qcLessSnapshotHashIsStable(@TempDir Path temp) throws Exception {
+        // The QC-less hash must not change when annotation material is added only
+        // for snapshots that carry annotations; a bare snapshot keeps its hash.
+        OntologySnapshot bare = new OntologySnapshot(ONT, VER, false, 1, 1, Map.of(), 1, 0,
+                List.of(), List.of(), List.of(), null);
+        String first = ProjectCrateGenerator.snapshotHash(bare);
+        assertEquals(first, ProjectCrateGenerator.snapshotHash(bare));
+        assertTrue(!first.equals(ProjectCrateGenerator.snapshotHash(withQc("pass", "fp"))));
+    }
+
+    private static OntologySnapshot extraSnapshot(int axioms, String versionIri) {
+        return new OntologySnapshot("https://example.org/ont/extra", versionIri, false,
+                axioms, axioms, Map.of("Class", 2), 2, 0, List.of(), List.of(), List.of(), null);
+    }
+
+    private static OntologySnapshot withQc(String gate, String fingerprint) {
+        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence(gate,
+                List.of(new OntologySnapshot.QcEvidence.StageEvidence("structural", "pass", 0),
+                        new OntologySnapshot.QcEvidence.StageEvidence("reasoning", "pass", 0)),
+                2, 0, 0, fingerprint, null, null, null, null);
+        OntologySnapshot base = snapshot();
+        return new OntologySnapshot(base.ontologyIri(), base.versionIri(), base.anonymous(),
+                base.axiomCount(), base.logicalAxiomCount(), base.entityTypeCounts(),
+                base.signatureEntityCount(), base.ontologyAnnotationCount(), base.directImports(),
+                base.importsClosure(), base.annotations(), qc);
+    }
+
     private static Path write(Path temp, String json) throws Exception {
         Path manifest = temp.resolve("ro-crate-metadata.json");
         Files.writeString(manifest, json);

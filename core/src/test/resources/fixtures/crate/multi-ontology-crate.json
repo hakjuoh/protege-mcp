@@ -38,7 +38,7 @@
     "mainEntity" : {
       "@id" : "ontology.ttl"
     },
-    "pmcp:snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d"
+    "pmcp:snapshotHash" : "750e43ba4230ef5fc8beeee3aeb29247a0216b1075f9a2d98f73bc4b68eb115f"
   }, {
     "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
     "@type" : "CreativeWork",
@@ -76,7 +76,7 @@
       "@id" : "https://example.org/ont/root#entity-type-count-ObjectProperty"
     } ],
     "pmcp:directImportCount" : 1,
-    "pmcp:snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d",
+    "pmcp:snapshotHash" : "750e43ba4230ef5fc8beeee3aeb29247a0216b1075f9a2d98f73bc4b68eb115f",
     "creator" : {
       "@id" : "#creator-3416080523"
     }
@@ -102,7 +102,7 @@
       "@id" : "https://example.org/ont/module#entity-type-count-Class"
     } ],
     "pmcp:directImportCount" : 0,
-    "pmcp:snapshotHash" : "460a34190de8b5909bd7e7464861c67964c9499dcddab54d5a00bce86d54d07b"
+    "pmcp:snapshotHash" : "eeaae8fbb025c6be2bd4fb59387d826f7eb93c4382433a213655f5f03bd6c02c"
   }, {
     "@id" : "https://example.org/ont/imported",
     "@type" : "Dataset",

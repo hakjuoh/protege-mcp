@@ -36,7 +36,7 @@
     "mainEntity" : {
       "@id" : "ontology.ttl"
     },
-    "pmcp:snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d"
+    "pmcp:snapshotHash" : "301d403b5ee67cf5af542a5f3a0b8555029e1f60697f0b5e0b6593aac760aef4"
   }, {
     "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
     "@type" : "CreativeWork",
@@ -86,7 +86,7 @@
       "@id" : "https://example.org/ont/root#entity-type-count-ObjectProperty"
     } ],
     "pmcp:directImportCount" : 1,
-    "pmcp:snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d",
+    "pmcp:snapshotHash" : "301d403b5ee67cf5af542a5f3a0b8555029e1f60697f0b5e0b6593aac760aef4",
     "creator" : {
       "@id" : "#creator-3416080523"
     },

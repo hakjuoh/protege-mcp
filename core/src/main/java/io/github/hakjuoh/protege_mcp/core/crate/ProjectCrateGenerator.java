@@ -613,7 +613,13 @@ public final class ProjectCrateGenerator {
         return entity;
     }
 
-    /** Hash of the snapshot's identity and counts, for drift detection. */
+    /**
+     * Hash of the snapshot's identity, counts, ontology-header annotation values, and
+     * QC evidence, for drift detection. Annotation values and QC evidence feed crate
+     * content (metadata mapping, QC properties), so a value-only edit must change the
+     * hash; both sections are appended only when present, keeping the hash of a plain
+     * snapshot byte-identical to the pre-0.9.0 form.
+     */
     public static String snapshotHash(OntologySnapshot snapshot) {
         StringBuilder material = new StringBuilder();
         material.append(snapshot.ontologyIri()).append('\n')
@@ -625,6 +631,22 @@ public final class ProjectCrateGenerator {
                 .append(snapshot.entityTypeCounts()).append('\n')
                 .append(snapshot.directImports()).append('\n')
                 .append(snapshot.importsClosure().stream().map(ImportedOntologyRow::toMap).toList());
+        if (!snapshot.annotations().isEmpty()) {
+            material.append('\n').append("annotations=").append(snapshot.annotations());
+        }
+        if (snapshot.qc() != null) {
+            OntologySnapshot.QcEvidence qc = snapshot.qc();
+            material.append('\n').append("qc=").append(qc.gate()).append('|')
+                    .append(qc.stages()).append('|')
+                    .append(qc.stagesRan()).append('|')
+                    .append(qc.stagesSkipped()).append('|')
+                    .append(qc.findingCount()).append('|')
+                    .append(qc.semanticFingerprint()).append('|')
+                    .append(qc.rdfDatasetFingerprint()).append('|')
+                    .append(qc.policySha256()).append('|')
+                    .append(qc.reasoner()).append('|')
+                    .append(qc.releaseStable());
+        }
         return sha256(material.toString());
     }
 

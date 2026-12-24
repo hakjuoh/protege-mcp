@@ -199,7 +199,8 @@ public final class ProjectCrateService {
         RoCrateValidationResult validation = validate(generated);
         CrateDrift.DriftReport drift = target == null
                 ? new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of())
-                : CrateDrift.check(target, snapshot, bytes);
+                : CrateDrift.check(target, snapshot, bytes,
+                        extraSnapshots == null ? List.of() : extraSnapshots);
         return new Generation(generated, validation, drift, optIn);
     }
 
@@ -314,7 +315,13 @@ public final class ProjectCrateService {
         }
     }
 
-    /** Persist a previously generated crate. Refuses when the crate failed self-validation. */
+    /**
+     * Persist a previously generated crate. Refuses when the crate failed
+     * self-validation, when either target is a symlink, or when a target escapes
+     * its parent directory. Both files are staged as temporary siblings and
+     * atomically moved into place, so a failure between the two writes leaves
+     * any previous crate pair untouched.
+     */
     public static List<Path> write(Generation generation, Path metadataPath) throws IOException {
         if (generation == null || metadataPath == null) {
             throw new IllegalArgumentException("generation and metadata path are required");
@@ -323,16 +330,70 @@ public final class ProjectCrateService {
             throw new IOException("refusing to write an invalid crate: "
                     + generation.validation().issues());
         }
+        Path preview = metadataPath.getParent() == null
+                ? Path.of(ProjectCrateGenerator.PREVIEW_FILE)
+                : metadataPath.getParent().resolve(ProjectCrateGenerator.PREVIEW_FILE);
+        rejectSymlinkTarget(metadataPath);
+        rejectSymlinkTarget(preview);
         Path root = metadataPath.getParent();
         if (root != null) {
             Files.createDirectories(root);
         }
-        Files.writeString(metadataPath, generation.crate().metadataJson(), StandardCharsets.UTF_8);
-        Path preview = metadataPath.getParent() == null
-                ? Path.of(ProjectCrateGenerator.PREVIEW_FILE)
-                : metadataPath.getParent().resolve(ProjectCrateGenerator.PREVIEW_FILE);
-        Files.writeString(preview, generation.crate().previewHtml(), StandardCharsets.UTF_8);
-        return List.of(metadataPath, preview);
+        Path metadataTemp = null;
+        Path previewTemp = null;
+        try {
+            metadataTemp = stage(metadataPath, generation.crate().metadataJson());
+            previewTemp = stage(preview, generation.crate().previewHtml());
+            moveIntoPlace(metadataTemp, metadataPath);
+            metadataTemp = null;
+            moveIntoPlace(previewTemp, preview);
+            previewTemp = null;
+            return List.of(metadataPath, preview);
+        } finally {
+            deleteQuietly(metadataTemp);
+            deleteQuietly(previewTemp);
+        }
+    }
+
+    private static void rejectSymlinkTarget(Path target) throws IOException {
+        if (Files.isSymbolicLink(target)) {
+            throw new IOException("refusing to write crate through a symlink: " + target);
+        }
+        Path parent = target.getParent();
+        if (parent != null && Files.isDirectory(parent)) {
+            Path resolved = parent.toAbsolutePath().normalize().resolve(target.getFileName());
+            if (!resolved.normalize().startsWith(parent.toAbsolutePath().normalize())) {
+                throw new IOException("crate target escapes its parent directory: " + target);
+            }
+        }
+    }
+
+    private static Path stage(Path target, String content) throws IOException {
+        Path parent = target.getParent();
+        Path temp = parent == null
+                ? Files.createTempFile(target.getFileName().toString() + ".", ".tmp")
+                : Files.createTempFile(parent, target.getFileName().toString() + ".", ".tmp");
+        Files.writeString(temp, content, StandardCharsets.UTF_8);
+        return temp;
+    }
+
+    private static void moveIntoPlace(Path temp, Path target) throws IOException {
+        try {
+            Files.move(temp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+            Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void deleteQuietly(Path path) {
+        if (path != null) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException ignored) {
+                // Best-effort cleanup of a staging file.
+            }
+        }
     }
 
     /** Self-validate the generated crate in memory. */

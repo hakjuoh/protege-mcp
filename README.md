@@ -121,7 +121,7 @@ mvn clean package
 
 The reactor produces `plugin/target/protege-mcp-<version>.jar` (the self-contained OSGi plugin) and
 `cli/target/protege-mcp-cli-<version>-all.jar` (an executable headless Java 17 CLI). The CLI supports
-policy/full-QC validation, deterministic import locks, verified releases, asserted/manifest-backed diff,
+policy/full-QC validation, catalog-only local import resolution, verified releases, asserted/manifest-backed diff,
 and a bounded project-confined MCP server via `serve --transport stdio --project FILE`, all without a
 Protégé installation. A fork-safe reusable CI pair applies the base branch's trusted policy to candidate
 ontology bytes and preserves JSON/JUnit/SARIF/release-checksum evidence. See [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) and the
