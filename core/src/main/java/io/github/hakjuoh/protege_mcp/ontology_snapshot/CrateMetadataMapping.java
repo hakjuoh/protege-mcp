@@ -105,7 +105,8 @@ public final class CrateMetadataMapping {
             creatorEntities.add(creator.toEntity());
         }
         Map<String, Object> licenseEntity = license instanceof Map<?, ?> map
-                && map.get("@id") instanceof String id ? licenseEntity(id) : null;
+                && map.get("@id") instanceof String id
+                ? licenseEntity(id, map.get("name") instanceof String n ? n : null) : null;
         return new MappedMetadata(title, description, license, List.copyOf(creators),
                 versionInfo, List.copyOf(creatorEntities), licenseEntity);
     }
@@ -144,6 +145,9 @@ public final class CrateMetadataMapping {
                 && !id.isBlank()) {
             Map<String, Object> ref = new LinkedHashMap<>();
             ref.put("@id", id);
+            if (map.get("name") instanceof String name && !name.isBlank()) {
+                ref.put("name", name);
+            }
             return ref;
         }
         return null;
@@ -190,10 +194,13 @@ public final class CrateMetadataMapping {
         return value.matches("^[A-Za-z][A-Za-z0-9+.-]*:\\S+$");
     }
 
-    private static Map<String, Object> licenseEntity(String id) {
+    private static Map<String, Object> licenseEntity(String id, String name) {
         Map<String, Object> entity = new LinkedHashMap<>();
         entity.put("@id", id);
         entity.put("@type", "CreativeWork");
+        if (name != null && !name.isBlank()) {
+            entity.put("name", name);
+        }
         return entity;
     }
 

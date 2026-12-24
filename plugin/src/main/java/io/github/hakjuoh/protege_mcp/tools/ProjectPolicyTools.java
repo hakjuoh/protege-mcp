@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.semanticweb.owlapi.model.OWLOntology;
 
 import io.github.hakjuoh.protege_mcp.external.ProviderConfigurationStore;
@@ -86,8 +88,9 @@ public final class ProjectPolicyTools {
      * place); the write is authorized like every other file-writing tool — read-only mode, the
      * confirm-write gate, the {@code filesystem:project:write} capability, and canonical containment
      * under {@code project_root} (or the local-admin no-policy compatibility path). The generated
-     * template uses the saved active ontology as {@code root_artifact}, creates matching RO-Crate
-     * metadata when absent, and validates the result before returning.
+     * template uses the saved active ontology as {@code root_artifact} and validates the result
+     * before returning. It does not itself create RO-Crate metadata (metadata_created=false);
+     * raw-yaml and patch bootstrap paths pre-create it when the candidate opts in.
      */
     static CallToolResult writeTemplate(ToolContext ctx, McpSyncServerExchange ex,
             Map<String, Object> arguments) {
@@ -309,16 +312,77 @@ public final class ProjectPolicyTools {
             }
         }
         byte[] bytes = yaml.getBytes(StandardCharsets.UTF_8);
+        // Crate bootstrap: a candidate (raw YAML or patch, new policy or existing)
+        // that opts in to RO-Crate with a default metadata path/format needs the
+        // manifest to exist before strict validation can pass. When the metadata file
+        // does not yet exist, pre-create it from the live snapshot in the requested
+        // format (the same bytes the patch scaffold uses), validate strictly, and roll
+        // back on any failure. An existing metadata file is never overwritten, and a
+        // custom path/format never bootstraps.
+        Path bootstrappedMetadata = null;
+        Path bootstrappedPreview = null;
+        boolean bootstrapped = false;
+        boolean bootstrappedPreviewFile = false;
+        byte[] bootstrappedBytes = null;
+        byte[] bootstrappedPreviewBytes = null;
+        io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion bootVersion = bootableCrateVersion(bytes);
+        if (bootVersion != null) {
+            try {
+                // The manifest's root identifier must equal the authored project_id,
+                // so derive the scaffold from the candidate's own project_id.
+                String authoredProjectId = authoredProjectId(bytes);
+                ProjectPolicyScaffold.Scaffold scaffold = ProjectPolicyScaffold.prepare(target,
+                        live.documentPath(), live.activeOntologyIri(), live.installedReasoners(),
+                        live.selectedReasoner(), authoredProjectId, live.snapshot(), bootVersion);
+                bootstrappedMetadata = authorizeDerivedTarget(rules, ex, scaffold.metadataPath());
+                if (!Files.exists(bootstrappedMetadata)) {
+                    bootstrappedBytes = scaffold.metadataBytes();
+                    bootstrapped = createMetadata(bootstrappedMetadata, bootstrappedBytes);
+                }
+                // The scaffolded crate carries a preview entity with a digest, so the
+                // preview file itself must exist beside the manifest.
+                if (scaffold.previewHtmlBytes() != null) {
+                    bootstrappedPreview = authorizeDerivedTarget(rules, ex,
+                            scaffold.projectRoot().resolve(
+                                    io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.PREVIEW_FILE));
+                    if (!Files.exists(bootstrappedPreview)) {
+                        bootstrappedPreviewBytes = scaffold.previewHtmlBytes();
+                        bootstrappedPreviewFile =
+                                createMetadata(bootstrappedPreview, bootstrappedPreviewBytes);
+                    }
+                }
+            } catch (IOException | RuntimeException unavailable) {
+                // No saved document / ontology IRI: fall through to strict validation,
+                // which rejects the candidate as today, with no partial metadata.
+                rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                        bootstrappedPreviewBytes);
+                rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                    bootstrappedPreviewBytes);
+            rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
+                bootstrappedMetadata = null;
+                bootstrappedPreview = null;
+                bootstrapped = false;
+                bootstrappedPreviewFile = false;
+                bootstrappedBytes = null;
+                bootstrappedPreviewBytes = null;
+            }
+        }
         ProjectPolicy candidate;
         try {
             candidate = validateCandidate(target, bytes, live);
         } catch (IOException e) {
+            rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                    bootstrappedPreviewBytes);
+            rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
             return Tools.error("Could not validate project policy candidate: " + e.getMessage());
         }
         List<Map<String, Object>> errors = new ArrayList<>();
         List<Map<String, Object>> warnings = new ArrayList<>();
         collectIssues(candidate, errors, warnings);
         if (!candidate.valid()) {
+            rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                    bootstrappedPreviewBytes);
+            rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
             return policyWriteResult(false, target, bytes, candidate, errors, warnings, updateMode,
                     false)
                     .put("error_code", "policy_invalid")
@@ -328,6 +392,9 @@ public final class ProjectPolicyTools {
         if (captured != null) {
             try {
                 if (!captured.isCurrent()) {
+                    rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                            bootstrappedPreviewBytes);
+                    rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
                     return policyChanged(target);
                 }
                 PolicySourcePin currentPin = ProjectPolicyLoader.pinCanonicalPolicy(
@@ -335,17 +402,29 @@ public final class ProjectPolicyTools {
                         ProjectPolicyLoader.canonicalProjectAnchor(target));
                 byte[] currentBytes = ProjectPolicyLoader.captureStablePolicy(currentPin).bytes();
                 if (!Arrays.equals(sourceBytes, currentBytes)) {
+                    rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                            bootstrappedPreviewBytes);
+                    rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
                     return policyChanged(target);
                 }
             } catch (IOException e) {
+                rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                        bootstrappedPreviewBytes);
+                rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
                 return policyChanged(target);
             }
         }
         try {
             atomicWrite(target, bytes, overwrite);
         } catch (FileAlreadyExistsException exists) {
+            rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                    bootstrappedPreviewBytes);
+            rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
             return policyExists(target);
         } catch (IOException e) {
+            rollbackCreatedMetadata(bootstrappedPreview, bootstrappedPreviewFile,
+                    bootstrappedPreviewBytes);
+            rollbackCreatedMetadata(bootstrappedMetadata, bootstrapped, bootstrappedBytes);
             return Tools.error("Could not write project policy: " + e.getMessage());
         }
 
@@ -354,8 +433,111 @@ public final class ProjectPolicyTools {
         errors.clear();
         warnings.clear();
         collectIssues(policy, errors, warnings);
-        return policyWriteResult(true, target, bytes, policy, errors, warnings, updateMode, false)
-                .result();
+        Tools.Json ok = policyWriteResult(true, target, bytes, policy, errors, warnings,
+                updateMode, false);
+        if (bootstrappedMetadata != null) {
+            ok.put("metadata_created", bootstrapped);
+            ok.put("metadata_path", bootstrappedMetadata.toString());
+            // Surface the same non-blocking license signal a generated crate would
+            // carry, detected from the scaffolded metadata bytes (fail-soft when the
+            // bytes cannot be inspected). Policy-issue warnings stay separate.
+            if (bootstrappedBytes != null) {
+                List<Map<String, Object>> crateWarnings =
+                        io.github.hakjuoh.protege_mcp.core.crate.CrateWarnings
+                                .forMetadataBytes(bootstrappedBytes);
+                if (!crateWarnings.isEmpty()) {
+                    ok.put("crate_warnings", crateWarnings);
+                }
+            }
+        }
+        return ok.result();
+    }
+
+    /** The candidate's authored {@code project_id}, or null when absent/unparsable. */
+    private static String authoredProjectId(byte[] yaml) {
+        try {
+            ObjectMapper mapper = io.github.hakjuoh.protege_mcp.policy.PolicyYaml
+                    .readerMapper((int) io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                            .MAX_POLICY_BYTES);
+            io.github.hakjuoh.protege_mcp.policy.PolicyYaml.rejectAliases(mapper, yaml, "policy");
+            Object root = mapper.readValue(yaml, Object.class);
+            if (root instanceof Map<?, ?> map && map.get("project_id") instanceof String id
+                    && !id.isBlank()) {
+                return id.trim();
+            }
+        } catch (IOException | RuntimeException unparsable) {
+            // Strict validation reports the parse problem; bootstrap simply skips.
+        }
+        return null;
+    }
+
+    /**
+     * The metadata file name a crate opt-in can be bootstrapped into, or {@code null}
+     * when the candidate must not receive pre-created metadata. The candidate must opt
+     * in ({@code interoperability.ro_crate: true}), and its effective metadata
+     * path/format must be the defaults for one of the four supported formats
+     * (path = the filename that format implies: {@code ro-crate-metadata.jsonld} for
+     * 1.0, {@code ro-crate-metadata.json} for 1.1/1.2/1.3). {@code metadata.path} and
+     * {@code metadata.format} each default independently (format to ro-crate-1.1), so
+     * a block that omits one or both still bootstraps; an explicit non-default path or
+     * an unsupported format refuses, because custom shapes must not receive
+     * default-format bytes.
+     */
+    private static String bootableCrateMetadataPath(byte[] yaml) {
+        try {
+            ObjectMapper mapper = io.github.hakjuoh.protege_mcp.policy.PolicyYaml
+                    .readerMapper((int) io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                            .MAX_POLICY_BYTES);
+            io.github.hakjuoh.protege_mcp.policy.PolicyYaml.rejectAliases(mapper, yaml, "policy");
+            Object root = mapper.readValue(yaml, Object.class);
+            if (!(root instanceof Map<?, ?> map) || !(map.get("interoperability")
+                    instanceof Map<?, ?> interop) || !Boolean.TRUE.equals(interop.get("ro_crate"))) {
+                return null;
+            }
+            Object metadata = interop.get("metadata");
+            if (metadata != null && !(metadata instanceof Map)) {
+                return null;
+            }
+            Map<?, ?> block = metadata instanceof Map<?, ?> m ? m : Map.of();
+            String format = block.get("format") instanceof String f ? f : "ro-crate-1.1";
+            io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion version;
+            try {
+                version = io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.fromFormat(format);
+            } catch (IllegalArgumentException unsupported) {
+                return null;
+            }
+            String path = block.get("path") instanceof String p ? p : version.metadataFile();
+            return version.metadataFile().equals(path) ? path : null;
+        } catch (IOException | RuntimeException unparsable) {
+            return null;
+        }
+    }
+
+    /**
+     * The crate version a bootable candidate requests, if any. The version comes from
+     * the candidate's effective {@code metadata.format} (defaulting to ro-crate-1.1),
+     * not from the metadata path: 1.1/1.2/1.3 all share {@code ro-crate-metadata.json},
+     * so a path lookup could not distinguish them. Returns null when the candidate is
+     * not bootable (see {@link #bootableCrateMetadataPath(byte[])}).
+     */
+    private static io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion bootableCrateVersion(
+            byte[] yaml) {
+        if (bootableCrateMetadataPath(yaml) == null) return null;
+        try {
+            ObjectMapper mapper = io.github.hakjuoh.protege_mcp.policy.PolicyYaml
+                    .readerMapper((int) io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader
+                            .MAX_POLICY_BYTES);
+            io.github.hakjuoh.protege_mcp.policy.PolicyYaml.rejectAliases(mapper, yaml, "policy");
+            Object root = mapper.readValue(yaml, Object.class);
+            if (root instanceof Map<?, ?> map && map.get("interoperability")
+                    instanceof Map<?, ?> interop && interop.get("metadata")
+                    instanceof Map<?, ?> block && block.get("format") instanceof String f) {
+                return io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.fromFormat(f);
+            }
+            return io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1;
+        } catch (IOException | RuntimeException unparsable) {
+            return null;
+        }
     }
 
     /** Build a starter in memory, apply the caller's general patch, then publish only if valid. */
@@ -458,6 +640,14 @@ public final class ProjectPolicyTools {
                 .put("note", "A valid policy was scaffolded and patched in one operation.");
         if (metadata != null) {
             ok.put("metadata_path", metadata.toString());
+            // Same non-blocking license signal as the bootstrap path, detected from
+            // the scaffolded metadata bytes (fail-soft when not inspectable).
+            List<Map<String, Object>> crateWarnings =
+                    io.github.hakjuoh.protege_mcp.core.crate.CrateWarnings
+                            .forMetadataBytes(scaffold.metadataBytes());
+            if (!crateWarnings.isEmpty()) {
+                ok.put("crate_warnings", crateWarnings);
+            }
         }
         return ok.result();
     }

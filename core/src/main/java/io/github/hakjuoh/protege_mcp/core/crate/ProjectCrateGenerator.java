@@ -29,18 +29,20 @@ import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion;
  * <p>Structure: descriptor (conformsTo base spec only), root Dataset (name, description,
  * datePublished, license when known, conformsTo project-v1, hasPart/mainEntity), ontology
  * Dataset entity keyed by ontology IRI with the additive content extension, detached
- * import-closure Dataset entities, creator/license contextual entities, a preview File
- * entity, and a CreateAction provenance record. QC properties appear only when the
- * snapshot carries QC evidence.
+ * import-closure Dataset entities, creator/license contextual entities, a preview
+ * CreativeWork contextual entity, and a CreateAction provenance record. QC properties
+ * appear only when the snapshot carries QC evidence.
  */
 public final class ProjectCrateGenerator {
 
     public static final String PREVIEW_FILE = "ro-crate-preview.html";
     public static final String TOOL_ID = "https://github.com/hakjuoh/protege-mcp";
-    private static final String EXT = RoCrateOntologyExtension.NAMESPACE;
-    // The RO-Crate @context does not define a "versionInfo" term, so emit the full
-    // owl:versionInfo IRI (as with wfrun#sha256), preserving the source semantics.
-    private static final String OWL_VERSION_INFO = "http://www.w3.org/2002/07/owl#versionInfo";
+    // Extension properties are emitted in compact prefix:local form, bound by the
+    // fixed prefix map appended to @context (see RoCrateOntologyExtension.PREFIX_MAP);
+    // full-IRI property keys would be rejected by external validators as unexpected
+    // compaction keys. The compact constants are the single source shared with the
+    // validator and drift detection.
+    private static final String OWL_VERSION_INFO = RoCrateOntologyExtension.OWL_VERSION_INFO_KEY;
 
     private ProjectCrateGenerator() {
     }
@@ -59,7 +61,8 @@ public final class ProjectCrateGenerator {
             String ontologySpecificationIri,
             RoCrateVersion version,
             Long rootArtifactBytes,
-            String rootArtifactSha256) {
+            String rootArtifactSha256,
+            String toolVersion) {
 
         public Options {
             if (projectId == null || projectId.isBlank() || rootArtifact == null
@@ -82,7 +85,7 @@ public final class ProjectCrateGenerator {
 
         public static Options project(String projectId, String rootArtifact, String datePublished) {
             return new Options(projectId, rootArtifact, null, datePublished, null, null, null,
-                    List.of(), null, null, RoCrateVersion.V1_1, null, null);
+                    List.of(), null, null, RoCrateVersion.V1_1, null, null, null);
         }
 
         /** Convenience constructor without root-artifact size/digest evidence. */
@@ -92,7 +95,18 @@ public final class ProjectCrateGenerator {
                 String ontologySpecificationIri, RoCrateVersion version) {
             this(projectId, rootArtifact, rootArtifactMediaType, datePublished, actionId,
                     actionName, actionEndTime, additionalProfiles, profileIri,
-                    ontologySpecificationIri, version, null, null);
+                    ontologySpecificationIri, version, null, null, null);
+        }
+
+        /** Convenience constructor with size/digest evidence but no known tool version. */
+        public Options(String projectId, String rootArtifact, String rootArtifactMediaType,
+                String datePublished, String actionId, String actionName, String actionEndTime,
+                List<String> additionalProfiles, String profileIri,
+                String ontologySpecificationIri, RoCrateVersion version,
+                Long rootArtifactBytes, String rootArtifactSha256) {
+            this(projectId, rootArtifact, rootArtifactMediaType, datePublished, actionId,
+                    actionName, actionEndTime, additionalProfiles, profileIri,
+                    ontologySpecificationIri, version, rootArtifactBytes, rootArtifactSha256, null);
         }
     }
 
@@ -125,8 +139,8 @@ public final class ProjectCrateGenerator {
                 if (entity instanceof Map<?, ?> map && "File".equals(map.get("@type"))
                         && map.get("@id") instanceof String id && !id.startsWith("#")) {
                     Object size = map.get("contentSize");
-                    String digest = map.get("https://w3id.org/ro/terms/workflow-run#sha256")
-                            instanceof String s ? s : map.get("sha256") instanceof String s2 ? s2 : null;
+                    String digest = map.get(RoCrateOntologyExtension.SHA256_KEY)
+                            instanceof String s ? s : null;
                     files.add(new AttachedFile(id,
                             map.get("encodingFormat") instanceof String f ? f : null,
                             digest,
@@ -212,10 +226,21 @@ public final class ProjectCrateGenerator {
         for (AttachedFile file : attached == null ? List.<AttachedFile>of() : attached) {
             hasPart.add(ref(file.path()));
         }
-        hasPart.add(ref(PREVIEW_FILE));
+        // The preview is a Contextual Entity (see below), not a File Data Entity, so
+        // it is deliberately NOT listed in root hasPart: hasPart membership would
+        // trigger the RECOMMENDED-against preview listing, and omitting a File entity
+        // from hasPart would be an orphan-File failure. Provenance linkage stays on
+        // the CreateAction result instead.
         root.put("hasPart", hasPart);
+        if (!mapped.creatorEntities().isEmpty()) {
+            List<Map<String, Object>> authors = new ArrayList<>();
+            for (Map<String, Object> creator : mapped.creatorEntities()) {
+                authors.add(ref(String.valueOf(creator.get("@id"))));
+            }
+            root.put("author", authors.size() == 1 ? authors.get(0) : authors);
+        }
         root.put("mainEntity", ref(options.rootArtifact()));
-        root.put(EXT + "snapshotHash", hash);
+        root.put(RoCrateOntologyExtension.SNAPSHOT_HASH_KEY, hash);
         graph.add(root);
 
         Map<String, Object> profileEntity = new LinkedHashMap<>();
@@ -232,18 +257,33 @@ public final class ProjectCrateGenerator {
             extraEntity.put("name", extra);
             graph.add(extraEntity);
         }
+        // Describe the ontology specification the ontology entities conform to, so the
+        // conformsTo target resolves inside @graph. Deduped against the profile entities
+        // above; the name is the well-known title only for the default OWL 2 IRI, and the
+        // IRI itself for a custom one (never invented prose).
+        boolean specAlreadyEmitted = options.ontologySpecificationIri().equals(options.profileIri())
+                || options.additionalProfiles().contains(options.ontologySpecificationIri());
+        if (!specAlreadyEmitted) {
+            Map<String, Object> specEntity = new LinkedHashMap<>();
+            specEntity.put("@id", options.ontologySpecificationIri());
+            specEntity.put("@type", "CreativeWork");
+            specEntity.put("name", ProjectInteroperability.OWL2_SPEC
+                    .equals(options.ontologySpecificationIri())
+                    ? "OWL 2 Web Ontology Language" : options.ontologySpecificationIri());
+            graph.add(specEntity);
+        }
 
         // IRIs already emitted as ontology Dataset entities (root + extras).
         // Import-closure rows for these are covered by the fuller entity and
         // must not also emit a detached importEntity under the same @id.
         java.util.LinkedHashSet<String> ontologyEntityIds = new java.util.LinkedHashSet<>();
         if (snapshot.ontologyIri() != null) {
-            graph.add(ontologyEntity(snapshot, mapped, options, hash));
+            ontologyEntity(snapshot, mapped, options, hash, graph);
             ontologyEntityIds.add(snapshot.ontologyIri());
         } else {
             // Anonymous ontology: describe it as a Dataset keyed by the root artifact's
             // relative path with a distinct id so the File entity below stays separate.
-            graph.add(anonymousOntologyEntity(snapshot, mapped, options, hash));
+            anonymousOntologyEntity(snapshot, mapped, options, hash, graph);
         }
         // Contextual entities (creators, license) referenced from extra ontology
         // entities, collected here and appended after the file entities below.
@@ -252,7 +292,7 @@ public final class ProjectCrateGenerator {
             if (extra.ontologyIri() != null && ontologyEntityIds.add(extra.ontologyIri())) {
                 CrateMetadataMapping.MappedMetadata extraMapped =
                         CrateMetadataMapping.map(extra, fallback);
-                graph.add(ontologyEntity(extra, extraMapped, options, snapshotHash(extra)));
+                ontologyEntity(extra, extraMapped, options, snapshotHash(extra), graph);
                 for (Map<String, Object> creator : extraMapped.creatorEntities()) {
                     extraContextualEntities.add(creator);
                 }
@@ -278,7 +318,7 @@ public final class ProjectCrateGenerator {
             artifact.put("contentSize", Long.toString(options.rootArtifactBytes()));
         }
         if (options.rootArtifactSha256() != null) {
-            artifact.put("https://w3id.org/ro/terms/workflow-run#sha256",
+            artifact.put(RoCrateOntologyExtension.SHA256_KEY,
                     options.rootArtifactSha256().startsWith("sha256:")
                             ? options.rootArtifactSha256().substring(7)
                             : options.rootArtifactSha256());
@@ -300,7 +340,7 @@ public final class ProjectCrateGenerator {
             }
             entity.put("contentSize", Long.toString(file.bytes()));
             if (file.sha256() != null) {
-                entity.put("https://w3id.org/ro/terms/workflow-run#sha256",
+                entity.put(RoCrateOntologyExtension.SHA256_KEY,
                         file.sha256().startsWith("sha256:")
                                 ? file.sha256().substring(7) : file.sha256());
             }
@@ -309,14 +349,19 @@ public final class ProjectCrateGenerator {
 
         String preview = RoCratePreview.render(snapshot, mapped, options,
                 attached == null ? List.of() : attached);
+        // The preview is a Contextual Entity, not a Data Entity: a CreativeWork about
+        // the root, linked from provenance (the CreateAction result) rather than from
+        // root hasPart. It keeps encodingFormat/contentSize/wfrun:sha256 so digest
+        // tracking against the shipped ro-crate-preview.html file still works.
         Map<String, Object> previewEntity = new LinkedHashMap<>();
         previewEntity.put("@id", PREVIEW_FILE);
-        previewEntity.put("@type", "File");
+        previewEntity.put("@type", "CreativeWork");
         previewEntity.put("name", PREVIEW_FILE);
+        previewEntity.put("about", ref("./"));
         previewEntity.put("encodingFormat", "text/html");
         previewEntity.put("contentSize",
                 Long.toString(preview.getBytes(StandardCharsets.UTF_8).length));
-        previewEntity.put("https://w3id.org/ro/terms/workflow-run#sha256", sha256(preview));
+        previewEntity.put(RoCrateOntologyExtension.SHA256_KEY, sha256(preview));
         graph.add(previewEntity);
 
         java.util.LinkedHashSet<String> emittedContextualIds = new java.util.LinkedHashSet<>();
@@ -362,11 +407,21 @@ public final class ProjectCrateGenerator {
         tool.put("@id", TOOL_ID);
         tool.put("@type", "SoftwareApplication");
         tool.put("name", "protege-mcp");
+        tool.put("url", TOOL_ID);
+        // Emit a version only when the runtime actually knows one; the "0.0.0"
+        // sentinel marks an unknown version and must never be published as fact.
+        if (options.toolVersion() != null && !options.toolVersion().isBlank()
+                && !"0.0.0".equals(options.toolVersion())) {
+            tool.put("version", options.toolVersion());
+        }
         graph.add(tool);
 
         Map<String, Object> crate = new LinkedHashMap<>();
-        // String-only @context: the checksum term is written as its full IRI on entities.
-        crate.put("@context", version.context());
+        // @context is the normative version context plus the single fixed prefix map
+        // binding pmcp/wfrun/owl, so every extension property key expands through a
+        // declared prefix instead of appearing as a full-IRI key.
+        crate.put("@context", List.of(version.context(),
+                RoCrateOntologyExtension.prefixMapObject()));
         crate.put("@graph", graph);
 
         RoCrateProjectProfile profile = new RoCrateProjectProfile(options.projectId(),
@@ -383,8 +438,9 @@ public final class ProjectCrateGenerator {
      * for the same artifact. Carries the same content extension (counts, snapshot hash,
      * QC evidence) as a named ontology entity.
      */
-    private static Map<String, Object> anonymousOntologyEntity(OntologySnapshot snapshot,
-            CrateMetadataMapping.MappedMetadata mapped, Options options, String hash) {
+    private static void anonymousOntologyEntity(OntologySnapshot snapshot,
+            CrateMetadataMapping.MappedMetadata mapped, Options options, String hash,
+            List<Map<String, Object>> graph) {
         Map<String, Object> entity = new LinkedHashMap<>();
         entity.put("@id", options.rootArtifact() + "#ontology");
         entity.put("@type", "Dataset");
@@ -396,21 +452,22 @@ public final class ProjectCrateGenerator {
             entity.put(OWL_VERSION_INFO, mapped.versionInfo());
         }
         entity.put("conformsTo", ref(options.ontologySpecificationIri()));
-        entity.put(EXT + "axiomCount", snapshot.axiomCount());
-        entity.put(EXT + "logicalAxiomCount", snapshot.logicalAxiomCount());
-        entity.put(EXT + "signatureEntityCount", snapshot.signatureEntityCount());
-        entity.put(EXT + "ontologyAnnotationCount", snapshot.ontologyAnnotationCount());
-        entity.put(EXT + "entityTypeCounts", new LinkedHashMap<>(snapshot.entityTypeCounts()));
-        entity.put(EXT + "directImportCount", snapshot.directImports().size());
-        entity.put(EXT + "snapshotHash", hash);
+        entity.put(RoCrateOntologyExtension.AXIOM_COUNT_KEY, snapshot.axiomCount());
+        entity.put(RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT_KEY, snapshot.logicalAxiomCount());
+        entity.put(RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT_KEY, snapshot.signatureEntityCount());
+        entity.put(RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT_KEY, snapshot.ontologyAnnotationCount());
+        entity.put(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS_KEY, hoistEntityTypeCounts(entity, snapshot, graph));
+        entity.put(RoCrateOntologyExtension.DIRECT_IMPORT_COUNT_KEY, snapshot.directImports().size());
+        entity.put(RoCrateOntologyExtension.SNAPSHOT_HASH_KEY, hash);
         if (snapshot.qc() != null) {
-            addQc(entity, snapshot.qc());
+            addQc(entity, snapshot.qc(), graph);
         }
-        return entity;
+        graph.add(entity);
     }
 
-    private static Map<String, Object> ontologyEntity(OntologySnapshot snapshot,
-            CrateMetadataMapping.MappedMetadata mapped, Options options, String hash) {
+    private static void ontologyEntity(OntologySnapshot snapshot,
+            CrateMetadataMapping.MappedMetadata mapped, Options options, String hash,
+            List<Map<String, Object>> graph) {
         Map<String, Object> entity = new LinkedHashMap<>();
         entity.put("@id", snapshot.ontologyIri());
         entity.put("@type", "Dataset");
@@ -420,19 +477,19 @@ public final class ProjectCrateGenerator {
         }
         if (snapshot.versionIri() != null) {
             entity.put("version", snapshot.versionIri());
-            entity.put(EXT + "versionIri", snapshot.versionIri());
+            entity.put(RoCrateOntologyExtension.VERSION_IRI_KEY, snapshot.versionIri());
         }
         if (mapped.versionInfo() != null) {
             entity.put(OWL_VERSION_INFO, mapped.versionInfo());
         }
         entity.put("conformsTo", ref(options.ontologySpecificationIri()));
-        entity.put(EXT + "axiomCount", snapshot.axiomCount());
-        entity.put(EXT + "logicalAxiomCount", snapshot.logicalAxiomCount());
-        entity.put(EXT + "signatureEntityCount", snapshot.signatureEntityCount());
-        entity.put(EXT + "ontologyAnnotationCount", snapshot.ontologyAnnotationCount());
-        entity.put(EXT + "entityTypeCounts", new LinkedHashMap<>(snapshot.entityTypeCounts()));
-        entity.put(EXT + "directImportCount", snapshot.directImports().size());
-        entity.put(EXT + "snapshotHash", hash);
+        entity.put(RoCrateOntologyExtension.AXIOM_COUNT_KEY, snapshot.axiomCount());
+        entity.put(RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT_KEY, snapshot.logicalAxiomCount());
+        entity.put(RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT_KEY, snapshot.signatureEntityCount());
+        entity.put(RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT_KEY, snapshot.ontologyAnnotationCount());
+        entity.put(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS_KEY, hoistEntityTypeCounts(entity, snapshot, graph));
+        entity.put(RoCrateOntologyExtension.DIRECT_IMPORT_COUNT_KEY, snapshot.directImports().size());
+        entity.put(RoCrateOntologyExtension.SNAPSHOT_HASH_KEY, hash);
         if (!mapped.creatorEntities().isEmpty()) {
             List<Map<String, Object>> creators = new ArrayList<>();
             for (Map<String, Object> creator : mapped.creatorEntities()) {
@@ -441,25 +498,67 @@ public final class ProjectCrateGenerator {
             entity.put("creator", creators.size() == 1 ? creators.get(0) : creators);
         }
         if (snapshot.qc() != null) {
-            addQc(entity, snapshot.qc());
+            addQc(entity, snapshot.qc(), graph);
         }
-        return entity;
+        graph.add(entity);
     }
 
-    private static void addQc(Map<String, Object> entity, OntologySnapshot.QcEvidence qc) {
+    /**
+     * Hoist per-type counts into {@code PropertyValue} entities so {@code entityTypeCounts}
+     * is a reference array, not an inline object graph. One entity per type, in source-map
+     * iteration order, appended to the graph after the parent entity. The value is carried
+     * under the context-mapped {@code value} term (schema.org/value); the bare {@code count}
+     * key is undefined in every normative RO-Crate @context and JSON-LD expansion drops it.
+     * Hoisted IDs anchor to the parent @id up to its first {@code #} so a fragment-bearing
+     * parent (e.g. the anonymous {@code ontology.ttl#ontology}) yields a single fragment.
+     */
+    private static List<Map<String, Object>> hoistEntityTypeCounts(Map<String, Object> parent,
+            OntologySnapshot snapshot, List<Map<String, Object>> graph) {
+        String parentId = hoistBase(String.valueOf(parent.get("@id")));
+        List<Map<String, Object>> refs = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : snapshot.entityTypeCounts().entrySet()) {
+            String id = parentId + "#entity-type-count-" + entry.getKey();
+            refs.add(ref(id));
+            Map<String, Object> countEntity = new LinkedHashMap<>();
+            countEntity.put("@id", id);
+            countEntity.put("@type", "PropertyValue");
+            countEntity.put("name", entry.getKey());
+            countEntity.put("value", entry.getValue());
+            graph.add(countEntity);
+        }
+        return refs;
+    }
+
+    /** The hoisting anchor: the parent @id truncated at its first {@code #}. */
+    private static String hoistBase(String parentId) {
+        int hash = parentId.indexOf('#');
+        return hash < 0 ? parentId : parentId.substring(0, hash);
+    }
+
+    private static void addQc(Map<String, Object> entity, OntologySnapshot.QcEvidence qc,
+            List<Map<String, Object>> graph) {
         if (qc.gate() != null) {
-            entity.put(EXT + "qcGate", qc.gate());
+            entity.put(RoCrateOntologyExtension.QC_GATE_KEY, qc.gate());
         }
-        List<Map<String, Object>> stages = new ArrayList<>();
-        for (OntologySnapshot.QcEvidence.StageEvidence stage : qc.stages()) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("stage", stage.stage());
-            row.put("status", stage.status());
-            row.put("findingCount", stage.findingCount());
-            stages.add(row);
+        String parentId = hoistBase(String.valueOf(entity.get("@id")));
+        List<Map<String, Object>> stageRefs = new ArrayList<>();
+        for (int i = 0; i < qc.stages().size(); i++) {
+            OntologySnapshot.QcEvidence.StageEvidence stage = qc.stages().get(i);
+            String id = parentId + "#qc-stage-" + i;
+            stageRefs.add(ref(id));
+            Map<String, Object> stageEntity = new LinkedHashMap<>();
+            stageEntity.put("@id", id);
+            stageEntity.put("@type", "PropertyValue");
+            stageEntity.put("stage", stage.stage());
+            stageEntity.put("status", stage.status());
+            // findingCount is undefined in the normative RO-Crate @context, so it is
+            // emitted in compact pmcp: form bound by the @context prefix map rather
+            // than as a bare key that JSON-LD expansion would drop.
+            stageEntity.put(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY, stage.findingCount());
+            graph.add(stageEntity);
         }
-        if (!stages.isEmpty()) {
-            entity.put(EXT + "qcStages", stages);
+        if (!stageRefs.isEmpty()) {
+            entity.put(RoCrateOntologyExtension.QC_STAGES_KEY, stageRefs);
         }
         // The profile validator requires qcStagesRan / qcStagesSkipped as arrays of stage
         // names (string arrays), not bare counts; preserve the counts in qcFindingCount.
@@ -472,23 +571,23 @@ public final class ProjectCrateGenerator {
                 ran.add(stage.stage());
             }
         }
-        entity.put(EXT + "qcStagesRan", ran);
-        entity.put(EXT + "qcStagesSkipped", skipped);
-        entity.put(EXT + "qcFindingCount", qc.findingCount());
+        entity.put(RoCrateOntologyExtension.QC_STAGES_RAN_KEY, ran);
+        entity.put(RoCrateOntologyExtension.QC_STAGES_SKIPPED_KEY, skipped);
+        entity.put(RoCrateOntologyExtension.QC_FINDING_COUNT_KEY, qc.findingCount());
         if (qc.semanticFingerprint() != null) {
-            entity.put(EXT + "semanticFingerprint", qc.semanticFingerprint());
+            entity.put(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY, qc.semanticFingerprint());
         }
         if (qc.rdfDatasetFingerprint() != null) {
-            entity.put(EXT + "rdfDatasetFingerprint", String.valueOf(qc.rdfDatasetFingerprint()));
+            entity.put(RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT_KEY, String.valueOf(qc.rdfDatasetFingerprint()));
         }
         if (qc.policySha256() != null) {
-            entity.put(EXT + "policySha256", qc.policySha256());
+            entity.put(RoCrateOntologyExtension.POLICY_SHA256_KEY, qc.policySha256());
         }
         if (qc.reasoner() != null) {
-            entity.put(EXT + "reasoner", qc.reasoner());
+            entity.put(RoCrateOntologyExtension.REASONER_KEY, qc.reasoner());
         }
         if (qc.releaseStable() != null) {
-            entity.put(EXT + "releaseStable", qc.releaseStable());
+            entity.put(RoCrateOntologyExtension.RELEASE_STABLE_KEY, qc.releaseStable());
         }
     }
 
@@ -506,11 +605,11 @@ public final class ProjectCrateGenerator {
         entity.put("name", entity.get("@id"));
         if (row.versionIri() != null) {
             entity.put("version", row.versionIri());
-            entity.put(EXT + "versionIri", row.versionIri());
+            entity.put(RoCrateOntologyExtension.VERSION_IRI_KEY, row.versionIri());
         }
-        entity.put(EXT + "importRole", row.role());
-        entity.put(EXT + "importDepth", row.depth());
-        entity.put(EXT + "detached", true);
+        entity.put(RoCrateOntologyExtension.IMPORT_ROLE_KEY, row.role());
+        entity.put(RoCrateOntologyExtension.IMPORT_DEPTH_KEY, row.depth());
+        entity.put(RoCrateOntologyExtension.DETACHED_KEY, true);
         return entity;
     }
 
