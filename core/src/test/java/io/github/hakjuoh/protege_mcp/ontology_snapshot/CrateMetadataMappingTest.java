@@ -112,6 +112,75 @@ class CrateMetadataMappingTest {
         assertNull(mapped.licenseEntity());
     }
 
+    @Test
+    void mapsDctermsAbstractBcp47EnglishAndXsdAnyUriLicense() {
+        OntologySnapshot snapshot = snapshot(List.of(
+                OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE, "Titel", "de", null),
+                OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE, "Title", "en-US", null),
+                OntologyAnnotation.literal(CrateMetadataMapping.DCT_ABSTRACT,
+                        "Abstract description.", "en-GB", null),
+                OntologyAnnotation.literal(CrateMetadataMapping.RDFS_COMMENT,
+                        "Fallback comment.", "en", null),
+                OntologyAnnotation.literal(CrateMetadataMapping.DCT_LICENSE,
+                        "http://opensource.org/licenses/MIT", null,
+                        CrateMetadataMapping.XSD_ANY_URI)));
+
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot,
+                CrateMetadataMapping.PolicyFallback.none());
+
+        assertEquals("Title", mapped.title());
+        assertEquals("Abstract description.", mapped.description());
+        assertEquals("dcterms:abstract", mapped.descriptionSource());
+        assertEquals(Map.of("@id", "http://opensource.org/licenses/MIT"), mapped.license());
+        assertEquals("CreativeWork", mapped.licenseEntity().get("@type"));
+        assertEquals("http://opensource.org/licenses/MIT", mapped.licenseEntity().get("@id"));
+        assertEquals("http://opensource.org/licenses/MIT", mapped.licenseEntity().get("name"));
+    }
+
+    @Test
+    void mapsLegacyDcContributorPublisherAndPlainUrlLicense() {
+        OntologySnapshot snapshot = snapshot(List.of(
+                OntologyAnnotation.literal(CrateMetadataMapping.DC_TITLE, "Legacy Title", null, null),
+                OntologyAnnotation.literal(CrateMetadataMapping.DC_DESCRIPTION, "Legacy desc.", "en", null),
+                OntologyAnnotation.literal(CrateMetadataMapping.DC_CONTRIBUTOR, "Barry Smith", null, null),
+                OntologyAnnotation.iri(CrateMetadataMapping.DCT_PUBLISHER, "https://emmc.eu"),
+                OntologyAnnotation.literal(CrateMetadataMapping.DCT_LICENSE,
+                        "https://creativecommons.org/licenses/by/4.0/legalcode", null, null)));
+
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot,
+                CrateMetadataMapping.PolicyFallback.none());
+
+        assertEquals("Legacy Title", mapped.title());
+        assertEquals("Legacy desc.", mapped.description());
+        assertEquals("dc:description", mapped.descriptionSource());
+        assertEquals(1, mapped.contributors().size());
+        assertEquals("Barry Smith", mapped.contributors().get(0).name());
+        assertEquals(1, mapped.publishers().size());
+        assertEquals("https://emmc.eu", mapped.publishers().get(0).id());
+        assertEquals("Organization", mapped.publisherEntities().get(0).get("@type"));
+        assertEquals(Map.of("@id", "https://creativecommons.org/licenses/by/4.0/legalcode"),
+                mapped.license());
+        assertEquals("CreativeWork", mapped.licenseEntity().get("@type"));
+    }
+
+    @Test
+    void resolvesIriAgentNamesFromSnapshotAgentLabels() {
+        String orcid = "https://orcid.org/0000-0002-1560-809X";
+        String orgUrl = "https://emmc.eu";
+        OntologySnapshot snapshot = new OntologySnapshot("https://example.org/ont", null, false,
+                0, 0, Map.of(), 0, 2, List.of(), List.of(),
+                List.of(OntologyAnnotation.iri(CrateMetadataMapping.DCT_CREATOR, orcid),
+                        OntologyAnnotation.iri(CrateMetadataMapping.DCT_PUBLISHER, orgUrl)),
+                null,
+                Map.of(orcid, "Jesper Friis", orgUrl, "EMMC ASBL"));
+
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot,
+                CrateMetadataMapping.PolicyFallback.none());
+
+        assertEquals("Jesper Friis", mapped.creatorEntities().get(0).get("name"));
+        assertEquals("EMMC ASBL", mapped.publisherEntities().get(0).get("name"));
+    }
+
     private static OntologySnapshot snapshot(List<OntologyAnnotation> annotations) {
         return new OntologySnapshot("https://example.org/ont", null, false, 0, 0, Map.of(), 0,
                 annotations.size(), List.of(), List.of(), annotations);

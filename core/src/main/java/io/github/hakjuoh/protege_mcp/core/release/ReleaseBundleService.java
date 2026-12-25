@@ -272,7 +272,8 @@ public final class ReleaseBundleService {
                     supplied.anonymous(), supplied.axiomCount(), supplied.logicalAxiomCount(),
                     supplied.entityTypeCounts(), supplied.signatureEntityCount(),
                     supplied.ontologyAnnotationCount(), supplied.directImports(),
-                    supplied.importsClosure(), supplied.annotations(), qc);
+                    supplied.importsClosure(), supplied.annotations(), qc,
+                    supplied.agentLabels());
         }
         if (request.ontologyIri() == null) {
             return new OntologySnapshot(null, null, true, 0, 0, Map.of(), 0, 0, List.of(),
@@ -287,7 +288,9 @@ public final class ReleaseBundleService {
         List<OntologySnapshot.QcEvidence.StageEvidence> stages = new ArrayList<>();
         for (io.github.hakjuoh.protege_mcp.contracts.StageResult stage : gate.stages()) {
             stages.add(new OntologySnapshot.QcEvidence.StageEvidence(stage.stage(),
-                    stage.status().json(), stage.findings().size()));
+                    stage.status().json(), stage.findings().size(),
+                    io.github.hakjuoh.protege_mcp.core.qc.ProjectQcStageReport
+                            .summarizeMessage(stage.message(), stage.findings())));
         }
         return new OntologySnapshot.QcEvidence(gate.gate().json(), stages, gate.stagesRan(),
                 gate.stagesSkipped(), gate.findings().size(), request.semanticFingerprint(),

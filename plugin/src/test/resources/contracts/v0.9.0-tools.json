@@ -62833,8 +62833,8 @@
       "readOnlyHint" : false,
       "title" : "Generate Project Crate"
     },
-    "description" : "Generate a content-describing project-v1 RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, import closure, annotation-derived title/description/license/creator, and self-validation. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files after self-validation. Requires interoperability.ro_crate: true in the project policy.",
-    "documented_result_fields" : [ "valid", "opt_in", "metadata", "drift", "wrote", "written" ],
+    "description" : "Generate a content-describing project-v1 RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, bound module File entities and inter-module import DAG, annotation-derived title/description/license/creator, optional RO-Crate-layer descriptions (never modifying ontology or policy files), explicit Pre-QC/Post-QC status (reusing fresh session QC under qc_mode='auto' or pausing with qc_decision_required=true when absent/stale), and self-validation. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files after self-validation unless qc_decision_required=true. Requires interoperability.ro_crate: true in the project policy.",
+    "documented_result_fields" : [ "valid", "opt_in", "qc_status", "qc_source", "qc_decision_required", "snapshot_hash", "metadata", "drift", "metadata_gaps", "warnings", "wrote", "written" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -62843,8 +62843,28 @@
           "description" : "ISO-8601 UTC timestamp stamped as datePublished. Defaults to today (UTC).",
           "type" : "string"
         },
+        "description" : {
+          "description" : "Optional RO-Crate root description. Applies only to the generated RO-Crate and never edits ontology or policy files.",
+          "type" : "string"
+        },
+        "module_descriptions" : {
+          "additionalProperties" : {
+            "type" : "string"
+          },
+          "description" : "Optional map of bound ontology IRI to RO-Crate description. Applies only to the generated RO-Crate.",
+          "type" : "object"
+        },
+        "override_descriptions" : {
+          "description" : "When true, caller-supplied description and module_descriptions override ontology/policy header descriptions. Defaults to false.",
+          "type" : "boolean"
+        },
         "policy_path" : {
           "description" : "Optional explicit local project policy; otherwise discover it.",
+          "type" : "string"
+        },
+        "qc_mode" : {
+          "description" : "QC handling mode: 'auto' (default) reuses a fresh session QC verdict matching semantic, closure, and policy fingerprints, or pauses with qc_decision_required=true (without writing) when absent or stale; 'run' executes project QC and embeds verified evidence plus #qc-action; 'skip' emits pmcp:qcStatus='not_run' without running QC.",
+          "enum" : [ "auto", "run", "skip" ],
           "type" : "string"
         },
         "root_artifact" : {
@@ -62852,7 +62872,7 @@
           "type" : "string"
         },
         "write" : {
-          "description" : "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html after self-validation.",
+          "description" : "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html after self-validation (paused when qc_decision_required=true).",
           "type" : "boolean"
         }
       },

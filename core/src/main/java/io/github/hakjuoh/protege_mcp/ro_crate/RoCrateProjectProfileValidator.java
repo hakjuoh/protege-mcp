@@ -302,10 +302,10 @@ public final class RoCrateProjectProfileValidator {
      * declared normative context alone.
      */
     private static final Set<String> CORE_TERMS = Set.of(
-            "@vocab", "about", "additionalType", "agent", "author", "conformsTo",
-            "contentSize", "creator", "dateCreated", "dateModified", "datePublished",
+            "@vocab", "about", "actionStatus", "additionalType", "agent", "author", "conformsTo",
+            "contentSize", "contributor", "creator", "dateCreated", "dateModified", "datePublished",
             "description", "encodingFormat", "endTime", "hasPart", "id", "identifier",
-            "instrument", "license", "mainEntity", "name", "provider", "publisher",
+            "instrument", "license", "mainEntity", "name", "object", "provider", "publisher",
             "result", "stage", "status", "type", "url", "value", "version",
             "dct", "dc", "schema", "foaf", "prov", "xsd");
 
@@ -628,14 +628,79 @@ public final class RoCrateProjectProfileValidator {
                     "Ontology extension importRole must be root, direct, or transitive.");
         }
         validateEntityTypeCounts(entity, entities, issues);
+        validateImportsExtension(entity, entities, issues);
         validateVersionIri(entity, issues);
         validateFingerprintFields(entity, issues);
         validateDetached(entity, issues);
         validateQcExtension(entity, entities, issues);
+        validateAssessAction(entity, entities, issues);
+    }
+
+    private static void validateImportsExtension(JsonNode entity, Map<String, JsonNode> entities,
+            List<RoCrateValidationIssue> issues) {
+        JsonNode imports = entity.get(RoCrateOntologyExtension.IMPORTS_KEY);
+        if (imports == null || imports.isNull()) {
+            return;
+        }
+        List<JsonNode> items = new ArrayList<>();
+        if (imports.isArray()) {
+            imports.forEach(items::add);
+        } else if (imports.isObject()) {
+            items.add(imports);
+        } else {
+            issue(issues, "extension_imports",
+                    "Extension property " + RoCrateOntologyExtension.IMPORTS_KEY
+                            + " must be an @id reference or array of @id references.");
+            return;
+        }
+        for (JsonNode item : items) {
+            String targetId = item.isObject() ? text(item.get("@id")) : null;
+            if (targetId == null) {
+                issue(issues, "extension_imports",
+                        "Extension property " + RoCrateOntologyExtension.IMPORTS_KEY
+                                + " entries must be @id reference objects.");
+                return;
+            }
+            if (resolveEntity(entities, targetId) == null) {
+                issue(issues, "extension_imports",
+                        "Extension property " + RoCrateOntologyExtension.IMPORTS_KEY
+                                + " references missing @graph entity: " + targetId);
+                return;
+            }
+        }
     }
 
     private static void validateQcExtension(JsonNode entity, Map<String, JsonNode> entities,
             List<RoCrateValidationIssue> issues) {
+        JsonNode qcStatus = entity.get(RoCrateOntologyExtension.QC_STATUS_KEY);
+        String statusValue = null;
+        if (qcStatus != null && !qcStatus.isNull()) {
+            statusValue = qcStatus.isTextual() ? qcStatus.textValue() : null;
+            if (!RoCrateOntologyExtension.QC_STATUS_NOT_RUN.equals(statusValue)
+                    && !RoCrateOntologyExtension.QC_STATUS_VERIFIED.equals(statusValue)) {
+                issue(issues, "extension_qc_status",
+                        "qcStatus must be 'not_run' or 'verified'.");
+            }
+        }
+        boolean hasQcEvidence = entity.has(RoCrateOntologyExtension.QC_GATE_KEY)
+                || entity.has(RoCrateOntologyExtension.QC_STAGES_KEY)
+                || entity.has(RoCrateOntologyExtension.QC_STAGES_RAN_KEY)
+                || entity.has(RoCrateOntologyExtension.QC_STAGES_SKIPPED_KEY)
+                || entity.has(RoCrateOntologyExtension.QC_FINDING_COUNT_KEY)
+                || entity.has(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY)
+                || entity.has(RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT_KEY)
+                || entity.has(RoCrateOntologyExtension.POLICY_SHA256_KEY)
+                || entity.has(RoCrateOntologyExtension.REASONER_KEY)
+                || entity.has(RoCrateOntologyExtension.RELEASE_STABLE_KEY);
+        if (RoCrateOntologyExtension.QC_STATUS_NOT_RUN.equals(statusValue) && hasQcEvidence) {
+            issue(issues, "extension_qc_status_conflict",
+                    "qcStatus 'not_run' must not be combined with QC verdict or evidence properties.");
+        }
+        if (RoCrateOntologyExtension.QC_STATUS_VERIFIED.equals(statusValue)
+                && !entity.has(RoCrateOntologyExtension.QC_GATE_KEY)) {
+            issue(issues, "extension_qc_status_incomplete",
+                    "qcStatus 'verified' requires a qcGate property.");
+        }
         if (entity.has(RoCrateOntologyExtension.QC_STAGES_KEY)) {
             validateQcStages(entity, entities, issues);
         }
@@ -647,6 +712,44 @@ public final class RoCrateProjectProfileValidator {
         if (reasoner != null && !reasoner.isNull()
                 && (!reasoner.isTextual() || reasoner.textValue().isBlank())) {
             issue(issues, "extension_reasoner", "reasoner must be a non-empty string.");
+        }
+    }
+
+    private static void validateAssessAction(JsonNode entity, Map<String, JsonNode> entities,
+            List<RoCrateValidationIssue> issues) {
+        if (!textValues(entity.get("@type")).contains("AssessAction")) {
+            return;
+        }
+        JsonNode status = entity.get("actionStatus");
+        if (status != null && !status.isNull()) {
+            String value = status.isTextual() ? status.textValue() : null;
+            if (!"http://schema.org/CompletedActionStatus".equals(value)
+                    && !"http://schema.org/FailedActionStatus".equals(value)
+                    && !"https://schema.org/CompletedActionStatus".equals(value)
+                    && !"https://schema.org/FailedActionStatus".equals(value)) {
+                issue(issues, "extension_qc_action",
+                        "AssessAction actionStatus must be a schema.org CompletedActionStatus "
+                                + "or FailedActionStatus URI.");
+            }
+        }
+        for (String refProp : new String[] { "object", "instrument" }) {
+            JsonNode value = entity.get(refProp);
+            if (value == null || value.isNull()) {
+                continue;
+            }
+            Set<String> ids = referenceIds(value);
+            if (ids.isEmpty()) {
+                issue(issues, "extension_qc_action",
+                        "AssessAction " + refProp + " must be an @id reference.");
+            } else {
+                for (String targetId : ids) {
+                    if (resolveEntity(entities, targetId) == null) {
+                        issue(issues, "extension_qc_action",
+                                "AssessAction " + refProp + " references missing @graph entity: "
+                                        + targetId);
+                    }
+                }
+            }
         }
     }
 

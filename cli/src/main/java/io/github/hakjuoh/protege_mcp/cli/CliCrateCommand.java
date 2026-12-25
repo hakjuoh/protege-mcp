@@ -5,6 +5,8 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -14,9 +16,15 @@ import java.util.Set;
 
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import io.github.hakjuoh.protege_mcp.core.crate.FileDigest;
+import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator;
 import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService;
-import io.github.hakjuoh.protege_mcp.core.io.BoundedFiles;
-import io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip;
+import io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory;
+import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
+import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
+import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
+import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 
@@ -27,22 +35,28 @@ final class CliCrateCommand {
     }
 
     /**
-     * {@code crate generate --project FILE --ontology FILE [--created-at UTC] [--write]
-     * [--no-network] [--no-external]} — on-demand project RO-Crate generation from a loaded
-     * ontology, preview by default with drift detection; {@code --write} persists
-     * {@code ro-crate-metadata.json} and {@code ro-crate-preview.html} after self-validation.
-     * Honors the explicit {@code interoperability.ro_crate} opt-in.
+     * {@code crate generate --project FILE --ontology FILE [--created-at UTC]
+     * [--description TEXT] [--qc skip|run] [--write] [--no-network] [--no-external]} —
+     * on-demand project RO-Crate generation from a loaded ontology, preview by default with
+     * drift detection; {@code --write} persists {@code ro-crate-metadata.json} and
+     * {@code ro-crate-preview.html} after self-validation. Honors the explicit
+     * {@code interoperability.ro_crate} opt-in.
      */
     static int crate(String[] args, PrintStream out) throws Exception {
         if (args.length < 2 || !"generate".equals(args[1])) {
             throw new IllegalArgumentException(
-                    "usage: crate generate --project FILE --ontology FILE [--created-at UTC] [--write]");
+                    "usage: crate generate --project FILE --ontology FILE [--created-at UTC] "
+                            + "[--description TEXT] [--qc skip|run] [--write]");
         }
         CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
-                Set.of("--project", "--ontology", "--created-at"),
+                Set.of("--project", "--ontology", "--created-at", "--description", "--qc"),
                 Set.of("--write", "--no-network", "--no-external"));
         Path policyPath = Path.of(CliSupport.required(opts, "--project"));
         Path ontologyPath = Path.of(CliSupport.required(opts, "--ontology"));
+        String qcMode = opts.values.getOrDefault("--qc", "skip");
+        if (!"skip".equals(qcMode) && !"run".equals(qcMode)) {
+            throw new IllegalArgumentException("--qc must be 'skip' or 'run' (got '" + qcMode + "')");
+        }
         // Bootstrap-tolerant: the manifest this command creates may not exist yet.
         ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
                 policyPath, null, null, null, true);
@@ -65,9 +79,6 @@ final class CliCrateCommand {
         boolean noNetwork = opts.flags.contains("--no-network");
         boolean noExternal = opts.flags.contains("--no-external");
         List<String> unresolved = new ArrayList<>();
-        // Honor --no-network/--no-external: crate generation loads only the local
-        // ontology document, so network access is never used; refuse remote
-        // operands when either flag is set rather than silently ignoring them.
         if ((noNetwork || noExternal) && !Files.isRegularFile(ontologyPath)) {
             throw new IllegalArgumentException("--no-network/--no-external requires a local "
                     + "ontology file: " + ontologyPath);
@@ -75,15 +86,23 @@ final class CliCrateCommand {
         OWLOntology ontology = CliDiffCommands.loadDocument(
                 new CliDiffCommands.ResolvedOperand(ontologyPath, null, null),
                 unresolved, true);
-        // The ontology file was just loaded from disk; pass its bytes so drift can
-        // verify real digests. The crate-relative key comes from the policy root when
-        // the file sits under it, else the bare file name.
-        Map<String, byte[]> artifactBytes = Map.of();
+
+        ProjectQcReport qcReport = null;
+        if ("run".equals(qcMode)) {
+            FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policyPath);
+            var factory = new org.semanticweb.HermiT.ReasonerFactory();
+            try (WorkspaceSnapshot snapshot = workspace.captureForCrateBootstrap()) {
+                qcReport = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,
+                        LocalDate.now(ZoneOffset.UTC),
+                        HeadlessProjectQcService.Options.defaults()).report();
+            }
+        }
+        OntologySnapshot snapshot = OntologySnapshotFactory.snapshot(ontology, qcReport);
+
+        Map<String, FileDigest> artifactDigests = new LinkedHashMap<>();
         if (Files.isRegularFile(ontologyPath, LinkOption.NOFOLLOW_LINKS)) {
             try {
-                byte[] bytes = BoundedFiles.readBounded(
-                        ontologyPath, VerifiedOntologyRoundTrip.MAX_ARTIFACT_BYTES,
-                        false, "Ontology document");
+                FileDigest digest = FileDigest.compute(ontologyPath);
                 String key = ontologyPath.getFileName().toString();
                 if (policy.projectRoot() != null
                         && ontologyPath.toAbsolutePath().normalize()
@@ -92,16 +111,20 @@ final class CliCrateCommand {
                             .relativize(ontologyPath.toAbsolutePath().normalize())
                             .toString().replace('\\', '/');
                 }
-                artifactBytes = Map.of(key, bytes);
+                artifactDigests.put(key, digest);
             } catch (IOException unreadable) {
-                // Drift falls back to presence-only when the bytes cannot be read.
+                // Drift falls back to presence-only when the digest cannot be computed.
             }
         }
-        ProjectCrateService.Generation generation = ProjectCrateService.generate(
-                ontology, null, policy, null, null, null,
-                opts.values.get("--created-at"), null, artifactBytes);
+        ProjectCrateGenerator.DescriptionOverrides overrides =
+                new ProjectCrateGenerator.DescriptionOverrides(
+                        opts.values.get("--description"), Map.of(), false, Map.of());
+        ProjectCrateService.Generation generation = ProjectCrateService.generateWithDescriptions(
+                snapshot, policy, null, null, null, opts.values.get("--created-at"),
+                null, artifactDigests, List.of(), overrides);
         Map<String, Object> result = generation.toMap();
         result.put("scope", "crate");
+        result.put("qc_source", "run".equals(qcMode) ? "executed" : "skipped");
         result.put("wrote", false);
         if (opts.flags.contains("--write")) {
             if (policy.projectRoot() == null) {

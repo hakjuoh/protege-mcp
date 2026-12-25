@@ -3,13 +3,16 @@ package io.github.hakjuoh.protege_mcp.core.crate;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.semanticweb.owlapi.model.OWLOntology;
 
@@ -43,9 +46,14 @@ public final class ProjectCrateService {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("valid", validation.valid());
             out.put("opt_in", optIn);
+            out.put("qc_status", crate.qcStatus());
             out.put("snapshot_hash", crate.snapshotHash());
             out.put("metadata", crate.metadata());
             out.put("drift", drift.toMap());
+            if (!crate.metadataGaps().isEmpty()) {
+                out.put("metadata_gaps", crate.metadataGaps().stream()
+                        .map(ProjectCrateGenerator.MetadataGap::toMap).toList());
+            }
             // Non-blocking license signal: the RO-Crate specs make root license
             // SHOULD-level, but stricter external validators require it, so surface the
             // structured warning without gating generation or write.
@@ -63,12 +71,6 @@ public final class ProjectCrateService {
         }
     }
 
-    /**
-     * Generate a crate from {@code ontology}. When {@code policy} is supplied, project id,
-     * root artifact, additional profiles, and policy fallback metadata come from it;
-     * otherwise {@code projectId}/{@code rootArtifact} are required. No disk access except
-     * the drift comparison against an existing metadata file.
-     */
     public static Generation generate(OWLOntology ontology, ProjectQcReport qc,
             ProjectPolicy policy, String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath) throws IOException {
@@ -76,13 +78,6 @@ public final class ProjectCrateService {
                 datePublished, metadataPath, Map.of());
     }
 
-    /**
-     * Generate as above, but supply artifact bytes for real digest comparison in the drift
-     * check. Callers that loaded the ontology from disk pass the root artifact's bytes
-     * keyed by its crate-relative path; when {@code artifactBytesByPath} is empty and the
-     * metadata target sits under a project root, the root artifact file is read bounded
-     * (NOFOLLOW) from disk so its digest is still verified against the stored crate.
-     */
     public static Generation generate(OWLOntology ontology, ProjectQcReport qc,
             ProjectPolicy policy, String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath,
@@ -94,57 +89,39 @@ public final class ProjectCrateService {
                 rootArtifact, rootMediaType, datePublished, metadataPath, artifactBytesByPath);
     }
 
-    /**
-     * Generate from a pre-captured snapshot with caller-supplied extra snapshots;
-     * {@code workspace.ontologies} bindings are still auto-loaded and appended
-     * (bounded, project-root-contained, imports inert). A bound document that
-     * cannot be loaded fails generation instead of being silently dropped.
-     */
     public static Generation generate(OntologySnapshot snapshot, ProjectPolicy policy,
             String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath,
             Map<String, byte[]> artifactBytesByPath,
             List<OntologySnapshot> extraSnapshots) throws IOException {
-        return generate(snapshot, policy, projectId, rootArtifact, rootMediaType,
-                datePublished, metadataPath, artifactBytesByPath, extraSnapshots, false);
+        return generateWithDescriptions(snapshot, policy, projectId, rootArtifact, rootMediaType,
+                datePublished, metadataPath, toDigests(artifactBytesByPath), extraSnapshots,
+                ProjectCrateGenerator.DescriptionOverrides.none());
     }
 
-    /**
-     * Generate from a pre-captured immutable snapshot (e.g. taken on the EDT) instead of
-     * re-traversing the live ontology. The root artifact's bytes are resolved before the
-     * generator runs — caller-supplied bytes keyed by the effective artifact path first,
-     * then a bounded NOFOLLOW read under the policy project root — so the stored File
-     * entity carries {@code contentSize} and {@code wfrun#sha256} and a re-check right
-     * after writing reports clean.
-     */
     public static Generation generate(OntologySnapshot snapshot, ProjectPolicy policy,
             String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath,
             Map<String, byte[]> artifactBytesByPath) throws IOException {
-        return generate(snapshot, policy, projectId, rootArtifact, rootMediaType,
-                datePublished, metadataPath, artifactBytesByPath, List.of(), false);
+        return generateWithDescriptions(snapshot, policy, projectId, rootArtifact, rootMediaType,
+                datePublished, metadataPath, toDigests(artifactBytesByPath), List.of(),
+                ProjectCrateGenerator.DescriptionOverrides.none());
     }
 
-    private static Generation generate(OntologySnapshot snapshot, ProjectPolicy policy,
-            String projectId, String rootArtifact, String rootMediaType,
+    /**
+     * Full generation entrypoint supporting streaming {@link FileDigest}s, bound module File
+     * entities (no artificial count cap — bounded only by OS file access limits), and
+     * RO-Crate-layer description overrides with automatic preservation of previously authored
+     * on-disk crate descriptions.
+     */
+    public static Generation generateWithDescriptions(OntologySnapshot snapshot,
+            ProjectPolicy policy, String projectId, String rootArtifact, String rootMediaType,
             String datePublished, Path metadataPath,
-            Map<String, byte[]> artifactBytesByPath,
-            List<OntologySnapshot> extraSnapshots, boolean extrasAlreadyLoaded) throws IOException {
+            Map<String, FileDigest> artifactDigestsByPath,
+            List<OntologySnapshot> extraSnapshots,
+            ProjectCrateGenerator.DescriptionOverrides callerOverrides) throws IOException {
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
-        }
-        if (!extrasAlreadyLoaded && policy != null && policy.loaded()
-                && policy.projectRoot() != null) {
-            // Back-compat: plain callers still get multi-ontology coverage.
-            String artifact = rootArtifactFromPolicy(policy, rootArtifact);
-            List<OntologySnapshot> extras = new ArrayList<>(
-                    extraSnapshots == null ? List.of() : extraSnapshots);
-            for (String document : boundDocuments(policy, artifact)) {
-                extras.add(loadBoundSnapshot(resolveBoundDocument(policy.projectRoot(), document),
-                        document));
-            }
-            return generate(snapshot, policy, projectId, rootArtifact, rootMediaType,
-                    datePublished, metadataPath, artifactBytesByPath, extras, true);
         }
         String id = policy != null && policy.loaded()
                 ? string(policy.effective().get("project_id")) : projectId;
@@ -166,39 +143,85 @@ public final class ProjectCrateService {
                 : io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.fromFormat(format);
         boolean optIn = crateOptIn(policy);
         CrateMetadataMapping.PolicyFallback fallback = policyFallback(policy);
-        Map<String, byte[]> bytes = artifactBytesByPath == null ? Map.of() : artifactBytesByPath;
-        byte[] rootBytes = bytes.get(artifact);
-        if (rootBytes == null && policy != null && policy.projectRoot() != null
+
+        Map<String, FileDigest> digests = new LinkedHashMap<>();
+        if (artifactDigestsByPath != null) {
+            digests.putAll(artifactDigestsByPath);
+        }
+        FileDigest rootDigest = digests.get(artifact);
+        if (rootDigest == null && policy != null && policy.projectRoot() != null
                 && isRelativePath(artifact)) {
-            Map<String, byte[]> read = readRootArtifactBytes(policy.projectRoot(), artifact);
-            if (!read.isEmpty()) {
-                // Merge, don't replace: caller-supplied bytes for other files
-                // must survive so drift checks them too. The disk-read root
-                // entry wins for its own key.
-                Map<String, byte[]> merged = new LinkedHashMap<>(bytes);
-                merged.putAll(read);
-                bytes = merged;
-                rootBytes = merged.get(artifact);
+            rootDigest = computeRelativeDigestOrNull(policy.projectRoot(), artifact);
+            if (rootDigest != null) {
+                digests.put(artifact, rootDigest);
             }
         }
-        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
-                id, artifact, rootMediaType, date, null, null, null, extraProfiles,
-                null, null, version,
-                rootBytes == null ? null : (long) rootBytes.length,
-                rootBytes == null ? null : sha256(rootBytes),
-                io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion());
-        ProjectCrateGenerator.GeneratedCrate generated =
-                ProjectCrateGenerator.generate(snapshot, options, fallback, List.of(),
-                        extraSnapshots == null ? List.of() : extraSnapshots);
+
+        List<ProjectCrateGenerator.BoundOntology> boundOntologies = new ArrayList<>();
+        List<OntologySnapshot> allExtraSnapshots = new ArrayList<>();
+        Set<String> expectedBoundFilePaths = new LinkedHashSet<>();
+        if (extraSnapshots != null) {
+            for (OntologySnapshot extra : extraSnapshots) {
+                if (extra != null) {
+                    boundOntologies.add(ProjectCrateGenerator.BoundOntology.snapshotOnly(extra));
+                    allExtraSnapshots.add(extra);
+                }
+            }
+        }
+        if (policy != null && policy.loaded() && policy.projectRoot() != null) {
+            for (String document : boundDocuments(policy, artifact)) {
+                Path file = resolveBoundDocument(policy.projectRoot(), document);
+                FileDigest digest = FileDigest.compute(file);
+                OntologySnapshot boundSnap = loadBoundSnapshot(file, document);
+                digests.put(document, digest);
+                expectedBoundFilePaths.add(document);
+                boundOntologies.add(new ProjectCrateGenerator.BoundOntology(
+                        boundSnap, document, ProjectCrateGenerator.defaultMediaType(document),
+                        digest.bytes(), digest.sha256()));
+                allExtraSnapshots.add(boundSnap);
+            }
+        }
+
         Path target = metadataPath != null ? metadataPath
                 : policy != null && policy.projectRoot() != null
                         ? policy.projectRoot().resolve(version.metadataFile()) : null;
+        Map<String, String> preserved = target != null
+                ? CrateDrift.readStoredDescriptions(target) : Map.of();
+        ProjectCrateGenerator.DescriptionOverrides effectiveOverrides = callerOverrides == null
+                ? new ProjectCrateGenerator.DescriptionOverrides(null, Map.of(), false, preserved)
+                : new ProjectCrateGenerator.DescriptionOverrides(
+                        callerOverrides.rootDescription(),
+                        callerOverrides.moduleDescriptions(),
+                        callerOverrides.overrideExisting(),
+                        preserved.isEmpty() ? callerOverrides.preservedDescriptions() : preserved);
+
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                id, artifact, rootMediaType, date, null, null, null, extraProfiles,
+                null, null, version,
+                rootDigest == null ? null : rootDigest.bytes(),
+                rootDigest == null ? null : rootDigest.sha256(),
+                io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion());
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generateBound(
+                snapshot, options, fallback, List.of(), boundOntologies, effectiveOverrides);
         RoCrateValidationResult validation = validate(generated);
         CrateDrift.DriftReport drift = target == null
                 ? new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of())
-                : CrateDrift.check(target, snapshot, bytes,
-                        extraSnapshots == null ? List.of() : extraSnapshots);
+                : CrateDrift.checkWithDigests(target, snapshot, digests, allExtraSnapshots,
+                        expectedBoundFilePaths, generated.resolvedDescriptions());
         return new Generation(generated, validation, drift, optIn);
+    }
+
+    private static Map<String, FileDigest> toDigests(Map<String, byte[]> bytesByPath) {
+        if (bytesByPath == null || bytesByPath.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, FileDigest> out = new LinkedHashMap<>();
+        for (Map.Entry<String, byte[]> entry : bytesByPath.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                out.put(entry.getKey(), FileDigest.ofBytes(entry.getValue()));
+            }
+        }
+        return out;
     }
 
     /**
@@ -225,20 +248,6 @@ public final class ProjectCrateService {
             return true;
         } catch (RuntimeException invalid) {
             return false;
-        }
-    }
-
-    private static String sha256(byte[] bytes) {
-        try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
-            StringBuilder hex = new StringBuilder();
-            for (byte b : digest) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 
@@ -276,7 +285,7 @@ public final class ProjectCrateService {
     /** Load one bound document (imports inert) and snapshot it; failure is fatal, not dropped. */
     private static OntologySnapshot loadBoundSnapshot(Path file, String document)
             throws IOException {
-        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("workspace.ontologies document is not a regular file: "
                     + document);
         }
@@ -294,21 +303,16 @@ public final class ProjectCrateService {
         }
     }
 
-    /** Bounded NOFOLLOW read of the root artifact under the project root; empty when unavailable. */
-    private static Map<String, byte[]> readRootArtifactBytes(Path projectRoot, String artifact) {
+    /** Streaming NOFOLLOW digest of a relative artifact under the project root; null when unavailable. */
+    private static FileDigest computeRelativeDigestOrNull(Path projectRoot, String artifact) {
         Path file = projectRoot.resolve(artifact).normalize();
-        if (!file.startsWith(projectRoot) || !Files.isRegularFile(file,
-                java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            return Map.of();
+        if (!file.startsWith(projectRoot) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
         }
         try {
-            byte[] bytes = io.github.hakjuoh.protege_mcp.core.io.BoundedFiles.readBounded(
-                    file, io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip
-                            .MAX_ARTIFACT_BYTES, false, "Root artifact (" + artifact + ")");
-            return Map.of(artifact, bytes);
+            return FileDigest.compute(file);
         } catch (IOException unavailable) {
-            // Drift falls back to presence-only when the bytes cannot be read.
-            return Map.of();
+            return null;
         }
     }
 
@@ -354,7 +358,7 @@ public final class ProjectCrateService {
         Path metadataBackup = null;
         boolean metadataReplaced = false;
         boolean metadataPreviouslyExisted = Files.isRegularFile(metadataPath,
-                java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                LinkOption.NOFOLLOW_LINKS);
         try {
             metadataTemp = stage(metadataPath, generation.crate().metadataJson());
             previewTemp = stage(preview, generation.crate().previewHtml());
@@ -395,7 +399,7 @@ public final class ProjectCrateService {
         if (Files.isSymbolicLink(target)) {
             throw new IOException("refusing to write crate through a symlink: " + target);
         }
-        if (Files.isDirectory(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("refusing to overwrite directory with crate file: " + target);
         }
         Path parent = target.getParent();
@@ -453,8 +457,6 @@ public final class ProjectCrateService {
     /** Self-validate the generated crate in memory. */
     public static RoCrateValidationResult validate(ProjectCrateGenerator.GeneratedCrate generated)
             throws IOException {
-        // The validator requires the exact version metadata filename, so validate from a
-        // temporary directory using that name rather than a random temp file.
         Path dir = Files.createTempDirectory("protege-mcp-crate-");
         try {
             Path manifest = dir.resolve(generated.version().metadataFile());
@@ -503,8 +505,6 @@ public final class ProjectCrateService {
         if (metadata instanceof Map<?, ?> map) {
             if (map.get("title") instanceof String t) values.put("title", t);
             if (map.get("description") instanceof String d) values.put("description", d);
-            // Schema allows license as a string or {"@id"} object and creator as either
-            // plus an array of those; CrateMetadataMapping handles all shapes.
             Object license = map.get("license");
             if (license instanceof String || license instanceof Map<?, ?>) {
                 values.put("license", license);

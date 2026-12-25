@@ -62,4 +62,82 @@ public record ProjectQcStageReport(
         row.put("details", projectedDetails);
         return row;
     }
+
+    /**
+     * Produce a concise factual summary for a QC stage suitable for RO-Crate {@code PropertyValue}
+     * descriptions: prefer an explicit stage message; otherwise summarize the first finding
+     * (including scalar detail facts such as {@code consistent=true, unsatisfiable_count=20})
+     * and the remaining finding count.
+     */
+    public static String summarizeMessage(String explicitMessage, List<Finding> findings) {
+        if (explicitMessage != null && !explicitMessage.isBlank()) {
+            return truncate(explicitMessage.trim(), 240);
+        }
+        if (findings == null || findings.isEmpty()) {
+            return null;
+        }
+        Finding first = findings.get(0);
+        return formatFindingSummary(first.message(), first.details(), findings.size());
+    }
+
+    /** Map-based equivalent for live {@code QcGate.strictResult} stage maps. */
+    public static String summarizeMessageFromMaps(String explicitMessage, List<?> findingMaps) {
+        if (explicitMessage != null && !explicitMessage.isBlank()) {
+            return truncate(explicitMessage.trim(), 240);
+        }
+        if (findingMaps == null || findingMaps.isEmpty()) {
+            return null;
+        }
+        Object rawFirst = findingMaps.get(0);
+        if (!(rawFirst instanceof Map<?, ?> first)) {
+            return null;
+        }
+        String msg = first.get("message") instanceof String s && !s.isBlank() ? s.trim() : null;
+        Map<?, ?> details = first.get("details") instanceof Map<?, ?> m ? m : Map.of();
+        return formatFindingSummary(msg, details, findingMaps.size());
+    }
+
+    private static String formatFindingSummary(String firstMessage, Map<?, ?> details,
+            int totalFindings) {
+        StringBuilder sb = new StringBuilder();
+        if (firstMessage != null && !firstMessage.isBlank()) {
+            sb.append(firstMessage.trim());
+        }
+        if (details != null && !details.isEmpty()) {
+            List<String> scalarFacts = new ArrayList<>();
+            for (Map.Entry<?, ?> entry : details.entrySet()) {
+                Object key = entry.getKey();
+                Object val = entry.getValue();
+                if (key instanceof String k && !k.isBlank() && !"error".equals(k)
+                        && (val instanceof Boolean || val instanceof Number
+                                || (val instanceof String s && !s.isBlank() && s.length() <= 60))) {
+                    scalarFacts.add(k + "=" + val);
+                }
+                if (scalarFacts.size() >= 4) {
+                    break;
+                }
+            }
+            if (!scalarFacts.isEmpty()) {
+                if (sb.length() > 0) {
+                    sb.append(" (");
+                    sb.append(String.join(", ", scalarFacts));
+                    sb.append(")");
+                } else {
+                    sb.append(String.join(", ", scalarFacts));
+                }
+            }
+        }
+        if (totalFindings > 1) {
+            if (sb.length() > 0) {
+                sb.append(" (+ ").append(totalFindings - 1).append(" more)");
+            } else {
+                sb.append(totalFindings).append(" findings");
+            }
+        }
+        return sb.length() == 0 ? null : truncate(sb.toString(), 240);
+    }
+
+    private static String truncate(String text, int maxLen) {
+        return text.length() <= maxLen ? text : text.substring(0, maxLen - 3) + "...";
+    }
 }

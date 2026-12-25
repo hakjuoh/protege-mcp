@@ -88,6 +88,8 @@ public final class HeadlessToolService {
     private FilesystemProjectWorkspace projectWorkspace;
     private final HeadlessMaterializationService materializations;
     private final HeadlessSessionWorkspace sessionWorkspace;
+    private final io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache sessionQcCache =
+            new io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache();
     private Path cachedAuditRoot;
     private AuditSettings cachedAuditSettings;
     private AuditLog cachedAuditLog;
@@ -410,6 +412,15 @@ public final class HeadlessToolService {
         HeadlessProjectQcService.Result result = HeadlessProjectQcService.run(
                 workspace(), reasonerFactory, limit, LocalDate.now(clock),
                 new HeadlessProjectQcService.Options(graphMode, obfuscate));
+        ProjectPolicy policy = loadPolicy();
+        org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
+        if (policy.loaded() && policy.projectRoot() != null && active != null
+                && active.getOntologyID().getOntologyIRI().isPresent()) {
+            sessionQcCache.put(policy.projectRoot(),
+                    active.getOntologyID().getOntologyIRI().get().toString(),
+                    io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.fromReport(
+                            result.report(), clock.instant()));
+        }
         return new LinkedHashMap<>(result.output());
     }
 
@@ -1212,13 +1223,86 @@ public final class HeadlessToolService {
             throw new IllegalArgumentException("generate_project_crate requires an active ontology");
         }
         boolean write = bool(args, "write", false);
+        String description = string(args, "description");
+        boolean overrideDescriptions = bool(args, "override_descriptions", false);
+        String qcMode = string(args, "qc_mode");
+        if (qcMode == null) {
+            qcMode = "auto";
+        }
+        if (!"auto".equals(qcMode) && !"run".equals(qcMode) && !"skip".equals(qcMode)) {
+            throw new IllegalArgumentException("qc_mode must be one of 'auto', 'run', or 'skip'");
+        }
+        Map<String, String> moduleDescriptions = parseStringMap(args, "module_descriptions");
+
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot baseSnapshot =
+                io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory.snapshot(active);
+        String semanticFingerprint = io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints
+                .compute(active).semanticFingerprint();
+        String closureFingerprint = io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints
+                .closure(active.getImportsClosure());
+        io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Lookup cacheLookup =
+                sessionQcCache.lookup(policy.projectRoot(), baseSnapshot.ontologyIri(),
+                        semanticFingerprint, closureFingerprint, policy.digest());
+
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot.QcEvidence qcEvidence = null;
+        String qcSource;
+        boolean qcDecisionRequired = false;
+        switch (qcMode) {
+            case "auto" -> {
+                if (cacheLookup.status()
+                        == io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Status.FRESH) {
+                    qcEvidence = cacheLookup.record().qc();
+                    qcSource = "session_cache";
+                } else {
+                    qcSource = cacheLookup.status()
+                            == io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Status.STALE
+                            ? "stale_session_cache" : "none";
+                    qcDecisionRequired = true;
+                }
+            }
+            case "run" -> {
+                FilesystemProjectWorkspace ws = workspace();
+                HeadlessProjectQcService.Result qcResult;
+                try (WorkspaceSnapshot snap = ws.captureForCrateBootstrap()) {
+                    qcResult = HeadlessProjectQcService.runCaptured(
+                            ws, snap, reasonerFactory, 25, LocalDate.now(clock),
+                            HeadlessProjectQcService.Options.defaults());
+                }
+                io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.CachedQcRecord record =
+                        io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
+                                .fromReport(qcResult.report(), clock.instant());
+                if (baseSnapshot.ontologyIri() != null) {
+                    sessionQcCache.put(policy.projectRoot(), baseSnapshot.ontologyIri(), record);
+                }
+                qcEvidence = record.qc();
+                qcSource = "executed";
+            }
+            case "skip" -> qcSource = "skipped";
+            default -> throw new IllegalStateException("unexpected qc_mode: " + qcMode);
+        }
+
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot effectiveSnapshot =
+                qcEvidence != null
+                        ? io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
+                                .withQc(baseSnapshot, qcEvidence)
+                        : baseSnapshot;
+        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.DescriptionOverrides overrides =
+                new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.DescriptionOverrides(
+                        description, moduleDescriptions, overrideDescriptions, Map.of());
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
-                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generate(
-                        active, null, policy, null, string(args, "root_artifact"),
-                        null, string(args, "created_at"), null);
+                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generateWithDescriptions(
+                        effectiveSnapshot, policy, null, string(args, "root_artifact"),
+                        null, string(args, "created_at"), null, Map.of(), List.of(), overrides);
         Map<String, Object> result = generation.toMap();
+        result.put("qc_source", qcSource);
+        result.put("qc_decision_required", qcDecisionRequired);
+        if (qcDecisionRequired) {
+            result.put("review_required", true);
+            result.put("qc_cache_state", cacheLookup.toStateMap());
+            result.put("available_qc_modes", List.of("run", "skip"));
+        }
         result.put("wrote", false);
-        if (write) {
+        if (write && !qcDecisionRequired) {
             java.nio.file.Path target = policy.projectRoot().resolve(
                     generation.crate().version().metadataFile());
             java.util.List<java.nio.file.Path> written =
@@ -1228,6 +1312,25 @@ public final class HeadlessToolService {
             result.put("written", written.stream().map(java.nio.file.Path::toString).toList());
         }
         return result;
+    }
+
+    private static Map<String, String> parseStringMap(Map<String, Object> args, String key) {
+        Object raw = args.get(key);
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(key + " must be an object mapping ontology IRI to string");
+        }
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (!(entry.getKey() instanceof String k) || k.isBlank()
+                    || !(entry.getValue() instanceof String v)) {
+                throw new IllegalArgumentException(key + " entries must map non-blank strings to strings");
+            }
+            out.put(k, v);
+        }
+        return out;
     }
 
     private static Map<String, Object> policyResult(ProjectPolicy policy) {

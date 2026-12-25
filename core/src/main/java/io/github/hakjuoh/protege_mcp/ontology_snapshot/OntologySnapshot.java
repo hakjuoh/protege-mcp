@@ -29,7 +29,8 @@ public record OntologySnapshot(
         List<String> directImports,
         List<ImportedOntologyRow> importsClosure,
         List<OntologyAnnotation> annotations,
-        QcEvidence qc) {
+        QcEvidence qc,
+        Map<String, String> agentLabels) {
 
     public OntologySnapshot {
         if (axiomCount < 0 || logicalAxiomCount < 0 || signatureEntityCount < 0
@@ -50,16 +51,29 @@ public record OntologySnapshot(
         directImports = directImports == null ? List.of() : List.copyOf(directImports);
         importsClosure = importsClosure == null ? List.of() : List.copyOf(importsClosure);
         annotations = annotations == null ? List.of() : List.copyOf(annotations);
+        agentLabels = agentLabels == null ? Map.of()
+                : Collections.unmodifiableMap(new TreeMap<>(agentLabels));
     }
 
-    /** Snapshot without QC evidence. */
+    /** Snapshot without agent labels. */
+    public OntologySnapshot(String ontologyIri, String versionIri, boolean anonymous,
+            int axiomCount, int logicalAxiomCount, Map<String, Integer> entityTypeCounts,
+            int signatureEntityCount, int ontologyAnnotationCount, List<String> directImports,
+            List<ImportedOntologyRow> importsClosure, List<OntologyAnnotation> annotations,
+            QcEvidence qc) {
+        this(ontologyIri, versionIri, anonymous, axiomCount, logicalAxiomCount,
+                entityTypeCounts, signatureEntityCount, ontologyAnnotationCount,
+                directImports, importsClosure, annotations, qc, Map.of());
+    }
+
+    /** Snapshot without QC evidence or agent labels. */
     public OntologySnapshot(String ontologyIri, String versionIri, boolean anonymous,
             int axiomCount, int logicalAxiomCount, Map<String, Integer> entityTypeCounts,
             int signatureEntityCount, int ontologyAnnotationCount, List<String> directImports,
             List<ImportedOntologyRow> importsClosure, List<OntologyAnnotation> annotations) {
         this(ontologyIri, versionIri, anonymous, axiomCount, logicalAxiomCount,
                 entityTypeCounts, signatureEntityCount, ontologyAnnotationCount,
-                directImports, importsClosure, annotations, null);
+                directImports, importsClosure, annotations, null, Map.of());
     }
 
     /** The root row of the closure, or {@code null} when the closure is empty. */
@@ -107,7 +121,7 @@ public record OntologySnapshot(
             }
         }
 
-        public record StageEvidence(String stage, String status, int findingCount) {
+        public record StageEvidence(String stage, String status, int findingCount, String message) {
             public StageEvidence {
                 if (stage == null || stage.isBlank() || status == null || status.isBlank()) {
                     throw new IllegalArgumentException("stage evidence needs a stage and status");
@@ -115,6 +129,11 @@ public record OntologySnapshot(
                 if (findingCount < 0) {
                     throw new IllegalArgumentException("findingCount must not be negative");
                 }
+                message = message == null || message.isBlank() ? null : message.trim();
+            }
+
+            public StageEvidence(String stage, String status, int findingCount) {
+                this(stage, status, findingCount, null);
             }
         }
     }

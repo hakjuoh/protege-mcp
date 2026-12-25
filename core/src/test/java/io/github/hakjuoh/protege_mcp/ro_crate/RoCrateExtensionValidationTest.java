@@ -40,6 +40,48 @@ class RoCrateExtensionValidationTest {
     }
 
     @Test
+    void qcStatusNotRunWithQcEvidenceRejected(@TempDir Path temp) throws Exception {
+        Map<String, Object> crate = crate(true);
+        ontologyEntity(crate).put(RoCrateOntologyExtension.QC_STATUS_KEY,
+                RoCrateOntologyExtension.QC_STATUS_NOT_RUN);
+        Path manifest = write(temp, crate);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertFalse(result.valid());
+        assertTrue(result.issues().stream()
+                .anyMatch(i -> i.code().equals("extension_qc_status_conflict")),
+                () -> result.issues().toString());
+    }
+
+    @Test
+    void qcStatusVerifiedWithoutGateRejected(@TempDir Path temp) throws Exception {
+        Map<String, Object> crate = crate(false);
+        ontologyEntity(crate).put(RoCrateOntologyExtension.QC_STATUS_KEY,
+                RoCrateOntologyExtension.QC_STATUS_VERIFIED);
+        Path manifest = write(temp, crate);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertFalse(result.valid());
+        assertTrue(result.issues().stream()
+                .anyMatch(i -> i.code().equals("extension_qc_status_incomplete")),
+                () -> result.issues().toString());
+    }
+
+    @Test
+    void danglingImportsExtensionRejected(@TempDir Path temp) throws Exception {
+        Map<String, Object> crate = crate(true);
+        ontologyEntity(crate).put(RoCrateOntologyExtension.IMPORTS_KEY,
+                List.of(ref("https://example.org/missing-import")));
+        Path manifest = write(temp, crate);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertFalse(result.valid());
+        assertTrue(result.issues().stream()
+                .anyMatch(i -> i.code().equals("extension_imports")),
+                () -> result.issues().toString());
+    }
+
+    @Test
     void malformedExtensionCountsRejected(@TempDir Path temp) throws Exception {
         Map<String, Object> crate = crate(true);
         ontologyEntity(crate).put(RoCrateOntologyExtension.AXIOM_COUNT_KEY, -1);

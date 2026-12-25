@@ -98,35 +98,49 @@ The ontology `Dataset` entity (keyed by ontology IRI) MAY carry `versionIri`, `a
 (an array of `{"@id"}` references to hoisted `PropertyValue` entities, one per entity type:
 `@id` is `<base>#entity-type-count-<Type>` where `<base>` is the parent `@id` up to its
 first `#`, with `name` and a non-negative integer `value` literal — the context-mapped
-`schema.org/value` term; source iteration order is preserved), and `directImportCount`. Import-closure
-members MAY appear as detached `Dataset` entities keyed by their ontology IRI, marked
-`detached: true`, with `importRole` (`root`, `direct`, or `transitive`) and `importDepth`;
-detached entities carry IRI coordinates only, never `contentSize` or checksum digests.
-Attached (bundled) files keep their digests and sizes.
+`schema.org/value` term; source iteration order is preserved), `directImportCount`, and
+`imports` (an array of `{"@id"}` references to directly imported ontology `Dataset` entities,
+resolving OWL 2 `owl:versionIRI` imports to canonical bound/closure ontology IRIs). Bound
+multi-ontology workspace documents (`workspace.ontologies`) are emitted as `File` entities
+(with `contentSize`, `wfrun:sha256`, and `about` referencing their ontology `Dataset`) and
+listed in root `hasPart` without any artificial module-count cap beyond OS file-access limits.
+Import-closure members not bound locally MAY appear as detached `Dataset` entities keyed by
+their ontology IRI, marked `detached: true`, with `importRole` (`root`, `direct`, or
+`transitive`) and `importDepth`; detached entities carry IRI coordinates only, never
+`contentSize` or checksum digests. Attached (bundled) files keep their digests and sizes.
 
-When QC evidence is supplied, the ontology entity MAY carry `qcGate`, `qcStages` (an array of
-`{"@id"}` references to hoisted `PropertyValue` stage entities, one per stage in original order:
-`@id` is `<base>#qc-stage-<N>` where `<base>` is the parent `@id` up to its first `#`, with
-0-based `N`, carrying `stage`, `status`, and a non-negative integer `pmcp:findingCount`
-—the bare `findingCount` key is undefined in the normative RO-Crate `@context`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`,
-`semanticFingerprint`, `rdfDatasetFingerprint`, `policySha256`, `reasoner`, and
-`releaseStable`. Absent QC input MUST NOT fabricate verdicts. A `CreateAction` provenance
-record MAY name the generator as `instrument`, carry an `agent` reusing creator contextual
-entities, and link the ontology entity as a `result`. A generated crate embeds a
-`snapshotHash` on the root and ontology entities so drift against live state can be detected
-without reparsing the ontology.
+The root ontology entity MAY carry `qcStatus` (`"not_run"` or `"verified"`). When QC has not
+been executed, `qcStatus` is `"not_run"` and no verdict/evidence properties appear. When QC
+evidence is supplied, `qcStatus` is `"verified"`, the ontology entity carries `qcGate`,
+`qcStages` (an array of `{"@id"}` references to hoisted `PropertyValue` stage entities, one per
+stage in original order: `@id` is `<base>#qc-stage-<N>` where `<base>` is the parent `@id` up
+to its first `#`, with 0-based `N`, carrying `stage`, `status`, and a non-negative integer
+`pmcp:findingCount` — the bare `findingCount` key is undefined in the normative RO-Crate
+`@context`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`, `semanticFingerprint`,
+`rdfDatasetFingerprint`, `policySha256`, `reasoner`, and `releaseStable`, and `@graph` includes
+a standard schema.org `AssessAction` (`#qc-action`) linking `instrument` (`protege-mcp`),
+`object` (the root ontology entity), `actionStatus` (`CompletedActionStatus` or
+`FailedActionStatus`), and `result` (the hoisted stage `PropertyValue` entities). Absent QC
+input MUST NOT fabricate verdicts. A `CreateAction` provenance record MAY name the generator as
+`instrument`, carry an `agent` reusing creator contextual entities, and link the ontology
+entity and bound files as `result`. A generated crate embeds a `snapshotHash` on the root and
+ontology entities so drift against live state can be detected without reparsing the ontology.
 
-Annotation mapping: `dcterms:title`/`rdfs:label` populate `name`, `dcterms:description`/
-`rdfs:comment` populate `description`, `dcterms:license` populates `license` (a contextual
-`CreativeWork` entity when it is an IRI, otherwise a plain string), `dcterms:creator`
-populates creator `Person`/`Organization` contextual entities, and `owl:versionInfo`
-populates `owl:versionInfo`. Precedence is ontology annotations over policy values over
-absence — nothing is invented. `ro-crate-preview.html` is generated from the same snapshot
-as the metadata and emitted as a `CreativeWork` **Contextual Entity** (`about` `./`,
-keeping `encodingFormat`/`contentSize`/`wfrun:sha256` for digest tracking) linked from the
-`CreateAction` provenance record's `result` — deliberately not a `File` Data Entity and
-not listed in root `hasPart`, so neither the RECOMMENDED-against preview listing nor an
-orphan-File failure applies. The preview file itself is still written next to the metadata.
+Annotation mapping: `dcterms:title`/`rdfs:label` populate `name`,
+`dcterms:description`/`dcterms:abstract`/`rdfs:comment` populate `description` (with BCP-47
+`en`/`en-*` language preference), `dcterms:license` populates `license` (a contextual
+`CreativeWork` entity when it is an IRI or an `xsd:anyURI` absolute-IRI literal, otherwise a
+plain string), `dcterms:creator` populates creator `Person`/`Organization` contextual entities,
+and `owl:versionInfo` populates `owl:versionInfo`. Precedence is read-only ontology annotations
+over policy values over caller-supplied RO-Crate descriptions (unless
+`override_descriptions=true`) over preserved non-fallback descriptions in an existing on-disk
+crate; RO-Crate description authoring never modifies ontology or policy files.
+`ro-crate-preview.html` is generated from the same snapshot as the metadata and emitted as a
+`CreativeWork` **Contextual Entity** (`about` `./`, keeping `encodingFormat`/`contentSize`/
+`wfrun:sha256` for digest tracking) linked from the `CreateAction` provenance record's `result`
+— deliberately not a `File` Data Entity and not listed in root `hasPart`, so neither the
+RECOMMENDED-against preview listing nor an orphan-File failure applies. The preview file itself
+is still written next to the metadata.
 
 When no license is known, every crate-producing path (`generate_project_crate`,
 `crate generate`, `prepare_release`, `run_release_gate`, and `write_project_policy`

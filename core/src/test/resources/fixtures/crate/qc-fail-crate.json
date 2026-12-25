@@ -30,13 +30,13 @@
     }, {
       "@id" : "https://example.org/ont/imported"
     } ],
-    "author" : {
-      "@id" : "#creator-3416080523"
-    },
     "mainEntity" : {
       "@id" : "ontology.ttl"
     },
-    "pmcp:snapshotHash" : "301d403b5ee67cf5af542a5f3a0b8555029e1f60697f0b5e0b6593aac760aef4"
+    "pmcp:snapshotHash" : "8cf29029d57b1df1b26d0b20b563258e6c2d0814d4630488b9321f1918fa1bca",
+    "author" : {
+      "@id" : "#creator-3416080523"
+    }
   }, {
     "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
     "@type" : "CreativeWork",
@@ -58,12 +58,16 @@
   }, {
     "@id" : "https://example.org/ont/root#qc-stage-0",
     "@type" : "PropertyValue",
+    "name" : "structural",
+    "value" : "fail",
     "stage" : "structural",
     "status" : "fail",
     "pmcp:findingCount" : 2
   }, {
     "@id" : "https://example.org/ont/root#qc-stage-1",
     "@type" : "PropertyValue",
+    "name" : "profile",
+    "value" : "pass",
     "stage" : "profile",
     "status" : "pass",
     "pmcp:findingCount" : 0
@@ -86,10 +90,14 @@
       "@id" : "https://example.org/ont/root#entity-type-count-ObjectProperty"
     } ],
     "pmcp:directImportCount" : 1,
-    "pmcp:snapshotHash" : "301d403b5ee67cf5af542a5f3a0b8555029e1f60697f0b5e0b6593aac760aef4",
+    "pmcp:imports" : {
+      "@id" : "https://example.org/ont/imported"
+    },
+    "pmcp:snapshotHash" : "8cf29029d57b1df1b26d0b20b563258e6c2d0814d4630488b9321f1918fa1bca",
     "creator" : {
       "@id" : "#creator-3416080523"
     },
+    "pmcp:qcStatus" : "verified",
     "pmcp:qcGate" : "fail",
     "pmcp:qcStages" : [ {
       "@id" : "https://example.org/ont/root#qc-stage-0"
@@ -127,8 +135,8 @@
       "@id" : "./"
     },
     "encodingFormat" : "text/html",
-    "contentSize" : "1524",
-    "wfrun:sha256" : "4a9f689fa9a503b79776b1517ab69ac194aafb83472b7061b4f5e1ace8278360"
+    "contentSize" : "2776",
+    "wfrun:sha256" : "aefbbda61a1a8f150ca482b41f31f110de24951e942e9916b203580ae21759fb"
   }, {
     "@id" : "#creator-3416080523",
     "@type" : "Person",
@@ -150,6 +158,23 @@
       "@id" : "ro-crate-preview.html"
     }, {
       "@id" : "https://example.org/ont/root"
+    } ]
+  }, {
+    "@id" : "#qc-action",
+    "@type" : "AssessAction",
+    "name" : "OWL ontology project QC",
+    "actionStatus" : "http://schema.org/FailedActionStatus",
+    "endTime" : "2026-12-23",
+    "instrument" : {
+      "@id" : "https://github.com/hakjuoh/protege-mcp"
+    },
+    "object" : {
+      "@id" : "https://example.org/ont/root"
+    },
+    "result" : [ {
+      "@id" : "https://example.org/ont/root#qc-stage-0"
+    }, {
+      "@id" : "https://example.org/ont/root#qc-stage-1"
     } ]
   }, {
     "@id" : "https://github.com/hakjuoh/protege-mcp",

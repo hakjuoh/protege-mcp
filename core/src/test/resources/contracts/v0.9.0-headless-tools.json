@@ -10383,7 +10383,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "server:admin" ]
   }, {
-    "description" : "Generate a project RO-Crate preview from the active ontology and fixed policy. Preview by default; write=true persists the crate under the project root after self-validation. Requires interoperability.ro_crate opt-in.",
+    "description" : "Generate a project RO-Crate preview from the active ontology and fixed policy. Preview by default; write=true persists the crate under the project root after self-validation. Supports RO-Crate-layer descriptions, multi-ontology bound files and import DAG, and session QC reuse via qc_mode. Requires interoperability.ro_crate opt-in.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -10421,6 +10421,28 @@
         "created_at" : {
           "description" : "Optional ISO-8601 UTC creation timestamp.",
           "maxLength" : 128,
+          "type" : "string"
+        },
+        "description" : {
+          "description" : "Optional RO-Crate root description (written only to the crate, never modifies ontology or policy files).",
+          "maxLength" : 16384,
+          "type" : "string"
+        },
+        "module_descriptions" : {
+          "additionalProperties" : {
+            "maxLength" : 16384,
+            "type" : "string"
+          },
+          "description" : "Optional map of bound ontology IRI to RO-Crate description.",
+          "type" : "object"
+        },
+        "override_descriptions" : {
+          "description" : "When true, caller description and module_descriptions take precedence over ontology/policy header descriptions (default false).",
+          "type" : "boolean"
+        },
+        "qc_mode" : {
+          "description" : "QC handling mode: 'auto' (default) reuses fresh session QC or pauses with qc_decision_required=true when absent/stale; 'run' runs project QC and embeds verified evidence; 'skip' emits pmcp:qcStatus='not_run'.",
+          "enum" : [ "auto", "run", "skip" ],
           "type" : "string"
         },
         "root_artifact" : {

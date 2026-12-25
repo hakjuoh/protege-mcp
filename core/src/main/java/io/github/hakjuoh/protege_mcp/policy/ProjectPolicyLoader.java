@@ -141,6 +141,21 @@ public final class ProjectPolicyLoader {
     public static ProjectPolicy loadCaptured(CapturedPolicy captured,
             String activeOntologyIri, Collection<String> installedReasoners,
             boolean forbidExternalPaths) {
+        return loadCaptured(captured, activeOntologyIri, installedReasoners, forbidExternalPaths,
+                false);
+    }
+
+    /** Bootstrap-tolerant captured-policy load: defers only interoperability manifest existence. */
+    public static ProjectPolicy loadCapturedForCrateBootstrap(CapturedPolicy captured,
+            String activeOntologyIri, Collection<String> installedReasoners,
+            boolean forbidExternalPaths) {
+        return loadCaptured(captured, activeOntologyIri, installedReasoners, forbidExternalPaths,
+                true);
+    }
+
+    private static ProjectPolicy loadCaptured(CapturedPolicy captured,
+            String activeOntologyIri, Collection<String> installedReasoners,
+            boolean forbidExternalPaths, boolean deferInteropManifest) {
         if (captured == null) {
             throw new IllegalArgumentException("captured policy must not be null");
         }
@@ -148,7 +163,7 @@ public final class ProjectPolicyLoader {
         return ProjectPolicyDiscovery.parse(
                 new Discovery("explicit", pin.source(), null, pin.trustedProjectAnchor(), pin),
                 pin.source(), captured.bytes, activeOntologyIri, installedReasoners,
-                forbidExternalPaths, () -> { });
+                forbidExternalPaths, deferInteropManifest, () -> { });
     }
 
     /** Pin a canonical policy source and its exact project-anchor directory identity. */

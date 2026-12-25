@@ -1,14 +1,21 @@
 package io.github.hakjuoh.protege_mcp.core.crate;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -18,9 +25,9 @@ import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension;
 
 /**
  * Compares an on-disk crate against a freshly built snapshot and reports drift:
- * ontology IRI, version IRI, counts, and the embedded snapshot hash. A missing crate
- * reports {@code missing} rather than drift; a present-but-unparseable crate reports
- * {@code unreadable}.
+ * ontology IRI, version IRI, counts, bound file digests, QC status/evidence, descriptions,
+ * and the embedded snapshot hash. A missing crate reports {@code missing} rather than drift;
+ * a present-but-unparseable crate reports {@code unreadable}.
  */
 public final class CrateDrift {
 
@@ -48,6 +55,36 @@ public final class CrateDrift {
         }
     }
 
+    /**
+     * Read existing {@code description} strings keyed by entity {@code @id} from an on-disk
+     * RO-Crate manifest (NOFOLLOW regular file). Returns an empty map when absent or unreadable.
+     */
+    public static Map<String, String> readStoredDescriptions(Path metadata) {
+        if (metadata == null || !Files.isRegularFile(metadata, LinkOption.NOFOLLOW_LINKS)) {
+            return Map.of();
+        }
+        Set<OpenOption> options = Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+        try (SeekableByteChannel channel = Files.newByteChannel(metadata, options);
+                InputStream in = Channels.newInputStream(channel)) {
+            JsonNode document = ContractJson.mapper().readTree(in);
+            JsonNode graph = document == null ? null : document.get("@graph");
+            if (graph == null || !graph.isArray()) {
+                return Map.of();
+            }
+            Map<String, String> descriptions = new LinkedHashMap<>();
+            for (JsonNode entity : graph) {
+                String id = text(entity.get("@id"));
+                String description = text(entity.get("description"));
+                if (id != null && description != null) {
+                    descriptions.put(id, description);
+                }
+            }
+            return Collections.unmodifiableMap(descriptions);
+        } catch (IOException | RuntimeException unreadable) {
+            return Map.of();
+        }
+    }
+
     public static DriftReport check(Path metadata, OntologySnapshot snapshot) {
         return check(metadata, snapshot, Map.of(), List.of());
     }
@@ -58,32 +95,48 @@ public final class CrateDrift {
     }
 
     /**
-     * Drift check with artifact bytes for digest comparison and extra (bound
-     * non-root) snapshots. When {@code artifactBytesByPath} contains bytes for a
-     * {@code File} entity's {@code @id} path, the stored {@code sha256} is
-     * recomputed and compared; without bytes for a path, only the
-     * presence/blankness of the stored digest is checked. Every snapshot in
-     * {@code [primary, ...extraSnapshots]} is matched by ontology IRI and compared
-     * on counts, version IRI, and per-entity {@code snapshotHash};
-     * the root {@code ./} hash check applies to the primary snapshot only. A
-     * {@code null} map or list is treated as empty.
+     * Drift check with artifact bytes for digest comparison and extra (bound non-root) snapshots.
      */
     public static DriftReport check(Path metadata, OntologySnapshot snapshot,
             Map<String, byte[]> artifactBytesByPath, List<OntologySnapshot> extraSnapshots) {
+        Map<String, FileDigest> digests = new LinkedHashMap<>();
+        if (artifactBytesByPath != null) {
+            for (Map.Entry<String, byte[]> entry : artifactBytesByPath.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    digests.put(entry.getKey(), FileDigest.ofBytes(entry.getValue()));
+                }
+            }
+        }
+        return checkWithDigests(metadata, snapshot, digests, extraSnapshots, Set.of(), Map.of());
+    }
+
+    /**
+     * Drift check using pre-computed streaming {@link FileDigest}s (O(1) memory per file),
+     * expected bound file paths, and resolved non-fallback descriptions.
+     */
+    public static DriftReport checkWithDigests(Path metadata, OntologySnapshot snapshot,
+            Map<String, FileDigest> fileDigestsByPath, List<OntologySnapshot> extraSnapshots,
+            Set<String> expectedFilePaths, Map<String, String> expectedDescriptions) {
         if (metadata == null || snapshot == null) {
             throw new IllegalArgumentException("metadata path and snapshot are required");
         }
-        Map<String, byte[]> bytesByPath = artifactBytesByPath == null
-                ? Map.of() : artifactBytesByPath;
+        Map<String, FileDigest> digestsByPath = fileDigestsByPath == null
+                ? Map.of() : fileDigestsByPath;
         List<OntologySnapshot> extras = extraSnapshots == null
                 ? List.of() : extraSnapshots.stream().filter(java.util.Objects::nonNull).toList();
+        Set<String> requiredFiles = expectedFilePaths == null ? Set.of() : expectedFilePaths;
+        Map<String, String> descriptions = expectedDescriptions == null
+                ? Map.of() : expectedDescriptions;
+
         String currentHash = ProjectCrateGenerator.snapshotHash(snapshot);
-        if (!Files.isRegularFile(metadata)) {
+        if (!Files.isRegularFile(metadata, LinkOption.NOFOLLOW_LINKS)) {
             return new DriftReport("missing", null, currentHash, List.of("no crate at " + metadata));
         }
         JsonNode document;
-        try {
-            document = ContractJson.mapper().readTree(Files.newInputStream(metadata));
+        Set<OpenOption> options = Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+        try (SeekableByteChannel channel = Files.newByteChannel(metadata, options);
+                InputStream in = Channels.newInputStream(channel)) {
+            document = ContractJson.mapper().readTree(in);
         } catch (IOException | RuntimeException e) {
             return new DriftReport("unreadable", null, currentHash,
                     List.of("crate is not parseable JSON-LD"));
@@ -94,19 +147,29 @@ public final class CrateDrift {
         }
         String storedHash = null;
         List<String> differences = new ArrayList<>();
-        java.util.Map<String, Boolean> foundByIri = new java.util.HashMap<>();
+        Map<String, Boolean> foundByIri = new LinkedHashMap<>();
+        Set<String> foundFileIds = new LinkedHashSet<>();
         for (JsonNode entity : graph) {
             String id = entity.path("@id").asText();
             if ("./".equals(id)) {
                 storedHash = text(entity.get(RoCrateOntologyExtension.SNAPSHOT_HASH_KEY));
             }
+            if (descriptions.containsKey(id)) {
+                String expectedDesc = descriptions.get(id);
+                String storedDesc = text(entity.get("description"));
+                if (!java.util.Objects.equals(storedDesc, expectedDesc)) {
+                    differences.add("description changed for " + id);
+                }
+            }
             OntologySnapshot matched = match(id, snapshot, extras);
             if (matched != null) {
                 foundByIri.put(id, Boolean.TRUE);
-                compareOntologyEntity(entity, matched, differences);
+                boolean isPrimary = matched == snapshot;
+                compareOntologyEntity(entity, matched, isPrimary, differences);
             }
             if (isFileEntity(entity)) {
-                compareFileDigest(entity, bytesByPath, differences);
+                foundFileIds.add(id);
+                compareFileDigest(entity, digestsByPath, differences);
             }
         }
         if (snapshot.ontologyIri() != null && !foundByIri.containsKey(snapshot.ontologyIri())) {
@@ -115,6 +178,11 @@ public final class CrateDrift {
         for (OntologySnapshot extra : extras) {
             if (extra.ontologyIri() != null && !foundByIri.containsKey(extra.ontologyIri())) {
                 differences.add("ontology entity not found: " + extra.ontologyIri());
+            }
+        }
+        for (String expectedFile : requiredFiles) {
+            if (!foundFileIds.contains(expectedFile)) {
+                differences.add("file entity not found: " + expectedFile);
             }
         }
         if (storedHash == null) {
@@ -140,7 +208,7 @@ public final class CrateDrift {
     }
 
     private static void compareOntologyEntity(JsonNode entity, OntologySnapshot snapshot,
-            List<String> differences) {
+            boolean isPrimary, List<String> differences) {
         compareCount(entity, RoCrateOntologyExtension.AXIOM_COUNT_KEY, snapshot.axiomCount(),
                 "axiomCount", differences);
         compareCount(entity, RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT_KEY,
@@ -162,13 +230,13 @@ public final class CrateDrift {
             differences.add("snapshotHash stored=" + storedEntityHash + " current="
                     + currentEntityHash + " for " + snapshot.ontologyIri());
         }
-        compareQc(entity, snapshot.qc(), snapshot.ontologyIri(), differences);
-        // The ontology entity is a Dataset keyed by IRI, not a file: presence-only.
+        compareQc(entity, snapshot.qc(), snapshot.ontologyIri(), isPrimary, differences);
         compareDigestPresence(entity, differences);
     }
 
     private static void compareQc(JsonNode entity, OntologySnapshot.QcEvidence qc,
-            String iri, List<String> differences) {
+            String iri, boolean isPrimary, List<String> differences) {
+        String storedStatus = text(entity.get(RoCrateOntologyExtension.QC_STATUS_KEY));
         boolean hasStoredQc = entity.get(RoCrateOntologyExtension.QC_GATE_KEY) != null
                 || entity.get(RoCrateOntologyExtension.QC_STAGES_KEY) != null
                 || entity.get(RoCrateOntologyExtension.QC_STAGES_RAN_KEY) != null
@@ -180,11 +248,19 @@ public final class CrateDrift {
                 || entity.get(RoCrateOntologyExtension.REASONER_KEY) != null
                 || entity.get(RoCrateOntologyExtension.RELEASE_STABLE_KEY) != null;
         if (qc == null) {
+            if (isPrimary && RoCrateOntologyExtension.QC_STATUS_VERIFIED.equals(storedStatus)) {
+                differences.add("qcStatus stored=verified current=not_run"
+                        + (iri != null ? " for " + iri : ""));
+            }
             if (hasStoredQc) {
                 differences.add("stored crate carries QC evidence but current snapshot has none"
                         + (iri != null ? " for " + iri : ""));
             }
             return;
+        }
+        if (isPrimary && RoCrateOntologyExtension.QC_STATUS_NOT_RUN.equals(storedStatus)) {
+            differences.add("qcStatus stored=not_run current=verified"
+                    + (iri != null ? " for " + iri : ""));
         }
         if (!hasStoredQc) {
             differences.add("stored crate has no QC evidence but current snapshot carries QC"
@@ -261,7 +337,6 @@ public final class CrateDrift {
         }
     }
 
-    /** Presence/blankness check for a digest that cannot be recomputed (no bytes available). */
     private static void compareDigestPresence(JsonNode entity, List<String> differences) {
         String digest = storedDigest(entity);
         if (digest != null && digest.isBlank()) {
@@ -269,21 +344,16 @@ public final class CrateDrift {
         }
     }
 
-    /**
-     * Recompute the digest of a {@code File} entity when its {@code @id} path has bytes in
-     * {@code bytesByPath}; a stored digest that is missing, blank, or different from the
-     * recomputed value is drift. Without bytes for the path, fall back to presence-only.
-     */
-    private static void compareFileDigest(JsonNode entity, Map<String, byte[]> bytesByPath,
+    private static void compareFileDigest(JsonNode entity, Map<String, FileDigest> digestsByPath,
             List<String> differences) {
         String id = entity.path("@id").asText();
-        byte[] bytes = bytesByPath.get(id);
-        if (bytes == null) {
+        FileDigest digest = digestsByPath.get(id);
+        if (digest == null) {
             compareDigestPresence(entity, differences);
             return;
         }
         String stored = storedDigest(entity);
-        String current = sha256Hex(bytes);
+        String current = digest.sha256();
         if (stored == null || stored.isBlank()) {
             differences.add("digest stored=(missing) current=" + current + " for " + id);
         } else if (!stripPrefix(stored).equalsIgnoreCase(stripPrefix(current))) {
@@ -316,20 +386,6 @@ public final class CrateDrift {
 
     private static String stripPrefix(String digest) {
         return digest != null && digest.startsWith("sha256:") ? digest.substring(7) : digest;
-    }
-
-    private static String sha256Hex(byte[] bytes) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-            StringBuilder hex = new StringBuilder(64);
-            for (byte b : digest) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
     }
 
     private static void compareCount(JsonNode entity, String property, int current,

@@ -47,6 +47,8 @@ public final class ToolContext {
     private final EntitySearchPolicyCache entitySearchPolicy = new EntitySearchPolicyCache();
     private final WorkspaceRevisionTracker revisions = new WorkspaceRevisionTracker();
     private final ChangeSetStore changeSets = new ChangeSetStore();
+    private final io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache sessionQcCache =
+            new io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache();
     private final WorkspaceAudit audit;
     private final WindowJobRuntime jobRuntime;
     private final ReasonerCancellationProbe reasonerCancellation =
@@ -160,6 +162,10 @@ public final class ToolContext {
 
     ChangeSetStore changeSets() {
         return changeSets;
+    }
+
+    io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache sessionQcCache() {
+        return sessionQcCache;
     }
 
     WorkspaceAudit audit() {
@@ -413,6 +419,7 @@ public final class ToolContext {
             // Best effort during shutdown; the context itself is no longer reachable afterward.
         }
         materializationArtifacts.clear();
+        sessionQcCache.clear();
         assistantGrants.clear();
         turnWriteAllowances.clear();
         directGateway = null;

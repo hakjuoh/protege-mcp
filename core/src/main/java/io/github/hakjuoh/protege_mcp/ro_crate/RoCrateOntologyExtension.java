@@ -64,10 +64,14 @@ public final class RoCrateOntologyExtension {
     public static final String ENTITY_TYPE_COUNTS = NAMESPACE + "entityTypeCounts";
     public static final String VERSION_IRI = NAMESPACE + "versionIri";
     public static final String DIRECT_IMPORT_COUNT = NAMESPACE + "directImportCount";
+    public static final String IMPORTS = NAMESPACE + "imports";
     public static final String IMPORT_ROLE = NAMESPACE + "importRole";
     public static final String IMPORT_DEPTH = NAMESPACE + "importDepth";
     public static final String DETACHED = NAMESPACE + "detached";
 
+    public static final String QC_STATUS = NAMESPACE + "qcStatus";
+    public static final String QC_STATUS_NOT_RUN = "not_run";
+    public static final String QC_STATUS_VERIFIED = "verified";
     public static final String QC_GATE = NAMESPACE + "qcGate";
     public static final String QC_STAGES = NAMESPACE + "qcStages";
     public static final String QC_STAGES_RAN = NAMESPACE + "qcStagesRan";
@@ -99,10 +103,12 @@ public final class RoCrateOntologyExtension {
     public static final String ENTITY_TYPE_COUNTS_KEY = pmcp("entityTypeCounts");
     public static final String VERSION_IRI_KEY = pmcp("versionIri");
     public static final String DIRECT_IMPORT_COUNT_KEY = pmcp("directImportCount");
+    public static final String IMPORTS_KEY = pmcp("imports");
     public static final String IMPORT_ROLE_KEY = pmcp("importRole");
     public static final String IMPORT_DEPTH_KEY = pmcp("importDepth");
     public static final String DETACHED_KEY = pmcp("detached");
 
+    public static final String QC_STATUS_KEY = pmcp("qcStatus");
     public static final String QC_GATE_KEY = pmcp("qcGate");
     public static final String QC_STAGES_KEY = pmcp("qcStages");
     public static final String QC_STAGES_RAN_KEY = pmcp("qcStagesRan");

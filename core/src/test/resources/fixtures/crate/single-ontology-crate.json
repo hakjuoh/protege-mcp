@@ -30,13 +30,13 @@
     }, {
       "@id" : "https://example.org/ont/imported"
     } ],
-    "author" : {
-      "@id" : "#creator-3416080523"
-    },
     "mainEntity" : {
       "@id" : "ontology.ttl"
     },
-    "pmcp:snapshotHash" : "750e43ba4230ef5fc8beeee3aeb29247a0216b1075f9a2d98f73bc4b68eb115f"
+    "pmcp:snapshotHash" : "750e43ba4230ef5fc8beeee3aeb29247a0216b1075f9a2d98f73bc4b68eb115f",
+    "author" : {
+      "@id" : "#creator-3416080523"
+    }
   }, {
     "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
     "@type" : "CreativeWork",
@@ -74,10 +74,14 @@
       "@id" : "https://example.org/ont/root#entity-type-count-ObjectProperty"
     } ],
     "pmcp:directImportCount" : 1,
+    "pmcp:imports" : {
+      "@id" : "https://example.org/ont/imported"
+    },
     "pmcp:snapshotHash" : "750e43ba4230ef5fc8beeee3aeb29247a0216b1075f9a2d98f73bc4b68eb115f",
     "creator" : {
       "@id" : "#creator-3416080523"
-    }
+    },
+    "pmcp:qcStatus" : "not_run"
   }, {
     "@id" : "https://example.org/ont/imported",
     "@type" : "Dataset",
@@ -101,8 +105,8 @@
       "@id" : "./"
     },
     "encodingFormat" : "text/html",
-    "contentSize" : "1265",
-    "wfrun:sha256" : "97e04aaa08c55c3a8b1b3c97ba6b469d7d3a92ca3595d39e7bb0f9186a421c77"
+    "contentSize" : "2367",
+    "wfrun:sha256" : "1bf3cc9179f525f0b90fcc07a2026775621772a82ec7445b3e4925166fef82be"
   }, {
     "@id" : "#creator-3416080523",
     "@type" : "Person",

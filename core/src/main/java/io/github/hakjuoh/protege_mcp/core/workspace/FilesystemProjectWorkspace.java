@@ -104,6 +104,19 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
 
     @Override
     public synchronized WorkspaceSnapshot capture() throws IOException {
+        return capture(false);
+    }
+
+    /**
+     * Capture for first-run crate generation with QC: defers only the interoperability-manifest
+     * existence check so {@code crate generate --qc run} / {@code generate_project_crate(qc_mode="run")}
+     * can run QC before the manifest exists on disk. All other security and policy checks remain strict.
+     */
+    public synchronized WorkspaceSnapshot captureForCrateBootstrap() throws IOException {
+        return capture(true);
+    }
+
+    private WorkspaceSnapshot capture(boolean deferInteropManifest) throws IOException {
         Path temporaryRoot = createPrivateTempDirectory();
         CaptureContext context = new CaptureContext(temporaryRoot);
         OWLOntologyManager manager = null;
@@ -119,8 +132,9 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                 throw new IOException("project policy source failed secure path validation",
                         unsafePath);
             }
-            ProjectPolicy sourcePolicy = ProjectPolicyLoader.load(policyPath, null,
-                    null, null, true);
+            ProjectPolicy sourcePolicy = deferInteropManifest
+                    ? ProjectPolicyLoader.loadForCrateBootstrap(policyPath, null, null, null, true)
+                    : ProjectPolicyLoader.load(policyPath, null, null, null, true);
             boolean unsafeSource = sourcePolicy.issues().stream().anyMatch(issue ->
                     "policy_symlink_forbidden".equals(issue.code())
                             || "policy_symlink_escape".equals(issue.code())
@@ -150,8 +164,10 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                     Files.readAllBytes(policyCapture.captured))) {
                 throw new IOException("private policy snapshot differs from pinned source bytes");
             }
-            ProjectPolicy policy = ProjectPolicyLoader.loadCaptured(capturedPolicy,
-                    null, null, true);
+            ProjectPolicy policy = deferInteropManifest
+                    ? ProjectPolicyLoader.loadCapturedForCrateBootstrap(capturedPolicy,
+                            null, null, true)
+                    : ProjectPolicyLoader.loadCaptured(capturedPolicy, null, null, true);
             requireValidPolicy(policy);
             if (!canonicalPolicy.equals(policy.path())) {
                 throw new IOException("project policy path changed during discovery");
@@ -174,7 +190,8 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                     rootCapture.original.toUri(), "project root artifact");
             installModuleMappings(policy, projectRoot, context, mappings);
             installCatalogMappings(rootCapture.original, projectRoot, context, mappings);
-            Map<String, List<Path>> capturedAssets = capturePolicyAssets(policy, projectRoot, context);
+            Map<String, List<Path>> capturedAssets = capturePolicyAssets(
+                    policy, projectRoot, context, deferInteropManifest);
 
             manager = OwlManagers.create();
             Path missing = temporaryRoot.resolve("missing-import-do-not-create.ofn");
@@ -391,7 +408,8 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
     }
 
     private static Map<String, List<Path>> capturePolicyAssets(ProjectPolicy policy,
-            Path projectRoot, CaptureContext context) throws IOException {
+            Path projectRoot, CaptureContext context, boolean deferInteropManifest)
+            throws IOException {
         Map<String, List<Path>> result = new LinkedHashMap<>();
         for (Map.Entry<String, List<Path>> asset : policy.assets().entrySet()) {
             if ("release_output".equals(asset.getKey())
@@ -400,6 +418,10 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
             }
             List<Path> captured = new ArrayList<>();
             for (Path path : asset.getValue()) {
+                if (deferInteropManifest && "interoperability_manifest".equals(asset.getKey())
+                        && !Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
                 Path real = path.toRealPath();
                 if (!real.startsWith(projectRoot)) {
                     throw new IOException("policy asset escapes project root: " + path);

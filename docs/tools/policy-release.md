@@ -299,11 +299,14 @@ performed.**
 
 Generate a content-describing project-v1 RO-Crate from the live active ontology — no release gate
 required. The crate is built from a typed ontology snapshot (identity, axiom/entity counts,
-imports closure, annotation-derived title/description/license/creator) and self-validated before
-return. Preview by default; `write=true` persists `ro-crate-metadata.json` and
-`ro-crate-preview.html` into the project root. Requires `interoperability.ro_crate: true` in the
-project policy. The response reports drift against any on-disk crate (`missing`, `clean`,
-`drifted`, or `unreadable`). The CLI equivalent is `crate generate --project FILE --ontology FILE [--write]`.
+bound module `File` entities and inter-module `pmcp:imports` DAG, annotation-derived
+title/description/license/creator, optional RO-Crate-layer descriptions, and explicit Pre-QC /
+Post-QC status) and self-validated before return. Preview by default; `write=true` persists
+`ro-crate-metadata.json` and `ro-crate-preview.html` into the project root (paused without
+writing when `qc_mode="auto"` finds no fresh session QC result). Requires
+`interoperability.ro_crate: true` in the project policy. The response reports drift against any
+on-disk crate (`missing`, `clean`, `drifted`, or `unreadable`). The CLI equivalent is
+`crate generate --project FILE --ontology FILE [--description TEXT] [--qc skip|run] [--write]`.
 
 **Arguments**
 
@@ -312,14 +315,24 @@ project policy. The response reports drift against any on-disk crate (`missing`,
 | `policy_path` | string | no | discovered | Explicit local policy path. |
 | `root_artifact` | string | no | policy `interoperability.root_artifact` | Root artifact path override. |
 | `created_at` | string | no | today (UTC) | ISO-8601 date stamped as `datePublished`. |
-| `write` | boolean | no | `false` | When `true`, persist the crate and preview after self-validation. |
+| `description` | string | no | omitted | RO-Crate root description (written only to the crate; never edits ontology or policy files). |
+| `module_descriptions` | object | no | `{}` | Map of bound ontology IRI to RO-Crate description. |
+| `override_descriptions` | boolean | no | `false` | When `true`, caller descriptions override ontology/policy header descriptions. |
+| `qc_mode` | string | no | `auto` | `auto` reuses fresh session QC or pauses with `qc_decision_required=true`; `run` executes QC; `skip` emits `pmcp:qcStatus="not_run"`. |
+| `write` | boolean | no | `false` | When `true`, persist the crate and preview after self-validation (paused when `qc_decision_required=true`). |
 
 **Returns**
 
 - `valid`: self-validation result; `validation_issues` when invalid.
 - `opt_in`: whether `interoperability.ro_crate` is enabled.
+- `qc_status`: `"not_run"` or `"verified"`.
+- `qc_source`: `"session_cache"`, `"executed"`, `"skipped"`, `"stale_session_cache"`, or `"none"`.
+- `qc_decision_required`: `true` when `qc_mode="auto"` found no fresh session QC result; accompanied by `review_required`, `qc_cache_state`, and `available_qc_modes`.
+- `snapshot_hash`: ontology snapshot hash embedded in the crate.
 - `metadata`: the generated `ro-crate-metadata.json` graph.
 - `drift`: `{status, drifted, stored_snapshot_hash, current_snapshot_hash, differences}`.
+- `metadata_gaps`: structured missing/fallback metadata entries when present.
+- `warnings`: non-blocking structured warnings (e.g. `license_missing`) when present.
 - `wrote`, `written`: write outcome and persisted paths.
 
 ---

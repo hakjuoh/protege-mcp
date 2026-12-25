@@ -106,8 +106,15 @@ final class ProjectPolicyScaffold {
         byte[] metadataBytes;
         byte[] previewHtmlBytes = null;
         if (snapshot != null) {
+            io.github.hakjuoh.protege_mcp.core.crate.FileDigest rootDigest = null;
+            try {
+                rootDigest = io.github.hakjuoh.protege_mcp.core.crate.FileDigest.compute(document);
+            } catch (java.io.IOException unreadable) {
+                // Leave digest absent when the document cannot be hashed at scaffold time.
+            }
             io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.GeneratedCrate generated =
-                    snapshotCrate(snapshot, projectId, rootArtifact, version, effectiveFallback);
+                    snapshotCrate(snapshot, projectId, rootArtifact, version, effectiveFallback,
+                            rootDigest);
             metadataBytes = generated.metadataJson().getBytes(StandardCharsets.UTF_8);
             previewHtmlBytes = generated.previewHtml().getBytes(StandardCharsets.UTF_8);
         } else {
@@ -182,7 +189,8 @@ final class ProjectPolicyScaffold {
             String projectId, String rootArtifact) {
         return snapshotCrate(snapshot, projectId, rootArtifact,
                 io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1,
-                io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback.none())
+                io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback.none(),
+                null)
                 .metadataJson().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -190,13 +198,15 @@ final class ProjectPolicyScaffold {
             snapshotCrate(io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot snapshot,
                     String projectId, String rootArtifact,
                     io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion version,
-                    io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback fallback) {
+                    io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback fallback,
+                    io.github.hakjuoh.protege_mcp.core.crate.FileDigest rootDigest) {
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.Options options =
                 new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.Options(
                         projectId, rootArtifact, mediaType(rootArtifact),
                         LocalDate.now(ZoneOffset.UTC).toString(), null, null, null,
                         List.of(), null, null, version,
-                        null, null,
+                        rootDigest == null ? null : rootDigest.bytes(),
+                        rootDigest == null ? null : rootDigest.sha256(),
                         io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion());
         return io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.generate(
                 snapshot, options, fallback, List.of());

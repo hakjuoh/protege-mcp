@@ -103,6 +103,12 @@ final class ProjectQcTools {
                         policyEffects, stageMaps);
             }
             policyEffects.putInto(result);
+            io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.CachedQcRecord cached =
+                    io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
+                            .fromStrictQcMap(result, java.time.Instant.now());
+            if (cached != null) {
+                ctx.sessionQcCache().put(policy.projectRoot(), live.activeOntologyIri(), cached);
+            }
             return Tools.ok(config.obfuscate
                     ? QcReportObfuscator.obfuscateProjectQcResult(result)
                     : result);
@@ -111,6 +117,38 @@ final class ProjectQcTools {
                     e.getMessage());
             return Tools.ok(obfuscate ? QcReportObfuscator.obfuscateProjectQcResult(err) : err);
         }
+    }
+
+    /**
+     * Execute strict project QC against an already-loaded (possibly bootstrap-tolerant) policy
+     * for {@code generate_project_crate(qc_mode="run")}, caching the fresh record in the session
+     * QC cache. Throws {@link IllegalArgumentException} on configuration/precondition errors.
+     */
+    static io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.CachedQcRecord runForCrate(
+            ToolContext ctx, ProjectPolicy policy) {
+        ProjectPolicyTools.PolicyContext live = ctx.access().compute(ProjectPolicyTools::capture);
+        if (policy == null || !policy.loaded() || policy.projectRoot() == null) {
+            throw new IllegalArgumentException("A loaded project policy with a project root is required to run QC.");
+        }
+        if (live.activeOntologyIri() == null) {
+            throw new IllegalArgumentException("The active ontology has no ontology IRI, so project QC cannot run.");
+        }
+        if (!policy.valid()) {
+            throw new IllegalArgumentException("Project policy is invalid: " + policy.issues());
+        }
+        QcRunConfig config = config(policy, live, Map.of());
+        QcSuiteExecution execution = QcSuiteTools.execute(ctx, config);
+        Map<String, Object> result = QcGate.strictResult(execution, config.requiredStages,
+                config.failOn, policy.pluginVersion(), policy.digest(), true);
+        enforceImportIntegrity(policy, execution, result);
+        io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.CachedQcRecord record =
+                io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
+                        .fromStrictQcMap(result, java.time.Instant.now());
+        if (record == null) {
+            throw new IllegalStateException("Project QC completed without validation snapshot fingerprints.");
+        }
+        ctx.sessionQcCache().put(policy.projectRoot(), live.activeOntologyIri(), record);
+        return record;
     }
 
     /**

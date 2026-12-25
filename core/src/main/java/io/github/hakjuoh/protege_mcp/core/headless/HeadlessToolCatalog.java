@@ -180,17 +180,32 @@ public final class HeadlessToolCatalog {
                 objectSchema(Map.of(
                         "dry_run", bool("When true (default), report the target without writing."),
                         "output", path("Optional project-relative output file.")), List.of())));
+        Map<String, Object> crateProps = new LinkedHashMap<>();
+        crateProps.put("write", bool("When true, write ro-crate-metadata.json and preview HTML "
+                + "under the project root (default false)."));
+        crateProps.put("root_artifact", path("Optional root artifact override."));
+        crateProps.put("created_at", Map.of("type", "string", "maxLength", 128,
+                "description", "Optional ISO-8601 UTC creation timestamp."));
+        crateProps.put("description", Map.of("type", "string", "maxLength", 16384,
+                "description", "Optional RO-Crate root description (written only to the crate, "
+                        + "never modifies ontology or policy files)."));
+        crateProps.put("module_descriptions", Map.of("type", "object",
+                "additionalProperties", Map.of("type", "string", "maxLength", 16384),
+                "description", "Optional map of bound ontology IRI to RO-Crate description."));
+        crateProps.put("override_descriptions", bool("When true, caller description and "
+                + "module_descriptions take precedence over ontology/policy header descriptions "
+                + "(default false)."));
+        crateProps.put("qc_mode", Map.of("type", "string", "enum", List.of("auto", "run", "skip"),
+                "description", "QC handling mode: 'auto' (default) reuses fresh session QC or "
+                        + "pauses with qc_decision_required=true when absent/stale; 'run' runs "
+                        + "project QC and embeds verified evidence; 'skip' emits pmcp:qcStatus='not_run'."));
         definitions.add(definition("generate_project_crate",
                 "Generate a project RO-Crate preview from the active ontology and fixed policy. "
                         + "Preview by default; write=true persists the crate under the project root "
-                        + "after self-validation. Requires interoperability.ro_crate opt-in.",
-                objectSchema(Map.of(
-                        "write", bool("When true, write ro-crate-metadata.json and preview HTML "
-                                + "under the project root (default false)."),
-                        "root_artifact", path("Optional root artifact override."),
-                        "created_at", Map.of("type", "string", "maxLength", 128,
-                                "description", "Optional ISO-8601 UTC creation timestamp.")),
-                        List.of())));
+                        + "after self-validation. Supports RO-Crate-layer descriptions, multi-ontology "
+                        + "bound files and import DAG, and session QC reuse via qc_mode. Requires "
+                        + "interoperability.ro_crate opt-in.",
+                objectSchema(crateProps, List.of())));
         for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
             definitions.add(parityDefinition(parityTool));
         }
