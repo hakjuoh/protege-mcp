@@ -121,7 +121,7 @@ class ProjectPolicyEditorServiceTest {
         StarterPreview starter = ProjectPolicyEditorService.previewStarter(
                 policyPath, ontology, iri, reasoners, "HermiT", "proj-1");
         String interopDraft = starter.yaml() + "\ninteroperability:\n"
-                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
                 + "  root_artifact: ontology.ttl\n"
                 + "  metadata:\n"
                 + "    path: ro-crate-metadata.json\n"

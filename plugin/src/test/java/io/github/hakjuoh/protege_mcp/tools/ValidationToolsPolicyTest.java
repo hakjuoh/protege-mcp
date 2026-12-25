@@ -52,7 +52,7 @@ class ValidationToolsPolicyTest {
                       documents:
                         - ont.owl
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ont.owl
                   metadata:
                     format: ro-crate-1.1

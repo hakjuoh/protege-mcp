@@ -270,8 +270,8 @@ class HeadlessAuthoringAndBridgeParityTest {
                   "@context": "https://w3id.org/ro/crate/1.1/context",
                   "@graph": [
                     {"@id": "ro-crate-metadata.json", "@type": "CreativeWork", "about": {"@id": "./"}, "conformsTo": {"@id": "https://w3id.org/ro/crate/1.1"}},
-                    {"@id": "./", "@type": "Dataset", "name": "Parity", "description": "Parity", "datePublished": "2026-12-09", "license": "https://creativecommons.org/licenses/by/4.0/", "identifier": "parity", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
-                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/", "@type": "CreativeWork", "name": "Profile"},
+                    {"@id": "./", "@type": "Dataset", "name": "Parity", "description": "Parity", "datePublished": "2026-12-09", "license": "https://creativecommons.org/licenses/by/4.0/", "identifier": "parity", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
+                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9", "@type": "CreativeWork", "name": "Profile"},
                     {"@id": "ontology.ttl", "@type": "File", "encodingFormat": "text/turtle", "about": {"@id": "https://example.org/ont"}},
                     {"@id": "https://example.org/ont", "@type": "Dataset", "conformsTo": {"@id": "https://www.w3.org/TR/owl2-overview/"}}
                   ]
@@ -283,7 +283,7 @@ class HeadlessAuthoringAndBridgeParityTest {
                 project_id: parity
                 root_ontology: https://example.org/ont
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata:
                     format: ro-crate-1.1

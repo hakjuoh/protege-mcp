@@ -31,11 +31,18 @@ final class CliSupport {
 
     static final class Options {
         final Map<String, String> values = new LinkedHashMap<>();
+        final Map<String, java.util.List<String>> multiValues = new LinkedHashMap<>();
         final Set<String> flags = new LinkedHashSet<>();
     }
 
     /** Parse {@code --key value} options and boolean flags after the command word (args[0]). */
     static Options parse(String[] args, Set<String> valueKeys, Set<String> boolFlags) {
+        return parse(args, valueKeys, Set.of(), boolFlags);
+    }
+
+    /** Parse single-value, repeatable multi-value, and boolean options after args[0]. */
+    static Options parse(String[] args, Set<String> valueKeys, Set<String> multiValueKeys,
+            Set<String> boolFlags) {
         Options opts = new Options();
         int i = 1;
         while (i < args.length) {
@@ -52,6 +59,13 @@ final class CliSupport {
                 if (opts.values.put(arg, args[i + 1]) != null) {
                     throw new IllegalArgumentException("repeated option " + arg);
                 }
+                i += 2;
+            } else if (multiValueKeys.contains(arg)) {
+                if (i + 1 >= args.length) {
+                    throw new IllegalArgumentException("missing value for " + arg);
+                }
+                opts.multiValues.computeIfAbsent(arg, k -> new java.util.ArrayList<>())
+                        .add(args[i + 1]);
                 i += 2;
             } else {
                 throw new IllegalArgumentException("unexpected argument: " + arg);
@@ -90,7 +104,7 @@ final class CliSupport {
                 "  protege-mcp-cli validate-policy --project FILE [--no-network] [--no-external]",
                 "  protege-mcp-cli validate --project FILE [--format json|markdown|junit|sarif] [--no-network] [--no-external]",
                 "  protege-mcp-cli release --project FILE [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]",
-                "  protege-mcp-cli crate generate --project FILE --ontology FILE [--created-at UTC] [--write] [--no-network] [--no-external]",
+                "  protege-mcp-cli crate generate --project FILE --ontology FILE [--created-at UTC] [--description TEXT] [--attach FILE]... [--archive FILE] [--archive-format zip|bagit-zip] [--qc skip|run] [--write] [--no-network] [--no-external]",
                 "  protege-mcp-cli diff --left LEFT --right RIGHT [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]",
                 "  protege-mcp-cli template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]",
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]",

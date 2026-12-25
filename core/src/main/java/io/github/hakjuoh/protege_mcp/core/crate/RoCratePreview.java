@@ -85,6 +85,34 @@ public final class RoCratePreview {
         if (mapped.contactPointEntity() != null) {
             html.append("<tr><th>Contact</th><td>").append(renderContactPoint(mapped.contactPointEntity())).append("</td></tr>\n");
         }
+        if (mapped.doiEntity() != null && mapped.doiEntity().get("url") instanceof String doiUrl) {
+            String doiVal = mapped.doiEntity().get("value") instanceof String v ? v : doiUrl;
+            html.append("<tr><th>DOI</th><td><a href=\"").append(esc(doiUrl)).append("\">")
+                    .append(esc(doiVal)).append("</a></td></tr>\n");
+        }
+        if (!mapped.maintainerEntities().isEmpty()) {
+            html.append("<tr><th>Maintainers</th><td>")
+                    .append(esc(summarizeList(entityDisplayNames(mapped.maintainerEntities()), 12)))
+                    .append("</td></tr>\n");
+        }
+        if (!mapped.funderEntities().isEmpty()) {
+            html.append("<tr><th>Funders</th><td>")
+                    .append(esc(summarizeList(entityDisplayNames(mapped.funderEntities()), 12)))
+                    .append("</td></tr>\n");
+        }
+        if (!mapped.citationValues().isEmpty()) {
+            html.append("<tr><th>Citations</th><td>")
+                    .append(renderCitations(mapped.citationValues(), mapped.citationEntities()))
+                    .append("</td></tr>\n");
+        }
+        if (!mapped.isBasedOn().isEmpty()) {
+            html.append("<tr><th>Based on</th><td>")
+                    .append(esc(summarizeList(mapped.isBasedOn(), 8))).append("</td></tr>\n");
+        }
+        if (!mapped.sameAs().isEmpty()) {
+            html.append("<tr><th>Same as</th><td>")
+                    .append(esc(summarizeList(mapped.sameAs(), 8))).append("</td></tr>\n");
+        }
         if (publisherNames != null && !publisherNames.isEmpty()) {
             html.append("<tr><th>Publisher</th><td>").append(esc(String.join(", ", publisherNames))).append("</td></tr>\n");
         }
@@ -269,6 +297,42 @@ public final class RoCratePreview {
             return "<a href=\"" + esc(url) + "\">" + esc(name != null ? name : url) + "</a>";
         }
         return esc(name != null ? name : contact.get("@id"));
+    }
+
+    private static List<String> entityDisplayNames(List<Map<String, Object>> entities) {
+        List<String> names = new java.util.ArrayList<>();
+        for (Map<String, Object> entity : entities) {
+            Object name = entity.get("name");
+            Object id = entity.get("@id");
+            if (name instanceof String s && !s.isBlank()) {
+                names.add(s);
+            } else if (id instanceof String s && !s.isBlank()) {
+                names.add(s);
+            }
+        }
+        return names;
+    }
+
+    private static String renderCitations(List<Object> values, List<Map<String, Object>> entities) {
+        Map<String, Map<String, Object>> byId = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> entity : entities) {
+            byId.put(String.valueOf(entity.get("@id")), entity);
+        }
+        List<String> parts = new java.util.ArrayList<>();
+        for (Object value : values) {
+            if (value instanceof Map<?, ?> ref && ref.get("@id") instanceof String id) {
+                Map<String, Object> ent = byId.get(id);
+                String label = ent != null && ent.get("name") instanceof String n && !n.isBlank() ? n : id;
+                String href = ent != null && ent.get("url") instanceof String u ? u
+                        : (id.startsWith("http://") || id.startsWith("https://") ? id : null);
+                parts.add(href != null
+                        ? "<a href=\"" + esc(href) + "\">" + esc(label) + "</a>"
+                        : esc(label));
+            } else {
+                parts.add(esc(value));
+            }
+        }
+        return String.join("; ", parts);
     }
 
     private static String summarizeList(List<String> items, int maxShown) {

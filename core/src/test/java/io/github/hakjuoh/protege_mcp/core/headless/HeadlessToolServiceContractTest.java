@@ -58,8 +58,8 @@ class HeadlessToolServiceContractTest {
             Files.writeString(project.resolve("ro-crate-metadata.json"), """
                     {"@context":"https://w3id.org/ro/crate/1.1/context","@graph":[
                       {"@id":"ro-crate-metadata.json","@type":"CreativeWork","about":{"@id":"./"},"conformsTo":{"@id":"https://w3id.org/ro/crate/1.1"}},
-                      {"@id":"./","@type":"Dataset","name":"Headless policy test","description":"Headless policy migration contract fixture.","datePublished":"2026-07-20","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"headless-policy","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
-                      {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/","@type":"CreativeWork","name":"Ontology project profile"},
+                      {"@id":"./","@type":"Dataset","name":"Headless policy test","description":"Headless policy migration contract fixture.","datePublished":"2026-07-20","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"headless-policy","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
+                      {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9","@type":"CreativeWork","name":"Ontology project profile"},
                       {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle","about":{"@id":"https://example.org/ontology"}},
                       {"@id":"https://example.org/ontology","@type":"Dataset","conformsTo":{"@id":"https://www.w3.org/TR/owl2-overview/"}}
                     ]}
@@ -69,7 +69,7 @@ class HeadlessToolServiceContractTest {
                     project_id: headless-policy
                     root_ontology: https://example.org/ontology
                     interoperability:
-                      profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                      profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                       root_artifact: ontology.ttl
                       metadata:
                         path: ro-crate-metadata.json
@@ -611,8 +611,8 @@ class HeadlessToolServiceContractTest {
         Files.writeString(root.resolve("ro-crate-metadata.json"), """
                 {"@context":"https://w3id.org/ro/crate/1.1/context","@graph":[
                   {"@id":"ro-crate-metadata.json","@type":"CreativeWork","about":{"@id":"./"},"conformsTo":{"@id":"https://w3id.org/ro/crate/1.1"}},
-                  {"@id":"./","@type":"Dataset","name":"Mapping test","description":"Governed SSSOM round-trip fixture.","datePublished":"2026-07-21","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"mapping-test","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
-                  {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/","@type":"CreativeWork","name":"Ontology project profile"},
+                  {"@id":"./","@type":"Dataset","name":"Mapping test","description":"Governed SSSOM round-trip fixture.","datePublished":"2026-07-21","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"mapping-test","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
+                  {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9","@type":"CreativeWork","name":"Ontology project profile"},
                   {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle","about":{"@id":"https://example.org/ontology"}},
                   {"@id":"https://example.org/ontology","@type":"Dataset","conformsTo":{"@id":"https://www.w3.org/TR/owl2-overview/"}}
                 ]}
@@ -626,7 +626,7 @@ class HeadlessToolServiceContractTest {
                 prefixes:
                   skos: http://www.w3.org/2004/02/skos/core#
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   additional_profiles: []
                   root_artifact: ontology.ttl
                   metadata:

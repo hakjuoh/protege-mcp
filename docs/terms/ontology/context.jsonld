@@ -1,0 +1,7 @@
+{
+  "@context": {
+    "pmcp": "https://hakjuoh.github.io/protege-mcp/terms/ontology#",
+    "wfrun": "https://w3id.org/ro/terms/workflow-run#",
+    "owl": "http://www.w3.org/2002/07/owl#"
+  }
+}

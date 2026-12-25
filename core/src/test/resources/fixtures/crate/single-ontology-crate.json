@@ -1,6 +1,6 @@
 {
   "@context" : [ "https://w3id.org/ro/crate/1.1/context", {
-    "pmcp" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#",
+    "pmcp" : "https://hakjuoh.github.io/protege-mcp/terms/ontology#",
     "wfrun" : "https://w3id.org/ro/terms/workflow-run#",
     "owl" : "http://www.w3.org/2002/07/owl#"
   } ],
@@ -20,9 +20,11 @@
     "description" : "Ontology project rooted at https://example.org/ont/root.",
     "datePublished" : "2026-12-23",
     "version" : "https://example.org/ont/root/1.0.0",
-    "identifier" : "root-project",
+    "identifier" : {
+      "@id" : "#project-identifier"
+    },
     "conformsTo" : {
-      "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
+      "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"
     },
     "hasPart" : [ {
       "@id" : "ontology.ttl"
@@ -39,9 +41,16 @@
       "@id" : "#creator-3416080523"
     }
   }, {
-    "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+    "@id" : "#project-identifier",
+    "@type" : "PropertyValue",
+    "propertyID" : "project_id",
+    "name" : "project_id",
+    "value" : "root-project"
+  }, {
+    "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
     "@type" : "CreativeWork",
-    "name" : "Protégé MCP ontology project profile"
+    "name" : "Ontology Project RO-Crate Profile",
+    "version" : "0.9.0"
   }, {
     "@id" : "https://www.w3.org/TR/owl2-overview/",
     "@type" : "CreativeWork",

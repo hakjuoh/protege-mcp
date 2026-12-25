@@ -204,7 +204,7 @@ class HeadlessReleaseServiceTest {
                 + "project_id: headless-release-service-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
-                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
                 + "  ro_crate: true\n" + "  additional_profiles: []\n"
                 + "  root_artifact: root.ttl\n"
                 + "  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}\n"
@@ -223,7 +223,7 @@ class HeadlessReleaseServiceTest {
     }
 
     private void writeCrate() throws IOException {
-        String profile = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/";
+        String profile = "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9";
         List<Object> graph = new ArrayList<>();
         graph.add(entity("ro-crate-metadata.json", "CreativeWork", "about", ref("./"),
                 "conformsTo", ref("https://w3id.org/ro/crate/1.1")));

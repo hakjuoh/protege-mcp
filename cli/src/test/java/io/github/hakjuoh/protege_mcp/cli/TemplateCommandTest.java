@@ -237,7 +237,7 @@ class TemplateCommandTest {
                 project_id: %s
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -256,9 +256,9 @@ class TemplateCommandTest {
                     {"@id":"./","@type":"Dataset","name":"Template CLI project",
                      "description":"Template command test project.","datePublished":"2026-07-15",
                      "license":"https://www.apache.org/licenses/LICENSE-2.0","identifier":"%s",
-                     "conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},
+                     "conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"},
                      "mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
-                    {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                    {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                      "@type":["CreativeWork","Profile"],"name":"Protégé MCP project profile"},
                     {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle",
                      "about":{"@id":"https://example.org/root"}},

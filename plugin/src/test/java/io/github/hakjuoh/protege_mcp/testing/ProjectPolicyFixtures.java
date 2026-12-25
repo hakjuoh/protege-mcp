@@ -18,7 +18,7 @@ public final class ProjectPolicyFixtures {
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String PROFILE =
-            "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/";
+            "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9";
     private static final String OWL2 = "https://www.w3.org/TR/owl2-overview/";
 
     private ProjectPolicyFixtures() {

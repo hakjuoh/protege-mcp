@@ -199,12 +199,25 @@ public final class HeadlessToolCatalog {
                 "description", "QC handling mode: 'auto' (default) reuses fresh session QC or "
                         + "pauses with qc_decision_required=true when absent/stale; 'run' runs "
                         + "project QC and embeds verified evidence; 'skip' emits pmcp:qcStatus='not_run'."));
+        crateProps.put("attached_files", Map.of("type", "array", "items", Map.of("type", "string"),
+                "description", "Optional non-ontology project-relative file paths (e.g., README.md, "
+                        + "SHACL shapes, CQ files, SSSOM mappings, docs) to include as File Data Entities."));
+        crateProps.put("metadata", Map.of("type", "object", "additionalProperties", true,
+                "description", "Optional RO-Crate-layer metadata overrides (license, version, keywords, "
+                        + "url, contact_point, doi, publisher, maintainer, citation, funder, is_based_on, "
+                        + "same_as) without modifying ontology or policy files."));
+        crateProps.put("archive_path", path("Optional project-relative output .zip path for packaging "
+                + "the generated RO-Crate when write=true."));
+        crateProps.put("archive_format", Map.of("type", "string", "enum", List.of("zip", "bagit-zip"),
+                "description", "Archive layout when archive_path is set: 'zip' (default) or "
+                        + "'bagit-zip' (RFC 8493 BagIt RO-Crate)."));
         definitions.add(definition("generate_project_crate",
                 "Generate a project RO-Crate preview from the active ontology and fixed policy. "
                         + "Preview by default; write=true persists the crate under the project root "
-                        + "after self-validation. Supports RO-Crate-layer descriptions, multi-ontology "
-                        + "bound files and import DAG, and session QC reuse via qc_mode. Requires "
-                        + "interoperability.ro_crate opt-in.",
+                        + "after self-validation (and optionally writes a ZIP or BagIt-ZIP archive). "
+                        + "Supports RO-Crate-layer descriptions, attached non-ontology files, academic "
+                        + "metadata overrides, multi-ontology bound files and import DAG, and session "
+                        + "QC reuse via qc_mode. Requires interoperability.ro_crate opt-in.",
                 objectSchema(crateProps, List.of())));
         for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
             definitions.add(parityDefinition(parityTool));

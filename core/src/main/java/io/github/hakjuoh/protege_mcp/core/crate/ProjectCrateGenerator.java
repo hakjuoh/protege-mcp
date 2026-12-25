@@ -42,6 +42,7 @@ public final class ProjectCrateGenerator {
     public static final String PREVIEW_FILE = "ro-crate-preview.html";
     public static final String TOOL_ID = "https://github.com/hakjuoh/protege-mcp";
     public static final String QC_ACTION_ID = "#qc-action";
+    public static final String PROJECT_IDENTIFIER_ID = "#project-identifier";
     // Extension properties are emitted in compact prefix:local form, bound by the
     // fixed prefix map appended to @context (see RoCrateOntologyExtension.PREFIX_MAP);
     // full-IRI property keys would be rejected by external validators as unexpected
@@ -210,7 +211,7 @@ public final class ProjectCrateGenerator {
         }
     }
 
-    /** Default media type for a root artifact by file extension; null when unknown. */
+    /** Default media type for a crate file by extension; null when unknown. */
     public static String defaultMediaType(String artifact) {
         if (artifact == null) return null;
         String lower = artifact.toLowerCase(java.util.Locale.ROOT);
@@ -219,6 +220,20 @@ public final class ProjectCrateGenerator {
         if (lower.endsWith(".jsonld")) return "application/ld+json";
         if (lower.endsWith(".nt")) return "application/n-triples";
         if (lower.endsWith(".nq")) return "application/n-quads";
+        if (lower.endsWith(".md") || lower.endsWith(".markdown")) return "text/markdown";
+        if (lower.endsWith(".txt") || lower.endsWith(".kif")) return "text/plain";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".yaml") || lower.endsWith(".yml")) return "application/yaml";
+        if (lower.endsWith(".csv")) return "text/csv";
+        if (lower.endsWith(".tsv")) return "text/tab-separated-values";
+        if (lower.endsWith(".rq") || lower.endsWith(".sparql")) return "application/sparql-query";
+        if (lower.endsWith(".xml")) return "application/xml";
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".zip")) return "application/zip";
         return null;
     }
 
@@ -417,7 +432,30 @@ public final class ProjectCrateGenerator {
             root.put("keywords", mapped.keywords().size() == 1
                     ? mapped.keywords().get(0) : mapped.keywords());
         }
-        root.put("identifier", options.projectId());
+        List<Map<String, Object>> identifierRefs = new ArrayList<>();
+        identifierRefs.add(ref(PROJECT_IDENTIFIER_ID));
+        if (mapped.doiEntity() != null) {
+            identifierRefs.add(ref(String.valueOf(mapped.doiEntity().get("@id"))));
+        }
+        root.put("identifier", identifierRefs.size() == 1 ? identifierRefs.get(0) : identifierRefs);
+        if (!mapped.citationValues().isEmpty()) {
+            root.put("citation", mapped.citationValues().size() == 1
+                    ? mapped.citationValues().get(0) : mapped.citationValues());
+        }
+        if (!mapped.funderEntities().isEmpty()) {
+            putAgentRefs(root, "funder", mapped.funderEntities());
+        }
+        if (!mapped.grantEntities().isEmpty()) {
+            putAgentRefs(root, "funding", mapped.grantEntities());
+        }
+        if (!mapped.isBasedOn().isEmpty()) {
+            root.put("isBasedOn", mapped.isBasedOn().size() == 1
+                    ? mapped.isBasedOn().get(0) : mapped.isBasedOn());
+        }
+        if (!mapped.sameAs().isEmpty()) {
+            root.put("sameAs", mapped.sameAs().size() == 1
+                    ? mapped.sameAs().get(0) : mapped.sameAs());
+        }
         List<Map<String, Object>> conforms = new ArrayList<>();
         conforms.add(ref(options.profileIri()));
         for (String extra : options.additionalProfiles()) {
@@ -457,11 +495,26 @@ public final class ProjectCrateGenerator {
         root.put(RoCrateOntologyExtension.SNAPSHOT_HASH_KEY, hash);
         graph.add(root);
 
+        Map<String, Object> projectIdentifierEntity = new LinkedHashMap<>();
+        projectIdentifierEntity.put("@id", PROJECT_IDENTIFIER_ID);
+        projectIdentifierEntity.put("@type", "PropertyValue");
+        projectIdentifierEntity.put("propertyID", "project_id");
+        projectIdentifierEntity.put("name", "project_id");
+        projectIdentifierEntity.put("value", options.projectId());
+        graph.add(projectIdentifierEntity);
+        if (mapped.doiEntity() != null) {
+            graph.add(mapped.doiEntity());
+        }
+
         Map<String, Object> profileEntity = new LinkedHashMap<>();
         profileEntity.put("@id", options.profileIri());
         profileEntity.put("@type", version.formalProfiles() ? List.of("CreativeWork", "Profile")
                 : "CreativeWork");
-        profileEntity.put("name", "Protégé MCP ontology project profile");
+        profileEntity.put("name", profileDisplayName(options.profileIri()));
+        String profileVersion = profileVersion(options.profileIri());
+        if (profileVersion != null) {
+            profileEntity.put("version", profileVersion);
+        }
         graph.add(profileEntity);
         for (String extra : options.additionalProfiles()) {
             Map<String, Object> extraEntity = new LinkedHashMap<>();
@@ -583,6 +636,7 @@ public final class ProjectCrateGenerator {
         putAgentRefs(root, "author", effectiveRootAuthors);
         putAgentRefs(root, "contributor", effectiveRootContributors);
         putAgentRefs(root, "publisher", effectiveRootPublishers);
+        putAgentRefs(root, "maintainer", mapped.maintainerEntities());
         if (mapped.contactPointEntity() != null) {
             String contactId = String.valueOf(mapped.contactPointEntity().get("@id"));
             root.put("contactPoint", ref(contactId));
@@ -701,6 +755,31 @@ public final class ProjectCrateGenerator {
                 graph.add(publisher);
             }
         }
+        for (Map<String, Object> maintainer : mapped.maintainerEntities()) {
+            if (emittedContextualIds.add(String.valueOf(maintainer.get("@id")))) {
+                graph.add(maintainer);
+            }
+        }
+        for (Map<String, Object> affiliation : mapped.affiliationEntities()) {
+            if (emittedContextualIds.add(String.valueOf(affiliation.get("@id")))) {
+                graph.add(affiliation);
+            }
+        }
+        for (Map<String, Object> citation : mapped.citationEntities()) {
+            if (emittedContextualIds.add(String.valueOf(citation.get("@id")))) {
+                graph.add(citation);
+            }
+        }
+        for (Map<String, Object> funder : mapped.funderEntities()) {
+            if (emittedContextualIds.add(String.valueOf(funder.get("@id")))) {
+                graph.add(funder);
+            }
+        }
+        for (Map<String, Object> grant : mapped.grantEntities()) {
+            if (emittedContextualIds.add(String.valueOf(grant.get("@id")))) {
+                graph.add(grant);
+            }
+        }
         if (mapped.licenseEntity() != null
                 && emittedContextualIds.add(String.valueOf(mapped.licenseEntity().get("@id")))) {
             graph.add(mapped.licenseEntity());
@@ -732,6 +811,11 @@ public final class ProjectCrateGenerator {
         results.add(ref(options.rootArtifact()));
         for (String boundPath : boundFilePaths) {
             results.add(ref(boundPath));
+        }
+        for (AttachedFile file : attached == null ? List.<AttachedFile>of() : attached) {
+            if (!options.rootArtifact().equals(file.path()) && !boundFilePaths.contains(file.path())) {
+                results.add(ref(file.path()));
+            }
         }
         results.add(ref(PREVIEW_FILE));
         results.add(ref(rootOntologyId));
@@ -1234,6 +1318,26 @@ public final class ProjectCrateGenerator {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("could not render project crate", e);
         }
+    }
+
+    private static String profileDisplayName(String profileIri) {
+        if (ProjectInteroperability.PROFILE_IRI.equals(profileIri)) {
+            return ProjectInteroperability.PROFILE_NAME;
+        }
+        if (ProjectInteroperability.RELEASE_PROFILE.equals(profileIri)) {
+            return ProjectInteroperability.RELEASE_PROFILE_NAME;
+        }
+        return profileIri;
+    }
+
+    private static String profileVersion(String profileIri) {
+        if (ProjectInteroperability.PROFILE_IRI.equals(profileIri)) {
+            return ProjectInteroperability.PROFILE_VERSION;
+        }
+        if (ProjectInteroperability.RELEASE_PROFILE.equals(profileIri)) {
+            return ProjectInteroperability.RELEASE_PROFILE_VERSION;
+        }
+        return null;
     }
 
     private static Map<String, Object> ref(String id) {

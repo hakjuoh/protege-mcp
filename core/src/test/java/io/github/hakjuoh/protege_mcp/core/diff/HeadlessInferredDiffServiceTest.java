@@ -63,9 +63,9 @@ class HeadlessInferredDiffServiceTest {
                         + "\"name\":\"Diff test\",\"description\":\"Diff test\","
                         + "\"datePublished\":\"2026-07-19\",\"license\":\"https://opensource.org/licenses/MIT\","
                         + "\"identifier\":\"hdiff-test\","
-                        + "\"conformsTo\":[{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\"}],"
+                        + "\"conformsTo\":[{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\"}],"
                         + "\"mainEntity\":{\"@id\":\"root.ttl\"},\"hasPart\":{\"@id\":\"root.ttl\"}},"
-                        + "{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\","
+                        + "{\"@id\":\"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\","
                         + "\"@type\":\"CreativeWork\",\"name\":\"Profile\"},"
                         + "{\"@id\":\"root.ttl\",\"@type\":\"File\",\"encodingFormat\":\"text/turtle\","
                         + "\"about\":{\"@id\":\"https://example.org/hdiff\"}},"
@@ -81,7 +81,7 @@ class HeadlessInferredDiffServiceTest {
                 project_id: hdiff-test
                 root_ontology: https://example.org/hdiff
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: root.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}

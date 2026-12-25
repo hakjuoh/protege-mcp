@@ -64,7 +64,7 @@ class TestSuiteServiceTest {
                       "identifier": "test-suites-demo",
                       "name": "test", "description": "test",
                       "datePublished": "2026-01-01", "license": "MIT",
-                      "conformsTo": { "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/" },
+                      "conformsTo": { "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9" },
                       "mainEntity": { "@id": "ontology.ttl" },
                       "hasPart": [ { "@id": "ontology.ttl" } ] },
                     { "@id": "ontology.ttl", "@type": "File",
@@ -73,7 +73,7 @@ class TestSuiteServiceTest {
                     { "@id": "https://example.org/ont", "@type": "Dataset",
                       "name": "Test Ontology",
                       "conformsTo": { "@id": "https://www.w3.org/TR/owl2-overview/" } },
-                    { "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                    { "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                       "@type": ["CreativeWork", "Profile"],
                       "name": "Protege MCP Project v1" }
                   ]
@@ -87,7 +87,7 @@ class TestSuiteServiceTest {
                 root_ontology: https://example.org/ont
                 project_root: .
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata:
                     path: ro-crate-metadata.json

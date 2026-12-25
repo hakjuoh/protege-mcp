@@ -189,7 +189,7 @@ class ProjectPolicyGovernedSchemaTest {
         policy.put("project_id", "v2-test");
         policy.put("root_ontology", "https://example.org/ontology");
         policy.put("interoperability", Map.of(
-                "profile", "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                "profile", "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                 "root_artifact", "ontology.ttl",
                 "metadata", Map.of("path", "ro-crate-metadata.json", "format", "ro-crate-1.1"),
                 "canonicalization", Map.of("algorithm", "RDFC-1.0", "hash", "SHA-256",

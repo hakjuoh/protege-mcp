@@ -1233,6 +1233,13 @@ public final class HeadlessToolService {
             throw new IllegalArgumentException("qc_mode must be one of 'auto', 'run', or 'skip'");
         }
         Map<String, String> moduleDescriptions = parseStringMap(args, "module_descriptions");
+        List<String> attachedFiles = parseStringList(args, "attached_files");
+        Map<String, Object> metadataOverrides = parseObjectMap(args, "metadata");
+        String archivePathArg = string(args, "archive_path");
+        String archiveFormatArg = archivePathArg != null
+                ? io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                        .normalizeFormat(string(args, "archive_format"))
+                : null;
 
         io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot baseSnapshot =
                 io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory.snapshot(active);
@@ -1289,10 +1296,15 @@ public final class HeadlessToolService {
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.DescriptionOverrides overrides =
                 new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.DescriptionOverrides(
                         description, moduleDescriptions, overrideDescriptions, Map.of());
+        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.GenerationOptions genOptions =
+                new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.GenerationOptions(
+                        overrides, attachedFiles,
+                        io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping
+                                .PolicyFallback.fromMetadataMap(metadataOverrides));
         io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
-                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generateWithDescriptions(
+                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generateWithOptions(
                         effectiveSnapshot, policy, null, string(args, "root_artifact"),
-                        null, string(args, "created_at"), null, Map.of(), List.of(), overrides);
+                        null, string(args, "created_at"), null, Map.of(), List.of(), genOptions);
         Map<String, Object> result = generation.toMap();
         result.put("qc_source", qcSource);
         result.put("qc_decision_required", qcDecisionRequired);
@@ -1302,7 +1314,27 @@ public final class HeadlessToolService {
             result.put("available_qc_modes", List.of("run", "skip"));
         }
         result.put("wrote", false);
-        if (write && !qcDecisionRequired) {
+        if (archivePathArg != null) {
+            java.nio.file.Path archiveTarget =
+                    io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                            .resolveArchivePath(policy.projectRoot(), archivePathArg);
+            if (write && !qcDecisionRequired) {
+                java.nio.file.Path target = policy.projectRoot().resolve(
+                        generation.crate().version().metadataFile());
+                java.util.List<java.nio.file.Path> written =
+                        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.write(
+                                generation, target);
+                var archive = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                        .writeArchive(generation, policy.projectRoot(), archiveTarget,
+                                archiveFormatArg);
+                result.put("wrote", true);
+                result.put("written", written.stream().map(java.nio.file.Path::toString).toList());
+                result.put("archive", archive.toMap());
+            } else {
+                result.put("archive_preview", Map.of("path", archiveTarget.toString(),
+                        "format", archiveFormatArg));
+            }
+        } else if (write && !qcDecisionRequired) {
             java.nio.file.Path target = policy.projectRoot().resolve(
                     generation.crate().version().metadataFile());
             java.util.List<java.nio.file.Path> written =
@@ -1312,6 +1344,36 @@ public final class HeadlessToolService {
             result.put("written", written.stream().map(java.nio.file.Path::toString).toList());
         }
         return result;
+    }
+
+    private static List<String> parseStringList(Map<String, Object> args, String key) {
+        Object raw = args.get(key);
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException(key + " must be an array of path strings");
+        }
+        List<String> out = new java.util.ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof String s) || s.isBlank()) {
+                throw new IllegalArgumentException(key + " entries must be non-blank strings");
+            }
+            out.add(s.trim());
+        }
+        return List.copyOf(out);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> parseObjectMap(Map<String, Object> args, String key) {
+        Object raw = args.get(key);
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(key + " must be a JSON object");
+        }
+        return (Map<String, Object>) map;
     }
 
     private static Map<String, String> parseStringMap(Map<String, Object> args, String key) {

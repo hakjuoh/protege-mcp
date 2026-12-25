@@ -217,7 +217,7 @@ class HeadlessQcStageServiceTest {
         Path root = temp.resolve("root.ttl");
         Files.writeString(root, "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
                 + "<" + ROOT_IRI + "> a owl:Ontology .\n");
-        String profile = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/";
+        String profile = "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9";
         List<Object> graph = List.of(
                 Map.of("@id", "ro-crate-metadata.json", "@type", "CreativeWork",
                         "about", Map.of("@id", "./"), "conformsTo",

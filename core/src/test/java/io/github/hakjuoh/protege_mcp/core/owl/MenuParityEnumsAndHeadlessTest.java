@@ -130,8 +130,8 @@ class MenuParityEnumsAndHeadlessTest {
             Files.writeString(root.resolve("ro-crate-metadata.json"), """
                     {"@context":"https://w3id.org/ro/crate/1.1/context","@graph":[
                       {"@id":"ro-crate-metadata.json","@type":"CreativeWork","about":{"@id":"./"},"conformsTo":{"@id":"https://w3id.org/ro/crate/1.1"}},
-                      {"@id":"./","@type":"Dataset","name":"Headless menu parity","description":"Test","datePublished":"2026-12-01","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"menu-parity","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
-                      {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/","@type":"CreativeWork","name":"Ontology project profile"},
+                      {"@id":"./","@type":"Dataset","name":"Headless menu parity","description":"Test","datePublished":"2026-12-01","license":{"@id":"https://www.apache.org/licenses/LICENSE-2.0"},"identifier":"menu-parity","conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"},"mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
+                      {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9","@type":"CreativeWork","name":"Ontology project profile"},
                       {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle","about":{"@id":"https://example.org/ontology"}},
                       {"@id":"https://example.org/ontology","@type":"Dataset","conformsTo":{"@id":"https://www.w3.org/TR/owl2-overview/"}}
                     ]}
@@ -142,7 +142,7 @@ class MenuParityEnumsAndHeadlessTest {
                     root_ontology: https://example.org/ontology
                     project_root: .
                     interoperability:
-                      profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                      profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                       additional_profiles: []
                       root_artifact: ontology.ttl
                       metadata:

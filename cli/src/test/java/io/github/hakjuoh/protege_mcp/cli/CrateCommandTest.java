@@ -80,7 +80,7 @@ class CrateCommandTest {
                 + "project_id: cli-crate-test\n"
                 + "root_ontology: " + ROOT_IRI + "\n"
                 + "interoperability:\n"
-                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
                 + "  ro_crate: " + optedIn + "\n"
                 + "  additional_profiles: []\n"
                 + "  root_artifact: root.ttl\n"

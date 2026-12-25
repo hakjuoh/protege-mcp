@@ -15,12 +15,12 @@
       "datePublished": "2026-12-08",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "identifier": "eval-ontoaxiom",
-      "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"}],
+      "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"}],
       "mainEntity": {"@id": "ontology.ttl"},
       "hasPart": [{"@id": "ontology.ttl"}]
     },
     {
-      "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+      "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
       "@type": "CreativeWork",
       "name": "Protégé MCP project profile"
     },

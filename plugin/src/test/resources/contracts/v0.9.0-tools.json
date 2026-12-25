@@ -62833,12 +62833,28 @@
       "readOnlyHint" : false,
       "title" : "Generate Project Crate"
     },
-    "description" : "Generate a content-describing project-v1 RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, bound module File entities and inter-module import DAG, annotation-derived title/description/license/creator, optional RO-Crate-layer descriptions (never modifying ontology or policy files), explicit Pre-QC/Post-QC status (reusing fresh session QC under qc_mode='auto' or pausing with qc_decision_required=true when absent/stale), and self-validation. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files after self-validation unless qc_decision_required=true. Requires interoperability.ro_crate: true in the project policy.",
+    "description" : "Generate a content-describing ontology-project RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, bound module File entities and inter-module import DAG, optional non-ontology attached project files, annotation-derived and academic FAIR metadata (including optional RO-Crate-layer descriptions and metadata overrides without modifying ontology or policy files), explicit Pre-QC/Post-QC status (reusing fresh session QC under qc_mode='auto' or pausing with qc_decision_required=true when absent/stale), self-validation, and optional ZIP or BagIt-ZIP packaging. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files (and optional archive) after self-validation unless qc_decision_required=true. Requires interoperability.ro_crate: true in the project policy.",
     "documented_result_fields" : [ "valid", "opt_in", "qc_status", "qc_source", "qc_decision_required", "snapshot_hash", "metadata", "drift", "metadata_gaps", "warnings", "wrote", "written" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "archive_format" : {
+          "description" : "Archive layout when archive_path is set: 'zip' (default, standard RO-Crate ZIP) or 'bagit-zip' (RFC 8493 BagIt RO-Crate ZIP).",
+          "enum" : [ "zip", "bagit-zip" ],
+          "type" : "string"
+        },
+        "archive_path" : {
+          "description" : "Optional project-relative output .zip path for packaging the generated RO-Crate when write=true.",
+          "type" : "string"
+        },
+        "attached_files" : {
+          "description" : "Optional non-ontology project-relative file paths (e.g., README.md, SHACL shapes, CQ files, SSSOM mappings, docs) to include as File Data Entities in the generated RO-Crate.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
         "created_at" : {
           "description" : "ISO-8601 UTC timestamp stamped as datePublished. Defaults to today (UTC).",
           "type" : "string"
@@ -62846,6 +62862,11 @@
         "description" : {
           "description" : "Optional RO-Crate root description. Applies only to the generated RO-Crate and never edits ontology or policy files.",
           "type" : "string"
+        },
+        "metadata" : {
+          "additionalProperties" : true,
+          "description" : "Optional RO-Crate-layer metadata overrides (license, version, keywords, url, contact_point, doi, publisher, maintainer, citation, funder, is_based_on, same_as). Applies only to the generated RO-Crate and never edits ontology or policy files.",
+          "type" : "object"
         },
         "module_descriptions" : {
           "additionalProperties" : {
@@ -62872,7 +62893,7 @@
           "type" : "string"
         },
         "write" : {
-          "description" : "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html after self-validation (paused when qc_decision_required=true).",
+          "description" : "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html (and optional archive) after self-validation (paused when qc_decision_required=true).",
           "type" : "boolean"
         }
       },

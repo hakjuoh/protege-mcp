@@ -105,7 +105,7 @@ class MainTest {
                 project_id: cli-test
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -138,7 +138,7 @@ class MainTest {
                 project_id: cli-v2
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -167,7 +167,7 @@ class MainTest {
                 project_id: cli-newline
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -191,7 +191,7 @@ class MainTest {
                 project_id: cli-policy-restrictions
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -432,7 +432,7 @@ class MainTest {
                 project_id: cli-reasoner-unnamed
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -459,7 +459,7 @@ class MainTest {
                 project_id: cli-reasoner-named
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -488,7 +488,7 @@ class MainTest {
                 project_id: cli-invalid
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -541,7 +541,7 @@ class MainTest {
                     filesystem:
                       allow_external_paths: true
                     interoperability:
-                      profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                      profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                       root_artifact: ontology.ttl
                       metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                       canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -577,7 +577,7 @@ class MainTest {
                     filesystem:
                       allow_external_paths: true
                     interoperability:
-                      profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                      profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                       root_artifact: ontology.ttl
                       metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                       canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -817,7 +817,7 @@ class MainTest {
                 project_id: cli-validate-invalid
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -863,7 +863,7 @@ class MainTest {
                 project_id: cli-validate
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -910,7 +910,7 @@ class MainTest {
                 project_id: cli-fmt
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -946,7 +946,7 @@ class MainTest {
                 project_id: cli-rules
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1001,7 +1001,7 @@ class MainTest {
                 project_id: cli-rule-budget
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1054,7 +1054,7 @@ class MainTest {
                 project_id: cli-gate-fail
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1076,7 +1076,7 @@ class MainTest {
                 project_id: cli-gate-error
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1105,7 +1105,7 @@ class MainTest {
                 project_id: cli-nonet
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1162,7 +1162,7 @@ class MainTest {
                 project_id: cli-template-test
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1203,7 +1203,7 @@ class MainTest {
                 project_id: cli-parse-failure
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1260,7 +1260,7 @@ class MainTest {
                 project_id: diff-cli
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
@@ -1323,9 +1323,9 @@ class MainTest {
                      "datePublished":"2026-07-15",
                      "license":"https://www.apache.org/licenses/LICENSE-2.0",
                      "identifier":"%s",
-                     "conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"},
+                     "conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"},
                      "mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
-                    {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                    {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                      "@type":["CreativeWork","Profile"],"name":"Prot\u00e9g\u00e9 MCP project profile"},
                     {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle",
                      "about":{"@id":"https://example.org/root"}},
@@ -1365,7 +1365,7 @@ class MainTest {
                 project_id: cli-obf
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata:
                     format: ro-crate-1.3
@@ -1450,7 +1450,7 @@ class MainTest {
                 project_id: cli-multi-out
                 root_ontology: https://example.org/root
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}

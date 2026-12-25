@@ -193,7 +193,7 @@ class WriteProjectPolicyTest {
 
         Map<String, Object> result = structured(call(ctx,
                 Map.of("patch", Map.of("interoperability", Map.of(
-                        "profile", "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                        "profile", "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                         "ro_crate", true,
                         "additional_profiles", List.of(),
                         "root_artifact", "ontology.ttl",
@@ -478,7 +478,7 @@ class WriteProjectPolicyTest {
                 + "project_id: my-project\n"
                 + "root_ontology: https://example.org/project\n"
                 + "interoperability:\n"
-                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
                 + "  ro_crate: true\n"
                 + "  additional_profiles: []\n"
                 + "  root_artifact: ontology.ttl\n"
@@ -616,7 +616,7 @@ class WriteProjectPolicyTest {
                 + "project_id: my-project\n"
                 + "root_ontology: https://example.org/project\n"
                 + "interoperability:\n"
-                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
                 + "  ro_crate: true\n"
                 + "  additional_profiles: []\n"
                 + "  root_artifact: ontology.ttl\n"
@@ -646,8 +646,8 @@ class WriteProjectPolicyTest {
         // write must report metadata_created=false.
         String preExisting = "{\"@context\": \"https://w3id.org/ro/crate/1.1/context\", \"@graph\": ["
                 + "{\"@id\": \"ro-crate-metadata.json\", \"@type\": \"CreativeWork\", \"about\": {\"@id\": \"./\"}, \"conformsTo\": {\"@id\": \"https://w3id.org/ro/crate/1.1\"}},"
-                + "{\"@id\": \"./\", \"@type\": \"Dataset\", \"name\": \"my-project ontology project\", \"description\": \"Pre-existing.\", \"datePublished\": \"2026-12-23\", \"identifier\": \"my-project\", \"conformsTo\": {\"@id\": \"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\"}, \"mainEntity\": {\"@id\": \"ontology.ttl\"}, \"hasPart\": {\"@id\": \"ontology.ttl\"}},"
-                + "{\"@id\": \"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\", \"@type\": \"CreativeWork\", \"name\": \"Protégé MCP ontology project profile\"},"
+                + "{\"@id\": \"./\", \"@type\": \"Dataset\", \"name\": \"my-project ontology project\", \"description\": \"Pre-existing.\", \"datePublished\": \"2026-12-23\", \"identifier\": \"my-project\", \"conformsTo\": {\"@id\": \"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\"}, \"mainEntity\": {\"@id\": \"ontology.ttl\"}, \"hasPart\": {\"@id\": \"ontology.ttl\"}},"
+                + "{\"@id\": \"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\", \"@type\": \"CreativeWork\", \"name\": \"Protégé MCP ontology project profile\"},"
                 + "{\"@id\": \"ontology.ttl\", \"@type\": \"File\", \"encodingFormat\": \"text/turtle\", \"about\": {\"@id\": \"https://example.org/project\"}},"
                 + "{\"@id\": \"https://example.org/project\", \"@type\": \"Dataset\", \"conformsTo\": {\"@id\": \"https://www.w3.org/TR/owl2-overview/\"}}]}\n";
         Files.writeString(manifest, preExisting);
@@ -672,7 +672,7 @@ class WriteProjectPolicyTest {
                 Map.of("patch", Map.of(
                         "project_id", "patched-custom-id",
                         "interoperability", Map.of(
-                                "profile", "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                                "profile", "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                                 "ro_crate", true,
                                 "additional_profiles", List.of(),
                                 "root_artifact", "ontology.ttl",
@@ -691,7 +691,7 @@ class WriteProjectPolicyTest {
                 "policy-supplied license must suppress license_missing crate_warnings");
         String manifest = Files.readString(temp.resolve("ro-crate-metadata.json"));
         assertTrue(manifest.contains("https://w3id.org/ro/crate/1.2/context"), manifest);
-        assertTrue(manifest.contains("\"identifier\" : \"patched-custom-id\""), manifest);
+        assertTrue(manifest.contains("\"value\" : \"patched-custom-id\""), manifest);
         assertTrue(manifest.contains("https://www.apache.org/licenses/LICENSE-2.0"), manifest);
     }
 

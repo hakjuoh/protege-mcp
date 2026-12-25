@@ -46,10 +46,13 @@ final class CliCrateCommand {
         if (args.length < 2 || !"generate".equals(args[1])) {
             throw new IllegalArgumentException(
                     "usage: crate generate --project FILE --ontology FILE [--created-at UTC] "
-                            + "[--description TEXT] [--qc skip|run] [--write]");
+                            + "[--description TEXT] [--attach FILE]... [--archive FILE] "
+                            + "[--archive-format zip|bagit-zip] [--qc skip|run] [--write]");
         }
         CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
-                Set.of("--project", "--ontology", "--created-at", "--description", "--qc"),
+                Set.of("--project", "--ontology", "--created-at", "--description", "--qc",
+                        "--archive", "--archive-format"),
+                Set.of("--attach"),
                 Set.of("--write", "--no-network", "--no-external"));
         Path policyPath = Path.of(CliSupport.required(opts, "--project"));
         Path ontologyPath = Path.of(CliSupport.required(opts, "--ontology"));
@@ -57,6 +60,12 @@ final class CliCrateCommand {
         if (!"skip".equals(qcMode) && !"run".equals(qcMode)) {
             throw new IllegalArgumentException("--qc must be 'skip' or 'run' (got '" + qcMode + "')");
         }
+        String archiveArg = opts.values.get("--archive");
+        String archiveFormat = archiveArg != null
+                ? io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                        .normalizeFormat(opts.values.get("--archive-format"))
+                : null;
+        List<String> attachedFiles = opts.multiValues.getOrDefault("--attach", List.of());
         // Bootstrap-tolerant: the manifest this command creates may not exist yet.
         ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
                 policyPath, null, null, null, true);
@@ -119,14 +128,37 @@ final class CliCrateCommand {
         ProjectCrateGenerator.DescriptionOverrides overrides =
                 new ProjectCrateGenerator.DescriptionOverrides(
                         opts.values.get("--description"), Map.of(), false, Map.of());
-        ProjectCrateService.Generation generation = ProjectCrateService.generateWithDescriptions(
+        ProjectCrateService.GenerationOptions genOptions =
+                new ProjectCrateService.GenerationOptions(
+                        overrides, attachedFiles,
+                        io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping
+                                .PolicyFallback.none());
+        ProjectCrateService.Generation generation = ProjectCrateService.generateWithOptions(
                 snapshot, policy, null, null, null, opts.values.get("--created-at"),
-                null, artifactDigests, List.of(), overrides);
+                null, artifactDigests, List.of(), genOptions);
         Map<String, Object> result = generation.toMap();
         result.put("scope", "crate");
         result.put("qc_source", "run".equals(qcMode) ? "executed" : "skipped");
         result.put("wrote", false);
-        if (opts.flags.contains("--write")) {
+        if (archiveArg != null) {
+            if (policy.projectRoot() == null) {
+                throw new IllegalStateException("cannot archive crate: policy has no project root");
+            }
+            Path archiveTarget = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                    .resolveArchivePath(policy.projectRoot(), archiveArg);
+            if (opts.flags.contains("--write")) {
+                Path target = policy.projectRoot().resolve(generation.crate().version().metadataFile());
+                List<Path> written = ProjectCrateService.write(generation, target);
+                var archive = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                        .writeArchive(generation, policy.projectRoot(), archiveTarget, archiveFormat);
+                result.put("wrote", true);
+                result.put("written", written.stream().map(Path::toString).toList());
+                result.put("archive", archive.toMap());
+            } else {
+                result.put("archive_preview", Map.of("path", archiveTarget.toString(),
+                        "format", archiveFormat));
+            }
+        } else if (opts.flags.contains("--write")) {
             if (policy.projectRoot() == null) {
                 throw new IllegalStateException("cannot write crate: policy has no project root");
             }

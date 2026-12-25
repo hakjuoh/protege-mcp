@@ -4,7 +4,7 @@ root_ontology: https://example.org/conformance
 project_root: .
 
 interoperability:
-  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
   ro_crate: true
   additional_profiles: []
   root_artifact: ontology.ttl

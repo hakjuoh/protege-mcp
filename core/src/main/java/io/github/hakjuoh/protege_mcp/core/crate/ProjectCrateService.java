@@ -109,6 +109,31 @@ public final class ProjectCrateService {
     }
 
     /**
+     * Optional RO-Crate-layer inputs beyond descriptions: non-ontology project files to attach
+     * as {@code File} Data Entities and RO-Crate-layer metadata overrides (never mutating
+     * ontology or policy files).
+     */
+    public record GenerationOptions(
+            ProjectCrateGenerator.DescriptionOverrides descriptions,
+            List<String> attachedFiles,
+            CrateMetadataMapping.PolicyFallback metadataOverrides) {
+
+        public GenerationOptions {
+            descriptions = descriptions == null
+                    ? ProjectCrateGenerator.DescriptionOverrides.none() : descriptions;
+            attachedFiles = attachedFiles == null ? List.of() : List.copyOf(attachedFiles);
+            metadataOverrides = metadataOverrides == null
+                    ? CrateMetadataMapping.PolicyFallback.none() : metadataOverrides;
+        }
+
+        public static GenerationOptions ofDescriptions(
+                ProjectCrateGenerator.DescriptionOverrides descriptions) {
+            return new GenerationOptions(descriptions, List.of(),
+                    CrateMetadataMapping.PolicyFallback.none());
+        }
+    }
+
+    /**
      * Full generation entrypoint supporting streaming {@link FileDigest}s, bound module File
      * entities (no artificial count cap — bounded only by OS file access limits), and
      * RO-Crate-layer description overrides with automatic preservation of previously authored
@@ -120,9 +145,27 @@ public final class ProjectCrateService {
             Map<String, FileDigest> artifactDigestsByPath,
             List<OntologySnapshot> extraSnapshots,
             ProjectCrateGenerator.DescriptionOverrides callerOverrides) throws IOException {
+        return generateWithOptions(snapshot, policy, projectId, rootArtifact, rootMediaType,
+                datePublished, metadataPath, artifactDigestsByPath, extraSnapshots,
+                GenerationOptions.ofDescriptions(callerOverrides));
+    }
+
+    /**
+     * Full generation entrypoint with attached non-ontology project files and optional
+     * RO-Crate-layer metadata overrides.
+     */
+    public static Generation generateWithOptions(OntologySnapshot snapshot,
+            ProjectPolicy policy, String projectId, String rootArtifact, String rootMediaType,
+            String datePublished, Path metadataPath,
+            Map<String, FileDigest> artifactDigestsByPath,
+            List<OntologySnapshot> extraSnapshots,
+            GenerationOptions genOptions) throws IOException {
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
         }
+        GenerationOptions resolvedOpts = genOptions == null
+                ? GenerationOptions.ofDescriptions(null) : genOptions;
+        ProjectCrateGenerator.DescriptionOverrides callerOverrides = resolvedOpts.descriptions();
         String id = policy != null && policy.loaded()
                 ? string(policy.effective().get("project_id")) : projectId;
         String artifact = policy != null && policy.loaded()
@@ -142,7 +185,8 @@ public final class ProjectCrateService {
                 ? io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.V1_1
                 : io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion.fromFormat(format);
         boolean optIn = crateOptIn(policy);
-        CrateMetadataMapping.PolicyFallback fallback = policyFallback(policy);
+        CrateMetadataMapping.PolicyFallback fallback = CrateMetadataMapping.PolicyFallback.merge(
+                policyFallback(policy), resolvedOpts.metadataOverrides());
 
         Map<String, FileDigest> digests = new LinkedHashMap<>();
         if (artifactDigestsByPath != null) {
@@ -182,6 +226,12 @@ public final class ProjectCrateService {
             }
         }
 
+        List<ProjectCrateGenerator.AttachedFile> attachedFiles = resolveAttachedFiles(
+                policy, artifact, expectedBoundFilePaths, resolvedOpts.attachedFiles(), digests);
+        for (ProjectCrateGenerator.AttachedFile attached : attachedFiles) {
+            expectedBoundFilePaths.add(attached.path());
+        }
+
         Path target = metadataPath != null ? metadataPath
                 : policy != null && policy.projectRoot() != null
                         ? policy.projectRoot().resolve(version.metadataFile()) : null;
@@ -202,7 +252,7 @@ public final class ProjectCrateService {
                 rootDigest == null ? null : rootDigest.sha256(),
                 io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion());
         ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generateBound(
-                snapshot, options, fallback, List.of(), boundOntologies, effectiveOverrides);
+                snapshot, options, fallback, attachedFiles, boundOntologies, effectiveOverrides);
         RoCrateValidationResult validation = validate(generated);
         CrateDrift.DriftReport drift = target == null
                 ? new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of())
@@ -249,6 +299,59 @@ public final class ProjectCrateService {
         } catch (RuntimeException invalid) {
             return false;
         }
+    }
+
+    /** Resolve non-ontology attached files from policy and caller args with strict containment. */
+    private static List<ProjectCrateGenerator.AttachedFile> resolveAttachedFiles(
+            ProjectPolicy policy, String rootArtifact, Set<String> boundPaths,
+            List<String> callerAttached, Map<String, FileDigest> digests) throws IOException {
+        Set<String> requested = new LinkedHashSet<>();
+        if (policy != null && policy.loaded()) {
+            requested.addAll(io.github.hakjuoh.protege_mcp.contracts.JsonMaps.rawStrings(
+                    map(policy.effective().get("interoperability")).get("attached_files")));
+        }
+        if (callerAttached != null) {
+            for (String path : callerAttached) {
+                if (path != null && !path.isBlank()) {
+                    requested.add(path.trim());
+                }
+            }
+        }
+        if (requested.isEmpty()) {
+            return List.of();
+        }
+        if (policy == null || policy.projectRoot() == null) {
+            throw new IOException("attached_files require a project root");
+        }
+        Path projectRoot = policy.projectRoot().toAbsolutePath().normalize();
+        List<ProjectCrateGenerator.AttachedFile> attached = new ArrayList<>();
+        for (String relative : requested) {
+            if (relative.equals(rootArtifact) || boundPaths.contains(relative)
+                    || ProjectCrateGenerator.PREVIEW_FILE.equals(relative)
+                    || "ro-crate-metadata.json".equals(relative)
+                    || "ro-crate-metadata.jsonld".equals(relative)) {
+                continue;
+            }
+            if (!isRelativePath(relative)) {
+                throw new IOException("attached file is not a project-relative path: " + relative);
+            }
+            Path file = projectRoot.resolve(relative).normalize();
+            if (!file.startsWith(projectRoot)) {
+                throw new IOException("attached file escapes the project root: " + relative);
+            }
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("attached file is not a regular file: " + relative);
+            }
+            FileDigest digest = FileDigest.compute(file);
+            digests.put(relative, digest);
+            String mediaType = ProjectCrateGenerator.defaultMediaType(relative);
+            attached.add(new ProjectCrateGenerator.AttachedFile(
+                    relative,
+                    mediaType != null ? mediaType : "application/octet-stream",
+                    digest.sha256(),
+                    digest.bytes()));
+        }
+        return attached;
     }
 
     /** First documents of {@code workspace.ontologies} bindings, excluding the root artifact. */

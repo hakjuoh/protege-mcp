@@ -63,8 +63,8 @@ def run_oracle_check(cli_jar: Path, sssom_bin: str, sssom_java_bin: str | None) 
                 "@context": "https://w3id.org/ro/crate/1.1/context",
                 "@graph": [
                     {"@id": "ro-crate-metadata.json", "@type": "CreativeWork", "about": {"@id": "./"}, "conformsTo": {"@id": "https://w3id.org/ro/crate/1.1"}},
-                    {"@id": "./", "@type": "Dataset", "name": "Oracle", "description": "SSSOM oracle", "datePublished": "2026-12-09", "license": "https://creativecommons.org/licenses/by/4.0/", "identifier": "sssom-oracle", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
-                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/", "@type": "CreativeWork", "name": "Profile"},
+                    {"@id": "./", "@type": "Dataset", "name": "Oracle", "description": "SSSOM oracle", "datePublished": "2026-12-09", "license": "https://creativecommons.org/licenses/by/4.0/", "identifier": "sssom-oracle", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
+                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9", "@type": "CreativeWork", "name": "Profile"},
                     {"@id": "ontology.ttl", "@type": "File", "encodingFormat": "text/turtle", "about": {"@id": "https://example.org/ont"}},
                     {"@id": "https://example.org/ont", "@type": "Dataset", "conformsTo": {"@id": "https://www.w3.org/TR/owl2-overview/"}},
                 ],
@@ -77,7 +77,7 @@ def run_oracle_check(cli_jar: Path, sssom_bin: str, sssom_java_bin: str | None) 
             "project_id: sssom-oracle\n"
             "root_ontology: https://example.org/ont\n"
             "interoperability:\n"
-            "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+            "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
             "  root_artifact: ontology.ttl\n"
             "  metadata:\n"
             "    format: ro-crate-1.1\n"

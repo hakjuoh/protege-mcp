@@ -79,12 +79,18 @@ public final class CrateTools {
     private static CallToolResult generate(ToolContext ctx, McpSyncServerExchange ex,
             String policyPathArg, String rootArtifactArg, String createdArg, boolean write,
             String descriptionArg, Map<String, String> moduleDescriptions,
-            boolean overrideDescriptions, String qcMode) {
+            boolean overrideDescriptions, String qcMode, List<String> attachedFiles,
+            Map<String, Object> metadataOverridesMap, String archivePathArg,
+            String archiveFormatArg) {
         try {
             if (!"auto".equals(qcMode) && !"run".equals(qcMode) && !"skip".equals(qcMode)) {
                 return Tools.error("qc_mode must be one of 'auto', 'run', or 'skip' (got '"
                         + qcMode + "').");
             }
+            String archiveFormat = archivePathArg != null
+                    ? io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                            .normalizeFormat(archiveFormatArg)
+                    : null;
             DirectAccessPolicy.Rules rules = policyPathArg != null
                     ? DirectAccessPolicy.resolve(ctx, ex, policyPathArg)
                     : DirectAccessPolicy.resolve(ctx, ex);
@@ -180,10 +186,16 @@ public final class CrateTools {
             ProjectCrateGenerator.DescriptionOverrides overrides =
                     new ProjectCrateGenerator.DescriptionOverrides(
                             descriptionArg, moduleDescriptions, overrideDescriptions, Map.of());
+            ProjectCrateService.GenerationOptions genOptions =
+                    new ProjectCrateService.GenerationOptions(
+                            overrides,
+                            attachedFiles,
+                            io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping
+                                    .PolicyFallback.fromMetadataMap(metadataOverridesMap));
             ProjectCrateService.Generation generation =
-                    ProjectCrateService.generateWithDescriptions(
+                    ProjectCrateService.generateWithOptions(
                             effectiveSnapshot, policy, projectId, rootArtifactArg, null,
-                            createdArg, null, artifactDigests, List.of(), overrides);
+                            createdArg, null, artifactDigests, List.of(), genOptions);
 
             Map<String, Object> out = generation.toMap();
             out.put("qc_source", qcSource);
@@ -194,7 +206,24 @@ public final class CrateTools {
                 out.put("available_qc_modes", List.of("run", "skip"));
             }
             out.put("wrote", false);
-            if (write && !qcDecisionRequired) {
+            if (archivePathArg != null) {
+                Path archiveTarget = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                        .resolveArchivePath(policy.projectRoot(), archivePathArg);
+                if (write && !qcDecisionRequired) {
+                    Path target = policy.projectRoot().resolve(
+                            generation.crate().version().metadataFile());
+                    List<Path> written = ProjectCrateService.write(generation, target);
+                    var archive = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
+                            .writeArchive(generation, policy.projectRoot(), archiveTarget,
+                                    archiveFormat);
+                    out.put("wrote", true);
+                    out.put("written", written.stream().map(Path::toString).toList());
+                    out.put("archive", archive.toMap());
+                } else {
+                    out.put("archive_preview", Map.of("path", archiveTarget.toString(),
+                            "format", archiveFormat));
+                }
+            } else if (write && !qcDecisionRequired) {
                 Path target = policy.projectRoot().resolve(
                         generation.crate().version().metadataFile());
                 List<Path> written = ProjectCrateService.write(generation, target);
@@ -226,6 +255,36 @@ public final class CrateTools {
         return out;
     }
 
+    private static List<String> parseStringList(Map<String, Object> args, String key) {
+        Object raw = args.get(key);
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException(key + " must be an array of project-relative path strings.");
+        }
+        List<String> out = new java.util.ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof String s) || s.isBlank()) {
+                throw new IllegalArgumentException(key + " entries must be non-blank path strings.");
+            }
+            out.add(s.trim());
+        }
+        return List.copyOf(out);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> parseObjectMap(Map<String, Object> args, String key) {
+        Object raw = args.get(key);
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(key + " must be a JSON object.");
+        }
+        return (Map<String, Object>) map;
+    }
+
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("generate_project_crate", (ex, req) -> {
             Map<String, Object> a = Tools.args(req);
@@ -239,14 +298,21 @@ public final class CrateTools {
             if (qcMode == null) {
                 qcMode = "auto";
             }
+            String archivePathArg = Tools.optString(a, "archive_path");
+            String archiveFormatArg = Tools.optString(a, "archive_format");
             final Map<String, String> moduleDescriptions;
+            final List<String> attachedFiles;
+            final Map<String, Object> metadataOverrides;
             try {
                 moduleDescriptions = parseStringMap(a, "module_descriptions");
+                attachedFiles = parseStringList(a, "attached_files");
+                metadataOverrides = parseObjectMap(a, "metadata");
             } catch (IllegalArgumentException invalid) {
                 return Tools.error(invalid.getMessage());
             }
             return generate(ctx, ex, policyPathArg, rootArtifactArg, createdArg, write,
-                    descriptionArg, moduleDescriptions, overrideDescriptions, qcMode);
+                    descriptionArg, moduleDescriptions, overrideDescriptions, qcMode,
+                    attachedFiles, metadataOverrides, archivePathArg, archiveFormatArg);
         });
     }
 }

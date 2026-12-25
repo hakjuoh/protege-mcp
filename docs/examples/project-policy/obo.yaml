@@ -5,7 +5,7 @@ root_ontology: http://purl.obolibrary.org/obo/example.owl
 project_root: .
 
 interoperability:
-  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
   additional_profiles: []
   root_artifact: example-edit.owl
   metadata:

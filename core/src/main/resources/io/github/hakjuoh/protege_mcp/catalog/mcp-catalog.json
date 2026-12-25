@@ -4814,7 +4814,7 @@
     },
     {
       "name": "generate_project_crate",
-      "description": "Generate a content-describing project-v1 RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, bound module File entities and inter-module import DAG, annotation-derived title/description/license/creator, optional RO-Crate-layer descriptions (never modifying ontology or policy files), explicit Pre-QC/Post-QC status (reusing fresh session QC under qc_mode='auto' or pausing with qc_decision_required=true when absent/stale), and self-validation. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files after self-validation unless qc_decision_required=true. Requires interoperability.ro_crate: true in the project policy.",
+      "description": "Generate a content-describing ontology-project RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, bound module File entities and inter-module import DAG, optional non-ontology attached project files, annotation-derived and academic FAIR metadata (including optional RO-Crate-layer descriptions and metadata overrides without modifying ontology or policy files), explicit Pre-QC/Post-QC status (reusing fresh session QC under qc_mode='auto' or pausing with qc_decision_required=true when absent/stale), self-validation, and optional ZIP or BagIt-ZIP packaging. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files (and optional archive) after self-validation unless qc_decision_required=true. Requires interoperability.ro_crate: true in the project policy.",
       "annotations": {
         "title": "Generate Project Crate",
         "readOnlyHint": false,
@@ -4861,9 +4861,33 @@
             ],
             "description": "QC handling mode: 'auto' (default) reuses a fresh session QC verdict matching semantic, closure, and policy fingerprints, or pauses with qc_decision_required=true (without writing) when absent or stale; 'run' executes project QC and embeds verified evidence plus #qc-action; 'skip' emits pmcp:qcStatus='not_run' without running QC."
           },
+          "attached_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional non-ontology project-relative file paths (e.g., README.md, SHACL shapes, CQ files, SSSOM mappings, docs) to include as File Data Entities in the generated RO-Crate."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Optional RO-Crate-layer metadata overrides (license, version, keywords, url, contact_point, doi, publisher, maintainer, citation, funder, is_based_on, same_as). Applies only to the generated RO-Crate and never edits ontology or policy files."
+          },
+          "archive_path": {
+            "type": "string",
+            "description": "Optional project-relative output .zip path for packaging the generated RO-Crate when write=true."
+          },
+          "archive_format": {
+            "type": "string",
+            "enum": [
+              "zip",
+              "bagit-zip"
+            ],
+            "description": "Archive layout when archive_path is set: 'zip' (default, standard RO-Crate ZIP) or 'bagit-zip' (RFC 8493 BagIt RO-Crate ZIP)."
+          },
           "write": {
             "type": "boolean",
-            "description": "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html after self-validation (paused when qc_decision_required=true)."
+            "description": "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html (and optional archive) after self-validation (paused when qc_decision_required=true)."
           }
         },
         "additionalProperties": false

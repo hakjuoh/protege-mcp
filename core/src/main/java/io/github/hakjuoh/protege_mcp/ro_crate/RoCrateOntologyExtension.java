@@ -18,15 +18,16 @@ import java.util.Map;
  */
 public final class RoCrateOntologyExtension {
 
-    /** Prefix of the project-v1 extension vocabulary. */
+    /** Prefix of the ontology RO-Crate extension vocabulary. */
     public static final String PMCP_PREFIX = "pmcp";
     /** Prefix of the workflow-run vocabulary used for file digests. */
     public static final String WFRUN_PREFIX = "wfrun";
     /** Prefix of the OWL vocabulary used for {@code versionInfo}. */
     public static final String OWL_PREFIX = "owl";
 
+    /** Version-free namespace of the ontology RO-Crate extension vocabulary. */
     public static final String NAMESPACE =
-            "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#";
+            "https://hakjuoh.github.io/protege-mcp/terms/ontology#";
     /** Namespace of the workflow-run vocabulary, bound by the {@code wfrun} prefix. */
     public static final String WFRUN_NAMESPACE = "https://w3id.org/ro/terms/workflow-run#";
     /** Namespace of the OWL vocabulary, bound by the {@code owl} prefix. */

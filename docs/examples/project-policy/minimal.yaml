@@ -7,7 +7,7 @@ project_root: .
 # RO-Crate 1.1 is the broad-compatibility default. Policies may explicitly select
 # ro-crate-1.0, 1.2, or 1.3 with that version's normative metadata filename.
 interoperability:
-  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
   additional_profiles: []
   root_artifact: ontology.ttl
   metadata:

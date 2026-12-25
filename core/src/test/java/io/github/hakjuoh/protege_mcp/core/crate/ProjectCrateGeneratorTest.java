@@ -345,11 +345,13 @@ class ProjectCrateGeneratorTest {
     /** Terms present in the normative RO-Crate 1.1/1.2/1.3 contexts. */
     private static boolean isNormativeTerm(String key) {
         return switch (key) {
-            case "about", "actionStatus", "additionalType", "agent", "author", "conformsTo",
-                    "contactPoint", "contactType", "contentSize", "contributor", "creator",
-                    "datePublished", "description", "email", "encodingFormat", "endTime",
-                    "hasPart", "identifier", "instrument", "keywords", "license", "mainEntity",
-                    "name", "object", "publisher", "result", "url", "value", "version" -> true;
+            case "about", "actionStatus", "additionalType", "affiliation", "agent", "author",
+                    "citation", "conformsTo", "contactPoint", "contactType", "contentSize",
+                    "contributor", "creator", "datePublished", "description", "email",
+                    "encodingFormat", "endTime", "funder", "funding", "hasPart", "identifier",
+                    "instrument", "isBasedOn", "keywords", "license", "mainEntity", "maintainer",
+                    "name", "object", "propertyID", "publisher", "result", "sameAs", "url",
+                    "value", "version" -> true;
             default -> false;
         };
     }
@@ -846,6 +848,69 @@ class ProjectCrateGeneratorTest {
         assertTrue(crate.previewHtml().contains("https://example.org/project"));
         assertTrue(crate.previewHtml().contains("ontology, semantics"));
         assertTrue(crate.previewHtml().contains("mailto:contact@example.org"));
+    }
+
+    @Test
+    void emitsAcademicMetadataPropertyValueIdentifiersAndProfileVersion() throws Exception {
+        CrateMetadataMapping.PolicyFallback academic = CrateMetadataMapping.PolicyFallback.fromMetadataMap(Map.of(
+                "doi", "10.5281/zenodo.1234567",
+                "creator", Map.of(
+                        "@id", "https://orcid.org/0000-0001-2345-6789",
+                        "name", "Ada Lovelace",
+                        "affiliation", Map.of("@id", "https://ror.org/03f0f6041", "name", "Example University")),
+                "maintainer", Map.of("@id", "https://orcid.org/0000-0002-9876-5432", "name", "Grace Hopper"),
+                "citation", Map.of(
+                        "@id", "https://doi.org/10.1000/j.ont.2026.01",
+                        "name", "A Reference Paper on Ontology Packaging",
+                        "datePublished", "2026"),
+                "funder", List.of(
+                        Map.of("@id", "https://ror.org/021nxhr62", "name", "National Science Foundation"),
+                        Map.of("@type", "Grant", "name", "NSF Grant 12345", "identifier", "NSF-12345",
+                                "funder", Map.of("@id", "https://ror.org/021nxhr62", "name", "National Science Foundation"))),
+                "is_based_on", "https://example.org/ont/upstream",
+                "same_as", "https://github.com/example/rich-ontology"));
+
+        OntologySnapshot bare = new OntologySnapshot(ONT, VER, false, 10, 5,
+                Map.of("Class", 2), 2, 1, List.of(),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                                "Academic Ontology", "en", null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCT_DESCRIPTION,
+                                "Full academic metadata test.", "en", null)),
+                null);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(bare,
+                new ProjectCrateGenerator.Options("academic-project", "ontology.ttl", "text/turtle",
+                        "2026-12-25", null, null, null, List.of(), null, null,
+                        RoCrateVersion.V1_2),
+                academic, List.of());
+        assertCrateValid(crate);
+        JsonNode doc = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode root = entity(doc, "./");
+        assertEquals(2, root.get("identifier").size());
+        JsonNode projId = entity(doc, ProjectCrateGenerator.PROJECT_IDENTIFIER_ID);
+        assertEquals("PropertyValue", projId.get("@type").asText());
+        assertEquals("academic-project", projId.get("value").asText());
+        JsonNode doi = entity(doc, "https://doi.org/10.5281/zenodo.1234567");
+        assertEquals("PropertyValue", doi.get("@type").asText());
+        assertEquals("10.5281/zenodo.1234567", doi.get("value").asText());
+
+        JsonNode profile = entity(doc, ProjectInteroperability.PROFILE_IRI);
+        assertEquals(ProjectInteroperability.PROFILE_NAME, profile.get("name").asText());
+        assertEquals(ProjectInteroperability.PROFILE_VERSION, profile.get("version").asText());
+
+        JsonNode ada = entity(doc, "https://orcid.org/0000-0001-2345-6789");
+        assertEquals("https://ror.org/03f0f6041", ada.get("affiliation").path("@id").asText());
+        assertEquals("Organization", entity(doc, "https://ror.org/03f0f6041").get("@type").asText());
+        assertEquals("https://orcid.org/0000-0002-9876-5432", root.get("maintainer").path("@id").asText());
+        assertEquals("https://doi.org/10.1000/j.ont.2026.01", root.get("citation").path("@id").asText());
+        assertEquals("ScholarlyArticle", entity(doc, "https://doi.org/10.1000/j.ont.2026.01").get("@type").asText());
+        assertEquals("https://ror.org/021nxhr62", root.get("funder").path("@id").asText());
+        assertTrue(root.has("funding"));
+        assertEquals("https://example.org/ont/upstream", root.get("isBasedOn").asText());
+        assertEquals("https://github.com/example/rich-ontology", root.get("sameAs").asText());
+        assertTrue(crate.previewHtml().contains("10.5281/zenodo.1234567"));
+        assertTrue(crate.previewHtml().contains("A Reference Paper on Ontology Packaging"));
+        assertTrue(crate.previewHtml().contains("National Science Foundation"));
     }
 
     @Test

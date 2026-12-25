@@ -10383,7 +10383,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "filesystem:project:write", "server:admin" ]
   }, {
-    "description" : "Generate a project RO-Crate preview from the active ontology and fixed policy. Preview by default; write=true persists the crate under the project root after self-validation. Supports RO-Crate-layer descriptions, multi-ontology bound files and import DAG, and session QC reuse via qc_mode. Requires interoperability.ro_crate opt-in.",
+    "description" : "Generate a project RO-Crate preview from the active ontology and fixed policy. Preview by default; write=true persists the crate under the project root after self-validation (and optionally writes a ZIP or BagIt-ZIP archive). Supports RO-Crate-layer descriptions, attached non-ontology files, academic metadata overrides, multi-ontology bound files and import DAG, and session QC reuse via qc_mode. Requires interoperability.ro_crate opt-in.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -10418,6 +10418,24 @@
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "archive_format" : {
+          "description" : "Archive layout when archive_path is set: 'zip' (default) or 'bagit-zip' (RFC 8493 BagIt RO-Crate).",
+          "enum" : [ "zip", "bagit-zip" ],
+          "type" : "string"
+        },
+        "archive_path" : {
+          "description" : "Optional project-relative output .zip path for packaging the generated RO-Crate when write=true.",
+          "maxLength" : 4096,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "attached_files" : {
+          "description" : "Optional non-ontology project-relative file paths (e.g., README.md, SHACL shapes, CQ files, SSSOM mappings, docs) to include as File Data Entities.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
         "created_at" : {
           "description" : "Optional ISO-8601 UTC creation timestamp.",
           "maxLength" : 128,
@@ -10427,6 +10445,11 @@
           "description" : "Optional RO-Crate root description (written only to the crate, never modifies ontology or policy files).",
           "maxLength" : 16384,
           "type" : "string"
+        },
+        "metadata" : {
+          "additionalProperties" : true,
+          "description" : "Optional RO-Crate-layer metadata overrides (license, version, keywords, url, contact_point, doi, publisher, maintainer, citation, funder, is_based_on, same_as) without modifying ontology or policy files.",
+          "type" : "object"
         },
         "module_descriptions" : {
           "additionalProperties" : {

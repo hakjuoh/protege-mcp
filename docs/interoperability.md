@@ -56,7 +56,7 @@ root_ontology: https://example.org/ontology
 project_root: .
 
 interoperability:
-  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
   ro_crate: true  # explicit opt-in: generate ro-crate-metadata.json + ro-crate-preview.html
   additional_profiles: []
   root_artifact: ontology.ttl
@@ -117,13 +117,13 @@ For the policy above, a matching RO-Crate 1.1 descriptor is:
       "license": "https://spdx.org/licenses/BSD-2-Clause.html",
       "identifier": "example-ontology",
       "conformsTo": {
-        "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
+        "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"
       },
       "mainEntity": {"@id": "ontology.ttl"},
       "hasPart": {"@id": "ontology.ttl"}
     },
     {
-      "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+      "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
       "@type": "CreativeWork",
       "name": "Ontology project RO-Crate profile v1"
     },
@@ -160,7 +160,7 @@ unambiguous 1.2 or 1.3 context from an existing `ro-crate-metadata.json`; otherw
 the 1.1 defaults. It never silently rewrites a crate from one declared version to another.
 
 The complete required graph and version rules are defined by the
-[Ontology project RO-Crate profile v1](../profiles/project-v1/).
+[Ontology Project RO-Crate Profile 0.9](../profiles/ontology-project/0.9/).
 
 ## Validate and run the interoperability gate
 

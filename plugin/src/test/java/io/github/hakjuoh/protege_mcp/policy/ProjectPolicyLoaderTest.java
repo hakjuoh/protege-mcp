@@ -197,7 +197,7 @@ class ProjectPolicyLoaderTest {
                 + "project_id: default-ro-crate\n"
                 + "root_ontology: https://example.org/ontology\n"
                 + "interoperability:\n"
-                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9\n"
                 + "  root_artifact: ontology.ttl\n"
                 + "  metadata: {}\n"
                 + "  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}\n"

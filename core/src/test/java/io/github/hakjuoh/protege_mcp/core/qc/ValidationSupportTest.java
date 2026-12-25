@@ -57,10 +57,10 @@ class ValidationSupportTest {
                       "datePublished": "2026-07-19",
                       "license": "https://www.apache.org/licenses/LICENSE-2.0",
                       "identifier": "val-support",
-                      "conformsTo": [{ "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/" }],
+                      "conformsTo": [{ "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9" }],
                       "mainEntity": { "@id": "ont.ttl" },
                       "hasPart": { "@id": "ont.ttl" } },
-                    { "@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                    { "@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
                       "@type": "CreativeWork", "name": "Project profile" },
                     { "@id": "ont.ttl", "@type": "File", "encodingFormat": "text/turtle",
                       "about": { "@id": "https://example.org/ont" } },
@@ -76,7 +76,7 @@ class ValidationSupportTest {
                 project_id: val-support
                 root_ontology: https://example.org/ont
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   additional_profiles: []
                   root_artifact: ont.ttl
                   metadata:

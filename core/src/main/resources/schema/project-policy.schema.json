@@ -87,13 +87,23 @@
       "additionalProperties": false,
       "properties": {
         "profile": {
-          "description": "Fixed URI identifying the project interoperability profile version.",
-          "const": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
+          "description": "Fixed URI identifying the ontology project RO-Crate profile version.",
+          "const": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"
         },
         "ro_crate": {
           "type": "boolean",
           "description": "Explicit opt-in for RO-Crate emission. When true, a content-describing ro-crate-metadata.json (and ro-crate-preview.html) is generated from live ontology state — on demand via generate_project_crate / crate generate and inside release bundles — regardless of whether a license is known. When absent or false, no crate is written. License is SHOULD-level: a crate is emitted without a license property when no license source exists.",
           "default": false
+        },
+        "attached_files": {
+          "type": "array",
+          "description": "Optional non-ontology project-relative files (e.g., README.md, SHACL shapes, CQ files, SSSOM mappings, diagrams) to attach as File Data Entities in the generated RO-Crate.",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/safeRelativePath"
+          },
+          "uniqueItems": true,
+          "default": []
         },
         "additional_profiles": {
           "type": "array",
@@ -236,6 +246,72 @@
                     "contactType": { "type": "string" }
                   }
                 }
+              ]
+            },
+            "doi": {
+              "description": "Optional project DOI (e.g., '10.5281/zenodo.12345' or 'https://doi.org/10.5281/zenodo.12345'), emitted as a PropertyValue identifier.",
+              "type": "string"
+            },
+            "maintainer": {
+              "description": "Optional project maintainer(s): a string, an {@id}/name/affiliation object, or a list of those.",
+              "anyOf": [
+                { "type": "string" },
+                { "type": "object", "additionalProperties": true },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "object", "additionalProperties": true }
+                    ]
+                  }
+                }
+              ]
+            },
+            "citation": {
+              "description": "Optional scholarly citation(s): a DOI/URL/bibliographic string, a ScholarlyArticle object, or a list of those.",
+              "anyOf": [
+                { "type": "string" },
+                { "type": "object", "additionalProperties": true },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "object", "additionalProperties": true }
+                    ]
+                  }
+                }
+              ]
+            },
+            "funder": {
+              "description": "Optional funder Organization(s) or Grant(s): a string, an Organization/Grant object, or a list of those.",
+              "anyOf": [
+                { "type": "string" },
+                { "type": "object", "additionalProperties": true },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "object", "additionalProperties": true }
+                    ]
+                  }
+                }
+              ]
+            },
+            "is_based_on": {
+              "description": "Optional source ontology or resource IRI(s) this project is derived from.",
+              "anyOf": [
+                { "type": "string" },
+                { "type": "array", "items": { "type": "string" } }
+              ]
+            },
+            "same_as": {
+              "description": "Optional equivalent persistent URL(s) (e.g., repository or portal page).",
+              "anyOf": [
+                { "type": "string" },
+                { "type": "array", "items": { "type": "string" } }
               ]
             }
           }

@@ -21,7 +21,7 @@ class ProjectPolicyPipelineFieldsTest {
                 project_id: test-pipeline
                 root_ontology: http://example.org/ont
                 interoperability:
-                  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
                   root_artifact: ontology.ttl
                   metadata:
                     format: ro-crate-1.1
@@ -39,8 +39,8 @@ class ProjectPolicyPipelineFieldsTest {
                   "@context": "https://w3id.org/ro/crate/1.1/context",
                   "@graph": [
                     {"@id": "ro-crate-metadata.json", "@type": "CreativeWork", "about": {"@id": "./"}, "conformsTo": {"@id": "https://w3id.org/ro/crate/1.1"}},
-                    {"@id": "./", "@type": "Dataset", "name": "Test Pipeline", "description": "Test", "datePublished": "2026-12-09", "license": "https://www.apache.org/licenses/LICENSE-2.0", "identifier": "test-pipeline", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
-                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/", "@type": "CreativeWork", "name": "Profile"},
+                    {"@id": "./", "@type": "Dataset", "name": "Test Pipeline", "description": "Test", "datePublished": "2026-12-09", "license": "https://www.apache.org/licenses/LICENSE-2.0", "identifier": "test-pipeline", "conformsTo": [{"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"}], "mainEntity": {"@id": "ontology.ttl"}, "hasPart": [{"@id": "ontology.ttl"}]},
+                    {"@id": "https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9", "@type": "CreativeWork", "name": "Profile"},
                     {"@id": "ontology.ttl", "@type": "File", "encodingFormat": "text/turtle", "about": {"@id": "http://example.org/ont"}},
                     {"@id": "http://example.org/ont", "@type": "Dataset", "conformsTo": {"@id": "https://www.w3.org/TR/owl2-overview/"}}
                   ]

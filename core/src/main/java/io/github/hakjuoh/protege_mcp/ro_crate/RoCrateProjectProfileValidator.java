@@ -302,12 +302,13 @@ public final class RoCrateProjectProfileValidator {
      * declared normative context alone.
      */
     private static final Set<String> CORE_TERMS = Set.of(
-            "@vocab", "about", "actionStatus", "additionalType", "agent", "author", "conformsTo",
-            "contactPoint", "contactType", "contentSize", "contributor", "creator", "dateCreated",
-            "dateModified", "datePublished", "description", "email", "encodingFormat", "endTime",
-            "hasPart", "id", "identifier", "instrument", "keywords", "license", "mainEntity",
-            "name", "object", "provider", "publisher", "result", "type", "url", "value",
-            "version", "dct", "dc", "schema", "foaf", "prov", "xsd");
+            "@vocab", "about", "actionStatus", "additionalType", "affiliation", "agent", "author",
+            "citation", "conformsTo", "contactPoint", "contactType", "contentSize", "contributor",
+            "creator", "dateCreated", "dateModified", "datePublished", "description", "email",
+            "encodingFormat", "endTime", "funder", "funding", "hasPart", "id", "identifier",
+            "instrument", "isBasedOn", "keywords", "license", "mainEntity", "maintainer", "name",
+            "object", "propertyID", "provider", "publisher", "result", "sameAs", "type", "url",
+            "value", "version", "dct", "dc", "schema", "foaf", "prov", "xsd");
 
     private static final Pattern PREFIX_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
     /** Absolute namespace IRIs for prefix bindings must end in {@code #} or {@code /}. */
@@ -519,9 +520,9 @@ public final class RoCrateProjectProfileValidator {
             issue(issues, "root_license", "RO-Crate root license, when present, must be a "
                     + "contextual entity reference or a textual statement.");
         }
-        if (!textValues(root.get("identifier")).contains(profile.projectId())) {
+        if (!matchesProjectIdentifier(root.get("identifier"), entities, profile.projectId())) {
             issue(issues, "project_id_mismatch", "RO-Crate root identifier must equal project id '"
-                    + profile.projectId() + "'.");
+                    + profile.projectId() + "' (either directly or via a PropertyValue entity).");
         }
 
         Set<String> requiredProfiles = new LinkedHashSet<>();
@@ -1015,6 +1016,21 @@ public final class RoCrateProjectProfileValidator {
             }
         }
         return out;
+    }
+
+    private static boolean matchesProjectIdentifier(JsonNode identifier,
+            Map<String, JsonNode> entities, String projectId) {
+        if (textValues(identifier).contains(projectId)) {
+            return true;
+        }
+        for (String refId : referenceIds(identifier)) {
+            JsonNode target = entities.get(refId);
+            if (target != null && textValues(target.get("@type")).contains("PropertyValue")
+                    && projectId.equals(text(target.get("value")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<String> textValues(JsonNode value) {
