@@ -500,21 +500,10 @@ public final class ProjectCrateService {
         if (policy == null || !policy.loaded()) {
             return CrateMetadataMapping.PolicyFallback.none();
         }
-        Map<String, Object> values = new LinkedHashMap<>();
         Object metadata = map(policy.effective().get("interoperability")).get("metadata");
-        if (metadata instanceof Map<?, ?> map) {
-            if (map.get("title") instanceof String t) values.put("title", t);
-            if (map.get("description") instanceof String d) values.put("description", d);
-            Object license = map.get("license");
-            if (license instanceof String || license instanceof Map<?, ?>) {
-                values.put("license", license);
-            }
-            Object creator = map.get("creator");
-            if (creator instanceof String || creator instanceof Map<?, ?> || creator instanceof List<?>) {
-                values.put("creator", creator);
-            }
-        }
-        return new CrateMetadataMapping.PolicyFallback(values);
+        return metadata instanceof Map<?, ?> map
+                ? CrateMetadataMapping.PolicyFallback.fromMetadataMap(map)
+                : CrateMetadataMapping.PolicyFallback.none();
     }
 
     private static Map<?, ?> map(Object value) {

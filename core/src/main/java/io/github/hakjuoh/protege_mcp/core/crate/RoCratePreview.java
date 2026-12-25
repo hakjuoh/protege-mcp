@@ -73,7 +73,17 @@ public final class RoCratePreview {
         }
         html.append("<tr><th>Date published</th><td>").append(esc(options.datePublished())).append("</td></tr>\n");
         if (mapped.license() != null) {
-            html.append("<tr><th>License</th><td>").append(renderLicense(mapped.license())).append("</td></tr>\n");
+            html.append("<tr><th>License</th><td>").append(renderLicense(mapped.license(), mapped.licenseEntity())).append("</td></tr>\n");
+        }
+        if (mapped.url() != null) {
+            html.append("<tr><th>Homepage</th><td><a href=\"").append(esc(mapped.url())).append("\">")
+                    .append(esc(mapped.url())).append("</a></td></tr>\n");
+        }
+        if (!mapped.keywords().isEmpty()) {
+            html.append("<tr><th>Keywords</th><td>").append(esc(String.join(", ", mapped.keywords()))).append("</td></tr>\n");
+        }
+        if (mapped.contactPointEntity() != null) {
+            html.append("<tr><th>Contact</th><td>").append(renderContactPoint(mapped.contactPointEntity())).append("</td></tr>\n");
         }
         if (publisherNames != null && !publisherNames.isEmpty()) {
             html.append("<tr><th>Publisher</th><td>").append(esc(String.join(", ", publisherNames))).append("</td></tr>\n");
@@ -228,15 +238,37 @@ public final class RoCratePreview {
         return html.toString();
     }
 
-    private static String renderLicense(Object license) {
+    private static String renderLicense(Object license, Map<String, Object> licenseEntity) {
         if (license instanceof Map<?, ?> map && map.get("@id") instanceof String id) {
-            String label = map.get("name") instanceof String n && !n.isBlank() ? n : id;
+            String entityName = licenseEntity != null && licenseEntity.get("name") instanceof String n
+                    && !n.isBlank() ? n : null;
+            String spdx = licenseEntity != null && licenseEntity.get("identifier") instanceof String i
+                    && !i.isBlank() ? i : null;
+            String label = entityName != null ? entityName
+                    : (map.get("name") instanceof String n && !n.isBlank() ? n : id);
+            if (spdx != null && !label.contains(spdx)) {
+                label = label + " (" + spdx + ")";
+            }
             if (id.startsWith("http://") || id.startsWith("https://")) {
                 return "<a href=\"" + esc(id) + "\">" + esc(label) + "</a>";
             }
             return "<code>" + esc(label) + "</code>";
         }
         return esc(license);
+    }
+
+    private static String renderContactPoint(Map<String, Object> contact) {
+        String name = contact.get("name") instanceof String n && !n.isBlank() ? n : null;
+        String email = contact.get("email") instanceof String e && !e.isBlank() ? e : null;
+        String url = contact.get("url") instanceof String u && !u.isBlank() ? u : null;
+        if (email != null) {
+            String label = name != null && !name.equals(email) ? name + " (" + email + ")" : email;
+            return "<a href=\"mailto:" + esc(email) + "\">" + esc(label) + "</a>";
+        }
+        if (url != null) {
+            return "<a href=\"" + esc(url) + "\">" + esc(name != null ? name : url) + "</a>";
+        }
+        return esc(name != null ? name : contact.get("@id"));
     }
 
     private static String summarizeList(List<String> items, int maxShown) {

@@ -176,6 +176,67 @@
                   }
                 }
               ]
+            },
+            "publisher": {
+              "description": "Fallback crate publisher: a string, an {@id} map, or a list of those.",
+              "anyOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["@id"],
+                  "additionalProperties": true,
+                  "properties": { "@id": { "type": "string" } }
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      {
+                        "type": "object",
+                        "required": ["@id"],
+                        "additionalProperties": true,
+                        "properties": { "@id": { "type": "string" } }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "version": {
+              "description": "Fallback crate version string when the ontology lacks owl:versionInfo.",
+              "type": "string"
+            },
+            "keywords": {
+              "description": "Fallback crate keywords: a string or an array of keyword strings.",
+              "anyOf": [
+                { "type": "string" },
+                {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              ]
+            },
+            "url": {
+              "description": "Fallback project homepage URL (http or https).",
+              "type": "string"
+            },
+            "contact_point": {
+              "description": "Fallback project contact point: an email/mailto/URL string or a ContactPoint map.",
+              "anyOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "@id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "url": { "type": "string" },
+                    "contactType": { "type": "string" }
+                  }
+                }
+              ]
             }
           }
         },

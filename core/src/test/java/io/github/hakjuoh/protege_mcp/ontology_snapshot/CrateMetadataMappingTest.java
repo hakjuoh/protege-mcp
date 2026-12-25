@@ -45,10 +45,54 @@ class CrateMetadataMappingTest {
                                 "name", "Creative Commons Attribution 4.0"))));
         assertEquals("Creative Commons Attribution 4.0",
                 mapped.licenseEntity().get("name"));
-        assertFalse(mapped.licenseEntity().containsKey("description"),
-                "license entity must never gain a description");
+        assertEquals("CC-BY-4.0", mapped.licenseEntity().get("identifier"));
+        assertTrue(mapped.licenseEntity().get("description") instanceof String d && !d.isBlank(),
+                "recognized SPDX license URI supplies canonical description");
         // IRI-only creator still has no name: no derivation from IRIs.
         assertFalse(mapped.creatorEntities().get(0).containsKey("name"));
+    }
+
+    @Test
+    void unknownLicenseIriDoesNotFabricateDescriptionOrIdentifier() {
+        OntologySnapshot snapshot = snapshot(List.of(
+                OntologyAnnotation.iri(CrateMetadataMapping.DCT_LICENSE,
+                        "https://example.org/licenses/custom-1.0")));
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot,
+                CrateMetadataMapping.PolicyFallback.none());
+        assertEquals("https://example.org/licenses/custom-1.0", mapped.licenseEntity().get("name"));
+        assertFalse(mapped.licenseEntity().containsKey("description"),
+                "unknown license IRI must not gain a fabricated description");
+        assertFalse(mapped.licenseEntity().containsKey("identifier"),
+                "unknown license IRI must not gain a fabricated SPDX identifier");
+    }
+
+    @Test
+    void mapsFairDiscoveryFieldsAndPolicyFallbacks() {
+        OntologySnapshot snapshot = snapshot(List.of(
+                OntologyAnnotation.literal(CrateMetadataMapping.DCAT_KEYWORD, "manufacturing", "en", null),
+                OntologyAnnotation.literal(CrateMetadataMapping.DCT_SUBJECT, "supply chain", "en", null),
+                OntologyAnnotation.iri(CrateMetadataMapping.FOAF_HOMEPAGE, "https://example.org/project"),
+                OntologyAnnotation.iri(CrateMetadataMapping.FOAF_MBOX, "mailto:maintainers@example.org")));
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot,
+                CrateMetadataMapping.PolicyFallback.none());
+        assertEquals(List.of("manufacturing", "supply chain"), mapped.keywords());
+        assertEquals("https://example.org/project", mapped.url());
+        assertEquals("ContactPoint", mapped.contactPointEntity().get("@type"));
+        assertEquals("mailto:maintainers@example.org", mapped.contactPointEntity().get("@id"));
+        assertEquals("maintainers@example.org", mapped.contactPointEntity().get("email"));
+
+        // Policy fallback path via fromMetadataMap
+        CrateMetadataMapping.PolicyFallback fallback = CrateMetadataMapping.PolicyFallback.fromMetadataMap(Map.of(
+                "version", "2.1.0",
+                "keywords", List.of("owl", "upper-ontology"),
+                "url", "https://example.org/fallback",
+                "contact_point", Map.of("name", "Ontology Team", "email", "team@example.org")));
+        CrateMetadataMapping.MappedMetadata fromPolicy = CrateMetadataMapping.map(snapshot(List.of()), fallback);
+        assertEquals("2.1.0", fromPolicy.versionInfo());
+        assertEquals(List.of("owl", "upper-ontology"), fromPolicy.keywords());
+        assertEquals("https://example.org/fallback", fromPolicy.url());
+        assertEquals("Ontology Team", fromPolicy.contactPointEntity().get("name"));
+        assertEquals("team@example.org", fromPolicy.contactPointEntity().get("email"));
     }
 
     @Test
@@ -134,7 +178,9 @@ class CrateMetadataMappingTest {
         assertEquals(Map.of("@id", "http://opensource.org/licenses/MIT"), mapped.license());
         assertEquals("CreativeWork", mapped.licenseEntity().get("@type"));
         assertEquals("http://opensource.org/licenses/MIT", mapped.licenseEntity().get("@id"));
-        assertEquals("http://opensource.org/licenses/MIT", mapped.licenseEntity().get("name"));
+        assertEquals("MIT License", mapped.licenseEntity().get("name"));
+        assertEquals("MIT", mapped.licenseEntity().get("identifier"));
+        assertTrue(mapped.licenseEntity().get("description") instanceof String d && d.contains("MIT"));
     }
 
     @Test
@@ -158,9 +204,13 @@ class CrateMetadataMappingTest {
         assertEquals(1, mapped.publishers().size());
         assertEquals("https://emmc.eu", mapped.publishers().get(0).id());
         assertEquals("Organization", mapped.publisherEntities().get(0).get("@type"));
+        assertEquals("https://emmc.eu", mapped.publisherEntities().get(0).get("url"));
         assertEquals(Map.of("@id", "https://creativecommons.org/licenses/by/4.0/legalcode"),
                 mapped.license());
         assertEquals("CreativeWork", mapped.licenseEntity().get("@type"));
+        assertEquals("Creative Commons Attribution 4.0 International",
+                mapped.licenseEntity().get("name"));
+        assertEquals("CC-BY-4.0", mapped.licenseEntity().get("identifier"));
     }
 
     @Test

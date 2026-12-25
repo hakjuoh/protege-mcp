@@ -303,11 +303,11 @@ public final class RoCrateProjectProfileValidator {
      */
     private static final Set<String> CORE_TERMS = Set.of(
             "@vocab", "about", "actionStatus", "additionalType", "agent", "author", "conformsTo",
-            "contentSize", "contributor", "creator", "dateCreated", "dateModified", "datePublished",
-            "description", "encodingFormat", "endTime", "hasPart", "id", "identifier",
-            "instrument", "license", "mainEntity", "name", "object", "provider", "publisher",
-            "result", "stage", "status", "type", "url", "value", "version",
-            "dct", "dc", "schema", "foaf", "prov", "xsd");
+            "contactPoint", "contactType", "contentSize", "contributor", "creator", "dateCreated",
+            "dateModified", "datePublished", "description", "email", "encodingFormat", "endTime",
+            "hasPart", "id", "identifier", "instrument", "keywords", "license", "mainEntity",
+            "name", "object", "provider", "publisher", "result", "type", "url", "value",
+            "version", "dct", "dc", "schema", "foaf", "prov", "xsd");
 
     private static final Pattern PREFIX_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
     /** Absolute namespace IRIs for prefix bindings must end in {@code #} or {@code /}. */
@@ -874,10 +874,10 @@ public final class RoCrateProjectProfileValidator {
 
     /**
      * qcStages must be an array of {@code {"@id"}} references to hoisted PropertyValue
-     * stage entities carrying stage/status and a non-negative findingCount under the
-     * compact {@code pmcp:findingCount} key (the bare {@code findingCount} key is
-     * undefined in the normative @context). Inline row objects (the pre-hoisting
-     * shape) are rejected.
+     * stage entities carrying standard {@code name} (stage name), {@code value}
+     * (pass/fail/error/skipped), and a non-negative {@code pmcp:findingCount}
+     * (plus optional {@code description}). Inline row objects and legacy bare
+     * {@code stage}/{@code status} shapes without {@code name}/{@code value} are rejected.
      */
     private static void validateQcStages(JsonNode entity, Map<String, JsonNode> entities,
             List<RoCrateValidationIssue> issues) {
@@ -895,19 +895,19 @@ public final class RoCrateProjectProfileValidator {
                 return;
             }
             JsonNode target = entities.get(id);
-            String status = target == null ? null : text(target.get("status"));
+            String status = target == null ? null : text(target.get("value"));
             JsonNode findingCount = target == null
                     ? null : target.get(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY);
             if (target == null || !textValues(target.get("@type")).contains("PropertyValue")
-                    || text(target.get("stage")) == null
+                    || text(target.get("name")) == null
                     || status == null
                     || !List.of("pass", "fail", "error", "skipped").contains(status)
                     || findingCount == null || !findingCount.isIntegralNumber()
                     || findingCount.numberValue().longValue() < 0) {
                 issue(issues, "extension_qc_stages",
                         "qcStages reference '" + id + "' must resolve to a PropertyValue @graph "
-                                + "entity with a stage name, a pass/fail/error/skipped status, "
-                                + "and a non-negative findingCount.");
+                                + "entity with a name, a pass/fail/error/skipped value, "
+                                + "and a non-negative pmcp:findingCount.");
                 return;
             }
         }

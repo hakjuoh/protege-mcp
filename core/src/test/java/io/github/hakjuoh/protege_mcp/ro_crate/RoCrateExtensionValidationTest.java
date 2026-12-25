@@ -164,13 +164,35 @@ class RoCrateExtensionValidationTest {
     }
 
     @Test
-    void hoistedStageMissingStatusRejected(@TempDir Path temp) throws Exception {
+    void hoistedStageMissingValueRejected(@TempDir Path temp) throws Exception {
         Map<String, Object> crate = crate(true);
         for (Object node : (List<Object>) crate.get("@graph")) {
             @SuppressWarnings("unchecked")
             Map<String, Object> entity = (Map<String, Object>) node;
             if ((ONT + "#qc-stage-0").equals(entity.get("@id"))) {
-                entity.remove("status");
+                entity.remove("value");
+            }
+        }
+        Path manifest = write(temp, crate);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertFalse(result.valid());
+        assertTrue(result.issues().stream()
+                .anyMatch(i -> i.code().equals("extension_qc_stages")),
+                () -> result.issues().toString());
+    }
+
+    @Test
+    void legacyBareStageStatusKeysWithoutNameValueRejected(@TempDir Path temp) throws Exception {
+        Map<String, Object> crate = crate(true);
+        for (Object node : (List<Object>) crate.get("@graph")) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> entity = (Map<String, Object>) node;
+            if ((ONT + "#qc-stage-0").equals(entity.get("@id"))) {
+                entity.remove("name");
+                entity.remove("value");
+                entity.put("stage", "structural");
+                entity.put("status", "pass");
             }
         }
         Path manifest = write(temp, crate);
@@ -294,7 +316,7 @@ class RoCrateExtensionValidationTest {
             graph.add(entity(ONT + "#entity-type-count-Class", "PropertyValue",
                     "name", "Class", "value", 3));
             graph.add(entity(ONT + "#qc-stage-0", "PropertyValue",
-                    "stage", "structural", "status", "pass",
+                    "name", "structural", "value", "pass",
                     RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY, 0));
         }
         graph.add(ontology);

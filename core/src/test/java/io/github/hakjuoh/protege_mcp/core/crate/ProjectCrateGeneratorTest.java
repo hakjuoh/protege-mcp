@@ -282,8 +282,10 @@ class ProjectCrateGeneratorTest {
         assertEquals(ONT + "#qc-stage-0", stages.get(0).path("@id").asText());
         assertEquals(ONT + "#qc-stage-1", stages.get(1).path("@id").asText());
         JsonNode stage1 = entity(document, ONT + "#qc-stage-1");
-        assertEquals("profile", stage1.get("stage").asText());
-        assertEquals("fail", stage1.get("status").asText());
+        assertEquals("profile", stage1.get("name").asText());
+        assertEquals("fail", stage1.get("value").asText());
+        assertFalse(stage1.has("stage"), "hoisted stage must use name, not bare stage");
+        assertFalse(stage1.has("status"), "hoisted stage must use value, not bare status");
         assertEquals(2, stage1.get(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY).intValue(),
                 "hoisted findingCount must use the compact pmcp:findingCount key");
         assertFalse(stage1.has("findingCount"),
@@ -340,14 +342,14 @@ class ProjectCrateGeneratorTest {
         assertEquals(RoCrateOntologyExtension.OWL_NAMESPACE, prefixMap.get("owl").asText());
     }
 
-    /** Terms present in the fetched RO-Crate 1.1 context (checked against /tmp/ctx-1.1.json). */
+    /** Terms present in the normative RO-Crate 1.1/1.2/1.3 contexts. */
     private static boolean isNormativeTerm(String key) {
         return switch (key) {
             case "about", "actionStatus", "additionalType", "agent", "author", "conformsTo",
-                    "contentSize", "contributor", "creator", "datePublished", "description",
-                    "encodingFormat", "endTime", "hasPart", "identifier", "instrument", "license",
-                    "mainEntity", "name", "object", "publisher", "result", "stage", "status",
-                    "url", "value", "version" -> true;
+                    "contactPoint", "contactType", "contentSize", "contributor", "creator",
+                    "datePublished", "description", "email", "encodingFormat", "endTime",
+                    "hasPart", "identifier", "instrument", "keywords", "license", "mainEntity",
+                    "name", "object", "publisher", "result", "url", "value", "version" -> true;
             default -> false;
         };
     }
@@ -413,7 +415,8 @@ class ProjectCrateGeneratorTest {
         assertEquals("https://example.org/ont/module#qc-stage-0",
                 stages.get(0).path("@id").asText());
         JsonNode stage = entity(document, "https://example.org/ont/module#qc-stage-0");
-        assertEquals("structural", stage.get("stage").asText());
+        assertEquals("structural", stage.get("name").asText());
+        assertEquals("pass", stage.get("value").asText());
         assertCrateValid(crate);
     }
 
@@ -663,13 +666,13 @@ class ProjectCrateGeneratorTest {
             throws Exception {
         Path dir = Files.createTempDirectory("crate-golden-validate");
         try {
-            Path manifest = dir.resolve("ro-crate-metadata.json");
+            Path manifest = dir.resolve(crate.version().metadataFile());
             Files.writeString(manifest, crate.metadataJson());
-            var result = RoCrateProjectProfileValidator.validate(manifest, RoCrateVersion.V1_1,
+            var result = RoCrateProjectProfileValidator.validate(manifest, crate.version(),
                     crate.profile());
             assertTrue(result.valid(), () -> result.issues().toString());
         } finally {
-            Files.deleteIfExists(dir.resolve("ro-crate-metadata.json"));
+            Files.deleteIfExists(dir.resolve(crate.version().metadataFile()));
             Files.deleteIfExists(dir);
         }
     }
@@ -786,6 +789,63 @@ class ProjectCrateGeneratorTest {
                 stage.get("description").asText());
         assertTrue(crate.previewHtml().contains("Jesper Friis"));
         assertTrue(crate.previewHtml().contains("unsatisfiable_count=20"));
+    }
+
+    @Test
+    void emitsRootFairDiscoveryMetadataAndSpdxLicenseDetails() throws Exception {
+        OntologySnapshot rich = new OntologySnapshot(ONT, VER, false, 10, 5,
+                Map.of("Class", 2), 2, 6, List.of(),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                                "Rich Ontology", "en", null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCT_DESCRIPTION,
+                                "An ontology with full FAIR metadata.", "en", null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.OWL_VERSION_INFO,
+                                "2.0.0", null, null),
+                        OntologyAnnotation.iri(CrateMetadataMapping.DCT_LICENSE,
+                                "https://creativecommons.org/licenses/by/4.0/"),
+                        OntologyAnnotation.iri(CrateMetadataMapping.DCT_PUBLISHER,
+                                "https://example.org/org"),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCAT_KEYWORD,
+                                "ontology", "en", null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCAT_KEYWORD,
+                                "semantics", "en", null),
+                        OntologyAnnotation.iri(CrateMetadataMapping.FOAF_HOMEPAGE,
+                                "https://example.org/project"),
+                        OntologyAnnotation.iri(CrateMetadataMapping.FOAF_MBOX,
+                                "mailto:contact@example.org")),
+                null, Map.of("https://example.org/org", "Example Consortium"));
+
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(rich,
+                new ProjectCrateGenerator.Options("rich-project", "ontology.ttl", "text/turtle",
+                        "2026-12-25", null, null, null, List.of(), null, null,
+                        RoCrateVersion.V1_2),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        assertCrateValid(crate);
+        JsonNode doc = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode root = entity(doc, "./");
+        assertEquals("2.0.0", root.get("version").asText());
+        assertEquals("https://example.org/project", root.get("url").asText());
+        assertEquals(2, root.get("keywords").size());
+        assertEquals("mailto:contact@example.org", root.get("contactPoint").path("@id").asText());
+
+        JsonNode contact = entity(doc, "mailto:contact@example.org");
+        assertEquals("ContactPoint", contact.get("@type").asText());
+        assertEquals("contact@example.org", contact.get("email").asText());
+
+        JsonNode org = entity(doc, "https://example.org/org");
+        assertEquals("https://example.org/org", org.get("url").asText());
+        assertEquals("mailto:contact@example.org", org.get("contactPoint").path("@id").asText());
+
+        JsonNode license = entity(doc, "https://creativecommons.org/licenses/by/4.0/");
+        assertEquals("Creative Commons Attribution 4.0 International", license.get("name").asText());
+        assertEquals("CC-BY-4.0", license.get("identifier").asText());
+        assertTrue(license.get("description").asText().contains("CC-BY-4.0"));
+
+        assertTrue(crate.previewHtml().contains("Creative Commons Attribution 4.0 International (CC-BY-4.0)"));
+        assertTrue(crate.previewHtml().contains("https://example.org/project"));
+        assertTrue(crate.previewHtml().contains("ontology, semantics"));
+        assertTrue(crate.previewHtml().contains("mailto:contact@example.org"));
     }
 
     @Test

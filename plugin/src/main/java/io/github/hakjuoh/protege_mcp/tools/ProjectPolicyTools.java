@@ -449,16 +449,9 @@ public final class ProjectPolicyTools {
             }
             String projectId = map.get("project_id") instanceof String id && !id.isBlank()
                     ? id.trim() : null;
-            Map<String, Object> fallbackMap = new LinkedHashMap<>();
-            for (String key : List.of("name", "description", "license", "creator")) {
-                if (block.containsKey(key) && block.get(key) != null) {
-                    fallbackMap.put(key, block.get(key));
-                }
-            }
             io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback fallback =
-                    fallbackMap.isEmpty()
-                            ? io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback.none()
-                            : new io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback(fallbackMap);
+                    io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping.PolicyFallback
+                            .fromMetadataMap(block);
             return new CrateBootstrapPlan(version, projectId, fallback);
         } catch (IOException | RuntimeException unparsable) {
             return null;

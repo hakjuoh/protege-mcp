@@ -19,6 +19,7 @@
     "name" : "Root Ontology",
     "description" : "Ontology project rooted at https://example.org/ont/root.",
     "datePublished" : "2026-12-23",
+    "version" : "https://example.org/ont/root/1.0.0",
     "identifier" : "root-project",
     "conformsTo" : {
       "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/"
@@ -60,16 +61,12 @@
     "@type" : "PropertyValue",
     "name" : "structural",
     "value" : "pass",
-    "stage" : "structural",
-    "status" : "pass",
     "pmcp:findingCount" : 0
   }, {
     "@id" : "https://example.org/ont/root#qc-stage-1",
     "@type" : "PropertyValue",
     "name" : "profile",
     "value" : "pass",
-    "stage" : "profile",
-    "status" : "pass",
     "pmcp:findingCount" : 0
   }, {
     "@id" : "https://example.org/ont/root",

@@ -114,9 +114,8 @@ been executed, `qcStatus` is `"not_run"` and no verdict/evidence properties appe
 evidence is supplied, `qcStatus` is `"verified"`, the ontology entity carries `qcGate`,
 `qcStages` (an array of `{"@id"}` references to hoisted `PropertyValue` stage entities, one per
 stage in original order: `@id` is `<base>#qc-stage-<N>` where `<base>` is the parent `@id` up
-to its first `#`, with 0-based `N`, carrying `stage`, `status`, and a non-negative integer
-`pmcp:findingCount` — the bare `findingCount` key is undefined in the normative RO-Crate
-`@context`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`, `semanticFingerprint`,
+to its first `#`, with 0-based `N`, carrying `name` (stage name), `value` (`pass`, `fail`,
+`error`, or `skipped`), a non-negative integer `pmcp:findingCount`, and optional `description`), `qcStagesRan`, `qcStagesSkipped`, `qcFindingCount`, `semanticFingerprint`,
 `rdfDatasetFingerprint`, `policySha256`, `reasoner`, and `releaseStable`, and `@graph` includes
 a standard schema.org `AssessAction` (`#qc-action`) linking `instrument` (`protege-mcp`),
 `object` (the root ontology entity), `actionStatus` (`CompletedActionStatus` or
@@ -126,12 +125,19 @@ input MUST NOT fabricate verdicts. A `CreateAction` provenance record MAY name t
 entity and bound files as `result`. A generated crate embeds a `snapshotHash` on the root and
 ontology entities so drift against live state can be detected without reparsing the ontology.
 
-Annotation mapping: `dcterms:title`/`rdfs:label` populate `name`,
-`dcterms:description`/`dcterms:abstract`/`rdfs:comment` populate `description` (with BCP-47
-`en`/`en-*` language preference), `dcterms:license` populates `license` (a contextual
-`CreativeWork` entity when it is an IRI or an `xsd:anyURI` absolute-IRI literal, otherwise a
-plain string), `dcterms:creator` populates creator `Person`/`Organization` contextual entities,
-and `owl:versionInfo` populates `owl:versionInfo`. Precedence is read-only ontology annotations
+Annotation mapping: `dcterms:title`/`dc:title`/`rdfs:label` populate `name`,
+`dcterms:description`/`dc:description`/`dcterms:abstract`/`rdfs:comment` populate `description`
+(with BCP-47 `en`/`en-*` language preference), `dcterms:license`/`dc:license` populate `license`
+(a contextual `CreativeWork` entity when it is an IRI or an absolute-IRI literal, enriched with
+canonical SPDX `name`/`identifier`/`description` for recognized standard license URIs and raw
+`name` only for unknown IRIs; otherwise a plain string), `dcterms:creator`/`dc:creator`,
+`dcterms:contributor`/`dc:contributor`, and `dcterms:publisher`/`dc:publisher` populate
+`Person`/`Organization` contextual entities (with `url` set on HTTP(S) `Organization` IRIs),
+`owl:versionInfo` (or `owl:versionIRI`) populates root `version` and ontology `owl:versionInfo`,
+`dcat:keyword`/`schema:keywords`/`dcterms:subject`/`dc:subject` populate root `keywords`,
+`foaf:homepage`/`schema:url`/`doap:homepage` populate root `url`, and
+`dcat:contactPoint`/`schema:contactPoint`/`foaf:mbox`/`vcard:hasEmail` populate a `ContactPoint`
+contextual entity referenced by `contactPoint`. Precedence is read-only ontology annotations
 over policy values over caller-supplied RO-Crate descriptions (unless
 `override_descriptions=true`) over preserved non-fallback descriptions in an existing on-disk
 crate; RO-Crate description authoring never modifies ontology or policy files.

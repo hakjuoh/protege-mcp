@@ -402,8 +402,20 @@ public final class ProjectCrateGenerator {
                 : options.projectId() + " ontology project");
         root.put("description", rootDesc.text());
         root.put("datePublished", options.datePublished());
+        String rootVersion = mapped.versionInfo() != null
+                ? mapped.versionInfo() : snapshot.versionIri();
+        if (rootVersion != null && !rootVersion.isBlank()) {
+            root.put("version", rootVersion);
+        }
         if (mapped.license() != null) {
             root.put("license", mapped.license());
+        }
+        if (mapped.url() != null) {
+            root.put("url", mapped.url());
+        }
+        if (!mapped.keywords().isEmpty()) {
+            root.put("keywords", mapped.keywords().size() == 1
+                    ? mapped.keywords().get(0) : mapped.keywords());
         }
         root.put("identifier", options.projectId());
         List<Map<String, Object>> conforms = new ArrayList<>();
@@ -571,6 +583,13 @@ public final class ProjectCrateGenerator {
         putAgentRefs(root, "author", effectiveRootAuthors);
         putAgentRefs(root, "contributor", effectiveRootContributors);
         putAgentRefs(root, "publisher", effectiveRootPublishers);
+        if (mapped.contactPointEntity() != null) {
+            String contactId = String.valueOf(mapped.contactPointEntity().get("@id"));
+            root.put("contactPoint", ref(contactId));
+            for (Map<String, Object> publisher : effectiveRootPublishers) {
+                publisher.putIfAbsent("contactPoint", ref(contactId));
+            }
+        }
         for (ImportedOntologyRow row : snapshot.importsClosure()) {
             String key = importKey(row);
             if (!"root".equals(row.role()) && key != null && ontologyEntityIds.add(key)) {
@@ -685,6 +704,10 @@ public final class ProjectCrateGenerator {
         if (mapped.licenseEntity() != null
                 && emittedContextualIds.add(String.valueOf(mapped.licenseEntity().get("@id")))) {
             graph.add(mapped.licenseEntity());
+        }
+        if (mapped.contactPointEntity() != null
+                && emittedContextualIds.add(String.valueOf(mapped.contactPointEntity().get("@id")))) {
+            graph.add(mapped.contactPointEntity());
         }
         for (Map<String, Object> contextual : extraContextualEntities) {
             if (emittedContextualIds.add(String.valueOf(contextual.get("@id")))) {
@@ -1094,8 +1117,6 @@ public final class ProjectCrateGenerator {
             stageEntity.put("@type", "PropertyValue");
             stageEntity.put("name", stage.stage());
             stageEntity.put("value", stage.status());
-            stageEntity.put("stage", stage.stage());
-            stageEntity.put("status", stage.status());
             stageEntity.put(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY, stage.findingCount());
             if (stage.message() != null) {
                 stageEntity.put("description", stage.message());

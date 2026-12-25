@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -36,6 +37,20 @@ public final class CrateMetadataMapping {
     public static final String RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
     public static final String RDFS_COMMENT = "http://www.w3.org/2000/01/rdf-schema#comment";
     public static final String OWL_VERSION_INFO = "http://www.w3.org/2002/07/owl#versionInfo";
+    public static final String DCAT_KEYWORD = "http://www.w3.org/ns/dcat#keyword";
+    public static final String SCHEMA_KEYWORDS = "http://schema.org/keywords";
+    public static final String SCHEMA_KEYWORDS_HTTPS = "https://schema.org/keywords";
+    public static final String DCT_SUBJECT = "http://purl.org/dc/terms/subject";
+    public static final String DC_SUBJECT = "http://purl.org/dc/elements/1.1/subject";
+    public static final String FOAF_HOMEPAGE = "http://xmlns.com/foaf/0.1/homepage";
+    public static final String SCHEMA_URL = "http://schema.org/url";
+    public static final String SCHEMA_URL_HTTPS = "https://schema.org/url";
+    public static final String DOAP_HOMEPAGE = "http://usefulinc.com/ns/doap#homepage";
+    public static final String DCAT_CONTACT_POINT = "http://www.w3.org/ns/dcat#contactPoint";
+    public static final String SCHEMA_CONTACT_POINT = "http://schema.org/contactPoint";
+    public static final String SCHEMA_CONTACT_POINT_HTTPS = "https://schema.org/contactPoint";
+    public static final String FOAF_MBOX = "http://xmlns.com/foaf/0.1/mbox";
+    public static final String VCARD_HAS_EMAIL = "http://www.w3.org/2006/vcard/ns#hasEmail";
     public static final String XSD_ANY_URI = "http://www.w3.org/2001/XMLSchema#anyURI";
 
     private CrateMetadataMapping() {
@@ -44,7 +59,9 @@ public final class CrateMetadataMapping {
     /**
      * Policy fallback keys consulted when the ontology lacks a value: {@code title},
      * {@code description}, {@code license} (string or {@code {@code @id}} map), {@code creator}
-     * (string, {@code {@code @id}} map, or list of those), and {@code publisher}.
+     * (string, {@code {@code @id}} map, or list of those), {@code publisher}, {@code version},
+     * {@code keywords} (string or list of strings), {@code url}, and {@code contact_point}
+     * (string or map).
      */
     public record PolicyFallback(Map<String, Object> values) {
         public PolicyFallback {
@@ -53,6 +70,47 @@ public final class CrateMetadataMapping {
 
         public static PolicyFallback none() {
             return new PolicyFallback(Map.of());
+        }
+
+        /** Extract recognized metadata fallback keys from a policy {@code interoperability.metadata} block. */
+        public static PolicyFallback fromMetadataMap(Map<?, ?> metadata) {
+            if (metadata == null || metadata.isEmpty()) {
+                return none();
+            }
+            Map<String, Object> values = new LinkedHashMap<>();
+            if (metadata.get("title") instanceof String t && !t.isBlank()) {
+                values.put("title", t);
+            }
+            if (metadata.get("description") instanceof String d && !d.isBlank()) {
+                values.put("description", d);
+            }
+            Object license = metadata.get("license");
+            if (license instanceof String || license instanceof Map<?, ?>) {
+                values.put("license", license);
+            }
+            Object creator = metadata.get("creator");
+            if (creator instanceof String || creator instanceof Map<?, ?> || creator instanceof List<?>) {
+                values.put("creator", creator);
+            }
+            Object publisher = metadata.get("publisher");
+            if (publisher instanceof String || publisher instanceof Map<?, ?> || publisher instanceof List<?>) {
+                values.put("publisher", publisher);
+            }
+            if (metadata.get("version") instanceof String v && !v.isBlank()) {
+                values.put("version", v);
+            }
+            Object keywords = metadata.get("keywords");
+            if (keywords instanceof String || keywords instanceof List<?>) {
+                values.put("keywords", keywords);
+            }
+            if (metadata.get("url") instanceof String u && !u.isBlank()) {
+                values.put("url", u);
+            }
+            Object contactPoint = metadata.get("contact_point");
+            if (contactPoint instanceof String || contactPoint instanceof Map<?, ?>) {
+                values.put("contact_point", contactPoint);
+            }
+            return values.isEmpty() ? none() : new PolicyFallback(values);
         }
     }
 
@@ -70,6 +128,9 @@ public final class CrateMetadataMapping {
             entity.put("@type", organization ? "Organization" : "Person");
             if (name != null && !name.isBlank()) {
                 entity.put("name", name);
+            }
+            if (organization && id != null && isHttpUrl(id)) {
+                entity.put("url", id);
             }
             return entity;
         }
@@ -93,10 +154,31 @@ public final class CrateMetadataMapping {
             List<Creator> contributors,
             List<Creator> publishers,
             String versionInfo,
+            List<String> keywords,
+            String url,
+            Map<String, Object> contactPointEntity,
             List<Map<String, Object>> creatorEntities,
             List<Map<String, Object>> contributorEntities,
             List<Map<String, Object>> publisherEntities,
             Map<String, Object> licenseEntity) {
+
+        public MappedMetadata(
+                String title,
+                String description,
+                String descriptionSource,
+                Object license,
+                List<Creator> creators,
+                List<Creator> contributors,
+                List<Creator> publishers,
+                String versionInfo,
+                List<Map<String, Object>> creatorEntities,
+                List<Map<String, Object>> contributorEntities,
+                List<Map<String, Object>> publisherEntities,
+                Map<String, Object> licenseEntity) {
+            this(title, description, descriptionSource, license, creators, contributors, publishers,
+                    versionInfo, List.of(), null, null, creatorEntities, contributorEntities,
+                    publisherEntities, licenseEntity);
+        }
 
         public MappedMetadata(
                 String title,
@@ -107,13 +189,15 @@ public final class CrateMetadataMapping {
                 List<Map<String, Object>> creatorEntities,
                 Map<String, Object> licenseEntity) {
             this(title, description, null, license, creators, List.of(), List.of(),
-                    versionInfo, creatorEntities, List.of(), List.of(), licenseEntity);
+                    versionInfo, List.of(), null, null, creatorEntities, List.of(), List.of(),
+                    licenseEntity);
         }
 
         public boolean hasAny() {
             return title != null || description != null || license != null
                     || !creators.isEmpty() || !contributors.isEmpty()
-                    || !publishers.isEmpty() || versionInfo != null;
+                    || !publishers.isEmpty() || versionInfo != null
+                    || !keywords.isEmpty() || url != null || contactPointEntity != null;
         }
     }
 
@@ -155,7 +239,11 @@ public final class CrateMetadataMapping {
                 }
             }
         }
-        String versionInfo = firstLiteral(snapshot, OWL_VERSION_INFO).orElse(null);
+        String versionInfo = firstLiteral(snapshot, OWL_VERSION_INFO)
+                .or(() -> policyString(fallback, "version")).orElse(null);
+        List<String> keywords = keywords(snapshot, fallback);
+        String url = homepageUrl(snapshot, fallback);
+        Map<String, Object> contactPointEntity = contactPoint(snapshot, fallback);
         Object license = license(snapshot, fallback);
         List<Creator> creators = creators(snapshot, fallback);
         List<Creator> contributors = contributors(snapshot, creators);
@@ -167,10 +255,15 @@ public final class CrateMetadataMapping {
 
         Map<String, Object> licenseEntity = license instanceof Map<?, ?> map
                 && map.get("@id") instanceof String id
-                ? licenseEntity(id, map.get("name") instanceof String n ? n : null) : null;
+                ? licenseEntity(id,
+                        map.get("name") instanceof String n ? n : null,
+                        map.get("description") instanceof String d ? d : null,
+                        map.get("identifier") instanceof String i ? i : null)
+                : null;
         return new MappedMetadata(title, description, descriptionSource, license,
                 List.copyOf(creators), List.copyOf(contributors), List.copyOf(publishers),
-                versionInfo, List.copyOf(creatorEntities), List.copyOf(contributorEntities),
+                versionInfo, List.copyOf(keywords), url, contactPointEntity,
+                List.copyOf(creatorEntities), List.copyOf(contributorEntities),
                 List.copyOf(publisherEntities), licenseEntity);
     }
 
@@ -227,6 +320,12 @@ public final class CrateMetadataMapping {
             ref.put("@id", id);
             if (map.get("name") instanceof String name && !name.isBlank()) {
                 ref.put("name", name);
+            }
+            if (map.get("description") instanceof String desc && !desc.isBlank()) {
+                ref.put("description", desc);
+            }
+            if (map.get("identifier") instanceof String ident && !ident.isBlank()) {
+                ref.put("identifier", ident);
             }
             return ref;
         }
@@ -327,15 +426,199 @@ public final class CrateMetadataMapping {
         return agents;
     }
 
+    private static List<String> keywords(OntologySnapshot snapshot, PolicyFallback fallback) {
+        Set<String> collected = new LinkedHashSet<>();
+        for (String prop : new String[] {
+                DCAT_KEYWORD, SCHEMA_KEYWORDS, SCHEMA_KEYWORDS_HTTPS, DCT_SUBJECT, DC_SUBJECT }) {
+            for (OntologyAnnotation annotation : snapshot.annotations()) {
+                if (prop.equals(annotation.propertyIri()) && annotation.isLiteral()
+                        && annotation.literalValue() != null) {
+                    String trimmed = annotation.literalValue().trim();
+                    if (!trimmed.isEmpty()) {
+                        collected.add(trimmed);
+                    }
+                }
+            }
+        }
+        if (!collected.isEmpty()) {
+            return List.copyOf(collected);
+        }
+        Object policyKeywords = fallback.values().get("keywords");
+        if (policyKeywords instanceof String text && !text.isBlank()) {
+            collected.add(text.trim());
+        } else if (policyKeywords instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String text && !text.isBlank()) {
+                    collected.add(text.trim());
+                }
+            }
+        }
+        return List.copyOf(collected);
+    }
+
+    private static String homepageUrl(OntologySnapshot snapshot, PolicyFallback fallback) {
+        for (String prop : new String[] {
+                FOAF_HOMEPAGE, SCHEMA_URL, SCHEMA_URL_HTTPS, DOAP_HOMEPAGE }) {
+            for (OntologyAnnotation annotation : snapshot.annotations()) {
+                if (!prop.equals(annotation.propertyIri())) {
+                    continue;
+                }
+                if (annotation.isIri() && isHttpUrl(annotation.iriValue())) {
+                    return annotation.iriValue();
+                }
+                if (annotation.isLiteral() && annotation.literalValue() != null) {
+                    String trimmed = annotation.literalValue().trim();
+                    if (isHttpUrl(trimmed)) {
+                        return trimmed;
+                    }
+                }
+            }
+        }
+        String fromPolicy = policyString(fallback, "url").orElse(null);
+        return fromPolicy != null && isHttpUrl(fromPolicy.trim()) ? fromPolicy.trim() : null;
+    }
+
+    private static Map<String, Object> contactPoint(OntologySnapshot snapshot,
+            PolicyFallback fallback) {
+        for (String prop : new String[] {
+                DCAT_CONTACT_POINT, SCHEMA_CONTACT_POINT, SCHEMA_CONTACT_POINT_HTTPS,
+                FOAF_MBOX, VCARD_HAS_EMAIL }) {
+            for (OntologyAnnotation annotation : snapshot.annotations()) {
+                if (!prop.equals(annotation.propertyIri())) {
+                    continue;
+                }
+                if (annotation.isIri() && annotation.iriValue() != null) {
+                    String iri = annotation.iriValue().trim();
+                    return contactPointFromString(iri, snapshot.agentLabels().get(iri));
+                }
+                if (annotation.isLiteral() && annotation.literalValue() != null
+                        && !annotation.literalValue().isBlank()) {
+                    return contactPointFromString(annotation.literalValue().trim(), null);
+                }
+            }
+        }
+        Object policyContact = fallback.values().get("contact_point");
+        if (policyContact instanceof String text && !text.isBlank()) {
+            return contactPointFromString(text.trim(), null);
+        }
+        if (policyContact instanceof Map<?, ?> map) {
+            return contactPointFromMap(map);
+        }
+        return null;
+    }
+
+    private static Map<String, Object> contactPointFromString(String raw, String resolvedLabel) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        Map<String, Object> entity = new LinkedHashMap<>();
+        if (raw.regionMatches(true, 0, "mailto:", 0, 7)) {
+            String email = raw.substring(7).trim();
+            if (email.isEmpty()) {
+                return null;
+            }
+            entity.put("@id", "mailto:" + email);
+            entity.put("@type", "ContactPoint");
+            entity.put("name", resolvedLabel != null && !resolvedLabel.isBlank()
+                    ? resolvedLabel : email);
+            entity.put("contactType", "maintainer");
+            entity.put("email", email);
+            return entity;
+        }
+        if (looksLikeEmail(raw)) {
+            entity.put("@id", "mailto:" + raw);
+            entity.put("@type", "ContactPoint");
+            entity.put("name", resolvedLabel != null && !resolvedLabel.isBlank()
+                    ? resolvedLabel : raw);
+            entity.put("contactType", "maintainer");
+            entity.put("email", raw);
+            return entity;
+        }
+        if (isHttpUrl(raw)) {
+            entity.put("@id", raw);
+            entity.put("@type", "ContactPoint");
+            entity.put("name", resolvedLabel != null && !resolvedLabel.isBlank()
+                    ? resolvedLabel : raw);
+            entity.put("contactType", "maintainer");
+            entity.put("url", raw);
+            return entity;
+        }
+        entity.put("@id", "#contact-point");
+        entity.put("@type", "ContactPoint");
+        entity.put("name", raw);
+        entity.put("contactType", "maintainer");
+        return entity;
+    }
+
+    private static Map<String, Object> contactPointFromMap(Map<?, ?> map) {
+        String id = map.get("@id") instanceof String s && !s.isBlank() ? s.trim() : null;
+        String email = map.get("email") instanceof String s && !s.isBlank() ? s.trim() : null;
+        String url = map.get("url") instanceof String s && !s.isBlank() ? s.trim() : null;
+        String name = map.get("name") instanceof String s && !s.isBlank() ? s.trim() : null;
+        String contactType = map.get("contactType") instanceof String s && !s.isBlank()
+                ? s.trim() : "maintainer";
+        if (id == null) {
+            if (email != null) {
+                id = email.regionMatches(true, 0, "mailto:", 0, 7) ? email : "mailto:" + email;
+            } else if (url != null && isHttpUrl(url)) {
+                id = url;
+            } else if (name != null) {
+                id = "#contact-point";
+            } else {
+                return null;
+            }
+        }
+        Map<String, Object> entity = new LinkedHashMap<>();
+        entity.put("@id", id);
+        entity.put("@type", "ContactPoint");
+        entity.put("name", name != null ? name : (email != null ? email : (url != null ? url : id)));
+        entity.put("contactType", contactType);
+        if (email != null) {
+            entity.put("email", email.regionMatches(true, 0, "mailto:", 0, 7)
+                    ? email.substring(7).trim() : email);
+        }
+        if (url != null && isHttpUrl(url)) {
+            entity.put("url", url);
+        }
+        return entity;
+    }
+
+    private static boolean looksLikeEmail(String value) {
+        int at = value.indexOf('@');
+        return at > 0 && at < value.length() - 2 && !value.contains(" ") && value.indexOf('.', at) > at + 1;
+    }
+
+    private static boolean isHttpUrl(String value) {
+        return value != null && (value.startsWith("http://") || value.startsWith("https://"))
+                && !value.contains(" ");
+    }
+
     private static boolean isAbsoluteIri(String value) {
         return value.matches("^[A-Za-z][A-Za-z0-9+.-]*:\\S+$");
     }
 
-    private static Map<String, Object> licenseEntity(String id, String name) {
+    private static Map<String, Object> licenseEntity(String id, String explicitName,
+            String explicitDescription, String explicitIdentifier) {
+        Optional<KnownLicenseCatalog.LicenseInfo> known = KnownLicenseCatalog.lookup(id);
         Map<String, Object> entity = new LinkedHashMap<>();
         entity.put("@id", id);
         entity.put("@type", "CreativeWork");
-        entity.put("name", name != null && !name.isBlank() ? name : id);
+        String resolvedName = explicitName != null && !explicitName.isBlank()
+                ? explicitName
+                : known.map(KnownLicenseCatalog.LicenseInfo::name).orElse(id);
+        entity.put("name", resolvedName);
+        String resolvedIdentifier = explicitIdentifier != null && !explicitIdentifier.isBlank()
+                ? explicitIdentifier
+                : known.map(KnownLicenseCatalog.LicenseInfo::spdxId).orElse(null);
+        if (resolvedIdentifier != null) {
+            entity.put("identifier", resolvedIdentifier);
+        }
+        String resolvedDescription = explicitDescription != null && !explicitDescription.isBlank()
+                ? explicitDescription
+                : known.map(KnownLicenseCatalog.LicenseInfo::description).orElse(null);
+        if (resolvedDescription != null) {
+            entity.put("description", resolvedDescription);
+        }
         return entity;
     }
 
