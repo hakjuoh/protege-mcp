@@ -76,7 +76,8 @@ boundary rather than indicating an unnoticed partial load.
 - `ProjectPolicySchemaTest` validates the minimal, general-OWL, and OBO YAML examples against the packaged
   project-policy JSON Schema. Adversarial cases cover unknown/future fields, unsafe project roots, malformed
   identities/IRIs/dates/host allowlists and types, duplicate/unknown stages, invalid timeouts, and missing
-  lock/stage assets.
+  stage assets; RO-Crate gating is covered by the opt-in `interoperability.ro_crate` absent/present cases
+  and `validate_catalog`-only import resolution.
 - `ContractRecordsTest` round-trips the project/revision/finding/stage/gate records through Jackson and the
   packaged JSON Schema, then attacks missing/skipped/error stages, severity thresholds, duplicate stages,
   unknown/duplicate JSON fields, malformed fingerprints/non-canonical UUIDs, forged gate status/findings/
@@ -131,10 +132,15 @@ Key runtime and contract boundaries are pinned by executable tests rather than r
 | All 15 MCP prompt handlers | `PromptsTest` renders every registered handler with null, empty, and prompt-specific arguments |
 | Reactor-layout release workflow | Release workflow plus the local no-publish CLI/bundle preview below |
 | Import cycles and version conflicts | `ImportToolsTest` uses synthetic resolved cycles and two loaded versions |
-| Import-lock tamper and workspace drift | `ImportLockToolsTest`, `ImportLockLoadedContentAttestationTest`, and `ProjectQcLockModeTest` |
+| Catalog-only local import resolution and workspace drift | `ImportCatalogValidator` via `validate_catalog` / `write_catalog` tests, and `CrateDriftTest` / `ProjectCrateServiceTest` for crate drift |
 
-The two tests added to complete this matrix were mutation-checked: removing required-stage scheduling or
-the lock hash comparison makes its focused test fail.
+The tests added to complete this matrix were mutation-checked: removing required-stage scheduling or
+catalog containment makes its focused test fail.
+
+The RO-Crate surface is covered by `CrateDriftTest` (count/version/hash/digest/QC/annotation drift and
+bound extra ontologies), `ProjectCrateServiceTest` (generate/validate/write round-trip and symlink
+refusal), `ProjectCrateGeneratorTest` / `CrateMetadataMappingTest` (golden fixtures and annotation
+mapping), and `CrateCommandTest` (CLI `crate generate` preview/write/opt-out).
 
 After `mvn clean verify`, reproduce the release-layout check locally without writing or publishing a
 release:
