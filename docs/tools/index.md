@@ -146,7 +146,7 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 
 ### [Project policy, QC gates & release](policy-release.html)
 `get_project_policy` · `write_project_policy` · `run_project_qc` · `run_release_gate` ·
-`prepare_release` · `export_audit_log`
+`prepare_release` · `export_audit_log` · `generate_project_crate`
 
 ### [Competency questions & test suites](testing-suites.html)
 `list_competency_questions` · `add_competency_question` · `remove_competency_question` ·
