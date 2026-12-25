@@ -162,8 +162,103 @@ public final class CrateDrift {
             differences.add("snapshotHash stored=" + storedEntityHash + " current="
                     + currentEntityHash + " for " + snapshot.ontologyIri());
         }
+        compareQc(entity, snapshot.qc(), snapshot.ontologyIri(), differences);
         // The ontology entity is a Dataset keyed by IRI, not a file: presence-only.
         compareDigestPresence(entity, differences);
+    }
+
+    private static void compareQc(JsonNode entity, OntologySnapshot.QcEvidence qc,
+            String iri, List<String> differences) {
+        boolean hasStoredQc = entity.get(RoCrateOntologyExtension.QC_GATE_KEY) != null
+                || entity.get(RoCrateOntologyExtension.QC_STAGES_KEY) != null
+                || entity.get(RoCrateOntologyExtension.QC_STAGES_RAN_KEY) != null
+                || entity.get(RoCrateOntologyExtension.QC_STAGES_SKIPPED_KEY) != null
+                || entity.get(RoCrateOntologyExtension.QC_FINDING_COUNT_KEY) != null
+                || entity.get(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY) != null
+                || entity.get(RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT_KEY) != null
+                || entity.get(RoCrateOntologyExtension.POLICY_SHA256_KEY) != null
+                || entity.get(RoCrateOntologyExtension.REASONER_KEY) != null
+                || entity.get(RoCrateOntologyExtension.RELEASE_STABLE_KEY) != null;
+        if (qc == null) {
+            if (hasStoredQc) {
+                differences.add("stored crate carries QC evidence but current snapshot has none"
+                        + (iri != null ? " for " + iri : ""));
+            }
+            return;
+        }
+        if (!hasStoredQc) {
+            differences.add("stored crate has no QC evidence but current snapshot carries QC"
+                    + (iri != null ? " for " + iri : ""));
+            return;
+        }
+        compareText(entity, RoCrateOntologyExtension.QC_GATE_KEY, qc.gate(), "qcGate", differences);
+        compareText(entity, RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY,
+                qc.semanticFingerprint(), "semanticFingerprint", differences);
+        compareText(entity, RoCrateOntologyExtension.POLICY_SHA256_KEY, qc.policySha256(),
+                "policySha256", differences);
+        compareText(entity, RoCrateOntologyExtension.REASONER_KEY, qc.reasoner(), "reasoner",
+                differences);
+        String currentRdfFp = qc.rdfDatasetFingerprint() == null
+                ? null : String.valueOf(qc.rdfDatasetFingerprint());
+        compareText(entity, RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT_KEY,
+                currentRdfFp, "rdfDatasetFingerprint", differences);
+        JsonNode storedReleaseStable = entity.get(RoCrateOntologyExtension.RELEASE_STABLE_KEY);
+        Boolean storedBool = storedReleaseStable != null && storedReleaseStable.isBoolean()
+                ? storedReleaseStable.booleanValue() : null;
+        if (!java.util.Objects.equals(storedBool, qc.releaseStable())) {
+            differences.add("releaseStable stored="
+                    + (storedReleaseStable == null ? null : storedReleaseStable.asText())
+                    + " current=" + qc.releaseStable());
+        }
+        compareInt(entity, RoCrateOntologyExtension.QC_FINDING_COUNT_KEY, qc.findingCount(),
+                "qcFindingCount", differences);
+        compareStringSet(entity, RoCrateOntologyExtension.QC_STAGES_RAN_KEY,
+                stageNames(qc, false), "qcStagesRan", differences);
+        compareStringSet(entity, RoCrateOntologyExtension.QC_STAGES_SKIPPED_KEY,
+                stageNames(qc, true), "qcStagesSkipped", differences);
+    }
+
+    private static List<String> stageNames(OntologySnapshot.QcEvidence qc, boolean skipped) {
+        List<String> names = new ArrayList<>();
+        for (OntologySnapshot.QcEvidence.StageEvidence stage : qc.stages()) {
+            if (skipped == "skipped".equals(stage.status())) {
+                names.add(stage.stage());
+            }
+        }
+        return names;
+    }
+
+    private static void compareText(JsonNode entity, String property, String current,
+            String label, List<String> differences) {
+        String stored = text(entity.get(property));
+        if (!java.util.Objects.equals(stored, current)) {
+            differences.add(label + " stored=" + stored + " current=" + current);
+        }
+    }
+
+    private static void compareInt(JsonNode entity, String property, int current,
+            String label, List<String> differences) {
+        JsonNode value = entity.get(property);
+        if (value == null || !value.isIntegralNumber() || value.numberValue().intValue() != current) {
+            differences.add(label + " stored=" + (value == null ? null : value.asText())
+                    + " current=" + current);
+        }
+    }
+
+    private static void compareStringSet(JsonNode entity, String property, List<String> current,
+            String label, List<String> differences) {
+        JsonNode value = entity.get(property);
+        java.util.Set<String> stored = new java.util.TreeSet<>();
+        if (value != null && value.isArray()) {
+            for (JsonNode entry : value) {
+                if (entry.isTextual()) {
+                    stored.add(entry.textValue());
+                }
+            }
+        }
+        if (!stored.equals(new java.util.TreeSet<>(current))) {
+            differences.add(label + " stored=" + stored + " current=" + new java.util.TreeSet<>(current));
+        }
     }
 
     /** Presence/blankness check for a digest that cannot be recomputed (no bytes available). */

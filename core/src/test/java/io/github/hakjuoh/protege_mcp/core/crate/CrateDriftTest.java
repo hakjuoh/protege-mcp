@@ -192,6 +192,57 @@ class CrateDriftTest {
                 () -> "multi-ontology crate should be clean");
     }
 
+    @Test
+    void qcOnlyChangeReportsDrift(@TempDir Path temp) throws Exception {
+        OntologySnapshot withPass = withQc("pass", "fp-pass");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(withPass,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifest = write(temp, crate.metadataJson());
+        OntologySnapshot withFail = withQc("fail", "fp-fail");
+        CrateDrift.DriftReport report = CrateDrift.check(manifest, withFail);
+        assertEquals("drifted", report.status());
+        assertTrue(report.differences().stream().anyMatch(d -> d.startsWith("qcGate")),
+                () -> report.differences().toString());
+    }
+
+    @Test
+    void unchangedQcBearingCrateIsClean(@TempDir Path temp) throws Exception {
+        OntologySnapshot qcSnapshot = withQc("pass", "fp-pass");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(qcSnapshot,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifest = write(temp, crate.metadataJson());
+        assertEquals("clean", CrateDrift.check(manifest, qcSnapshot).status(),
+                () -> "QC-bearing crate should be clean when unchanged");
+    }
+
+    @Test
+    void qcPresentVsAbsentMismatchReportsDriftInBothDirections(@TempDir Path temp) throws Exception {
+        OntologySnapshot withQc = withQc("pass", "fp-pass");
+        OntologySnapshot withoutQc = snapshot();
+
+        ProjectCrateGenerator.GeneratedCrate crateWithQc = ProjectCrateGenerator.generate(withQc,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifestWithQc = write(temp, crateWithQc.metadataJson());
+        CrateDrift.DriftReport storedHasQc = CrateDrift.check(manifestWithQc, withoutQc);
+        assertEquals("drifted", storedHasQc.status());
+        assertTrue(storedHasQc.differences().stream()
+                        .anyMatch(d -> d.contains("stored crate carries QC evidence")),
+                () -> storedHasQc.differences().toString());
+
+        ProjectCrateGenerator.GeneratedCrate crateWithoutQc = ProjectCrateGenerator.generate(withoutQc,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifestWithoutQc = write(temp, crateWithoutQc.metadataJson());
+        CrateDrift.DriftReport currentHasQc = CrateDrift.check(manifestWithoutQc, withQc);
+        assertEquals("drifted", currentHasQc.status());
+        assertTrue(currentHasQc.differences().stream()
+                        .anyMatch(d -> d.contains("stored crate has no QC evidence")),
+                () -> currentHasQc.differences().toString());
+    }
+
     private static OntologySnapshot extraSnapshot(int axioms, String versionIri) {
         return new OntologySnapshot("https://example.org/ont/extra", versionIri, false,
                 axioms, axioms, Map.of("Class", 2), 2, 0, List.of(), List.of(), List.of(), null);
