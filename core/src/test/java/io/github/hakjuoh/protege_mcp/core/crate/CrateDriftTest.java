@@ -243,6 +243,38 @@ class CrateDriftTest {
                 () -> currentHasQc.differences().toString());
     }
 
+    @Test
+    void annotationValueOnlyChangeReportsDrift(@TempDir Path temp) throws Exception {
+        OntologySnapshot original = snapshot();
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(original,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        Path manifest = write(temp, crate.metadataJson());
+        OntologySnapshot retitled = new OntologySnapshot(ONT, VER, false, 42, 30,
+                Map.of("Class", 3, "ObjectProperty", 1), 4, 2,
+                List.of("https://example.org/ont/imported"),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true),
+                        new ImportedOntologyRow("https://example.org/ont/imported", null, null,
+                                "direct", 1, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Renamed Ontology", "en", null)), null);
+        CrateDrift.DriftReport report = CrateDrift.check(manifest, retitled);
+        assertEquals("drifted", report.status());
+        assertTrue(report.differences().stream().anyMatch(d -> d.startsWith("snapshotHash")),
+                () -> report.differences().toString());
+    }
+
+    @Test
+    void qcLessSnapshotHashIsStable(@TempDir Path temp) throws Exception {
+        // The QC-less hash must not change when annotation material is added only
+        // for snapshots that carry annotations; a bare snapshot keeps its hash.
+        OntologySnapshot bare = new OntologySnapshot(ONT, VER, false, 1, 1, Map.of(), 1, 0,
+                List.of(), List.of(), List.of(), null);
+        String first = ProjectCrateGenerator.snapshotHash(bare);
+        assertEquals(first, ProjectCrateGenerator.snapshotHash(bare));
+        assertTrue(!first.equals(ProjectCrateGenerator.snapshotHash(withQc("pass", "fp"))));
+    }
+
     private static OntologySnapshot extraSnapshot(int axioms, String versionIri) {
         return new OntologySnapshot("https://example.org/ont/extra", versionIri, false,
                 axioms, axioms, Map.of("Class", 2), 2, 0, List.of(), List.of(), List.of(), null);

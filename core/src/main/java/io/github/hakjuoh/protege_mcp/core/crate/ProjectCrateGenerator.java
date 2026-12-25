@@ -614,9 +614,10 @@ public final class ProjectCrateGenerator {
     }
 
     /**
-     * Hash of the snapshot's identity, counts, and QC evidence, for drift detection.
-     * QC evidence feeds crate content, so a QC-only change must change the hash; the
-     * QC section is appended only when present, keeping the hash of a QC-less
+     * Hash of the snapshot's identity, counts, ontology-header annotation values, and
+     * QC evidence, for drift detection. Annotation values and QC evidence feed crate
+     * content (metadata mapping, QC properties), so a value-only edit must change the
+     * hash; both sections are appended only when present, keeping the hash of a plain
      * snapshot byte-identical to the pre-0.9.0 form.
      */
     public static String snapshotHash(OntologySnapshot snapshot) {
@@ -630,6 +631,9 @@ public final class ProjectCrateGenerator {
                 .append(snapshot.entityTypeCounts()).append('\n')
                 .append(snapshot.directImports()).append('\n')
                 .append(snapshot.importsClosure().stream().map(ImportedOntologyRow::toMap).toList());
+        if (!snapshot.annotations().isEmpty()) {
+            material.append('\n').append("annotations=").append(snapshot.annotations());
+        }
         if (snapshot.qc() != null) {
             OntologySnapshot.QcEvidence qc = snapshot.qc();
             material.append('\n').append("qc=").append(qc.gate()).append('|')
