@@ -196,7 +196,8 @@ public final class ProjectCrateService {
         RoCrateValidationResult validation = validate(generated);
         CrateDrift.DriftReport drift = target == null
                 ? new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of())
-                : CrateDrift.check(target, snapshot, bytes);
+                : CrateDrift.check(target, snapshot, bytes,
+                        extraSnapshots == null ? List.of() : extraSnapshots);
         return new Generation(generated, validation, drift, optIn);
     }
 

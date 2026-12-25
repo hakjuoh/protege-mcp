@@ -294,6 +294,25 @@ class ProjectCrateServiceTest {
         String json = generation.crate().metadataJson();
         assertTrue(json.contains("\"@id\" : \"https://example.org/ont/module\""), json);
         assertTrue(json.contains("https://example.org/ont/module"), json);
+
+        Path target = temp.resolve("ro-crate-metadata.json");
+        ProjectCrateService.write(generation, target);
+        var cleanRecheck = ProjectCrateService.generate(snapshot(), policy, null,
+                "ontology.ttl", null, "2026-12-23", null, Map.of());
+        assertEquals("clean", cleanRecheck.drift().status(),
+                () -> cleanRecheck.drift().differences().toString());
+
+        Files.writeString(temp.resolve("module.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ont/module> a owl:Ontology .\n"
+                        + "<https://example.org/ont/module#NewClass> a owl:Class .\n");
+        var driftedRecheck = ProjectCrateService.generate(snapshot(), policy, null,
+                "ontology.ttl", null, "2026-12-23", null, Map.of());
+        assertEquals("drifted", driftedRecheck.drift().status(),
+                "editing a bound extra ontology must report drift");
+        assertTrue(driftedRecheck.drift().differences().stream()
+                        .anyMatch(d -> d.contains("https://example.org/ont/module")),
+                () -> driftedRecheck.drift().differences().toString());
     }
 
     @Test
