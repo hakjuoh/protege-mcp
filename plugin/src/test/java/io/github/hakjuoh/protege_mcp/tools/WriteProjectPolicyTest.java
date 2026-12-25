@@ -188,6 +188,32 @@ class WriteProjectPolicyTest {
     }
 
     @Test
+    void freshCratePatchScaffoldSurfacesLicenseWarning(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+
+        Map<String, Object> result = structured(call(ctx,
+                Map.of("patch", Map.of("interoperability", Map.of(
+                        "profile", "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                        "ro_crate", true,
+                        "additional_profiles", List.of(),
+                        "root_artifact", "ontology.ttl",
+                        "metadata", Map.of("path", "ro-crate-metadata.json",
+                                "format", "ro-crate-1.1"),
+                        "canonicalization", Map.of("algorithm", "RDFC-1.0",
+                                "hash", "SHA-256", "scope", "root-ontology",
+                                "timeout_ms", 120000))))));
+
+        assertEquals(true, result.get("written"), result::toString);
+        assertEquals(true, result.get("metadata_created"), result::toString);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> crateWarnings =
+                (List<Map<String, Object>>) result.get("crate_warnings");
+        assertNotNull(crateWarnings, "license-less scaffolded crate must surface crate_warnings");
+        assertEquals(1, crateWarnings.size());
+        assertEquals("license_missing", crateWarnings.get(0).get("code"));
+    }
+
+    @Test
     void invalidFreshCratePatchLeavesNeitherPolicyMetadataNorPreview(@TempDir Path temp)
             throws Exception {
         ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
@@ -413,6 +439,260 @@ class WriteProjectPolicyTest {
             ProjectPolicy validated = ProjectPolicyLoader.load(policyPath, null);
             assertTrue(validated.valid(), () -> validated.issues().toString());
         }
+    }
+
+    @Test
+    void rawYamlCrateOptInBootstrapsMetadataOnFreshProject(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        String yaml = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                + HEADLESS_VALIDATION;
+        // No policy, no metadata on disk: raw-yaml must pre-create the default crate.
+        Map<String, Object> result = structured(call(ctx, Map.of("yaml", yaml)));
+        assertEquals(true, result.get("written"), () -> result.toString());
+        assertEquals(true, result.get("valid"), () -> result.toString());
+        assertEquals(true, result.get("metadata_created"), () -> result.toString());
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")),
+                "bootstrap must create ro-crate-metadata.json");
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-preview.html")),
+                "bootstrap must create ro-crate-preview.html beside the manifest");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> crateWarnings =
+                (List<Map<String, Object>>) result.get("crate_warnings");
+        assertNotNull(crateWarnings, "license-less bootstrap must surface crate warnings");
+        assertEquals(1, crateWarnings.size());
+        assertEquals("license_missing", crateWarnings.get(0).get("code"));
+        ProjectPolicy policy = ProjectPolicyLoader.load(temp.resolve(POLICY_RELATIVE), null);
+        assertTrue(policy.valid(), () -> "issues: " + policy.issues());
+    }
+
+    @Test
+    void rawYamlCrateOptInWithEmptyMetadataBlockBootstrapsDefaultMetadata(@TempDir Path temp)
+            throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        // Empty metadata block: path/format default independently to
+        // ro-crate-metadata.json / ro-crate-1.1, so bootstrap must pre-create it.
+        String yaml = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata: {}\n"
+                + "  canonicalization:\n"
+                + "    algorithm: RDFC-1.0\n"
+                + "    hash: SHA-256\n"
+                + "    scope: root-ontology\n"
+                + "    timeout_ms: 120000\n"
+                + HEADLESS_VALIDATION;
+        Map<String, Object> result = structured(call(ctx, Map.of("yaml", yaml)));
+        assertEquals(true, result.get("written"), () -> result.toString());
+        assertEquals(true, result.get("valid"), () -> result.toString());
+        assertEquals(true, result.get("metadata_created"), () -> result.toString());
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")),
+                "omitted-metadata opt-in must bootstrap the default manifest");
+        ProjectPolicy policy = ProjectPolicyLoader.load(temp.resolve(POLICY_RELATIVE), null);
+        assertTrue(policy.valid(), () -> "issues: " + policy.issues());
+    }
+
+    @Test
+    void rawYamlCrateOptInWithInvalidCandidateRollsBackMetadata(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        // Root artifact points at a file that does not exist: strict validation must
+        // fail after the bootstrap pre-create, and the metadata must roll back.
+        String yaml = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("missing.ttl", "ro-crate-1.1")
+                + HEADLESS_VALIDATION;
+        CallToolResult result = call(ctx, Map.of("yaml", yaml));
+        assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)),
+                "invalid candidate must not write a policy");
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")),
+                "invalid candidate must roll back bootstrapped metadata");
+    }
+
+    @Test
+    void rawYamlCustomMetadataPathDoesNotBootstrapDefaultFile(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        // ro-crate-1.0 at its own default filename (.jsonld) IS bootable now: the
+        // pre-create honors the requested format, and strict validation passes.
+        String yaml = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.0")
+                + HEADLESS_VALIDATION;
+        Map<String, Object> result = structured(call(ctx, Map.of("yaml", yaml)));
+        assertEquals(true, result.get("written"), () -> result.toString());
+        assertEquals(true, result.get("metadata_created"), () -> result.toString());
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.jsonld")),
+                "1.0 opt-in must bootstrap its own .jsonld default");
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")),
+                "1.0 opt-in must not receive 1.1 default-format bytes");
+    }
+
+    @Test
+    void patchEnablingCrateOnExistingPolicyBootstrapsMissingManifest(@TempDir Path temp)
+            throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        String base = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                        .replace("ro_crate: true", "ro_crate: false")
+                + HEADLESS_VALIDATION;
+        // Write directly: materialize() would create the manifest, defeating this test.
+        Path policyPath = temp.resolve(POLICY_RELATIVE);
+        Files.createDirectories(policyPath.getParent());
+        Files.writeString(policyPath, base);
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")),
+                "precondition: no manifest on disk");
+        Map<String, Object> patch = Map.of("interoperability",
+                Map.of("ro_crate", true));
+        Map<String, Object> result = structured(call(ctx, Map.of("patch", patch)));
+        assertEquals(true, result.get("written"), () -> result.toString());
+        assertEquals(true, result.get("valid"), () -> result.toString());
+        assertEquals(true, result.get("metadata_created"), () -> result.toString());
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")),
+                "patch enabling ro_crate must pre-create the default 1.1 manifest");
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
+        assertTrue(policy.valid(), () -> "issues: " + policy.issues());
+    }
+
+    @Test
+    void patchEnablingCrateWithInvalidCandidateRollsBackBootstrappedManifest(@TempDir Path temp)
+            throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        String base = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                        .replace("ro_crate: true", "ro_crate: false")
+                + HEADLESS_VALIDATION;
+        Path policyPath = temp.resolve(POLICY_RELATIVE);
+        Files.createDirectories(policyPath.getParent());
+        Files.writeString(policyPath, base);
+        // Patch both enables ro_crate and invalidates the candidate: the bootstrapped
+        // manifest must roll back and the existing policy must stay byte-identical.
+        Map<String, Object> patch = Map.of("interoperability",
+                Map.of("ro_crate", true), "project_id", "");
+        Map<String, Object> result = structured(call(ctx, Map.of("patch", patch)));
+        assertEquals(false, result.get("written"), () -> result.toString());
+        assertEquals("policy_invalid", result.get("error_code"));
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")),
+                "invalid patch candidate must roll back the bootstrapped manifest");
+        assertEquals(base, Files.readString(policyPath),
+                "existing policy must be unchanged");
+    }
+
+    @Test
+    void rawYamlCrateOptInBootstraps12And13DefaultPaths(@TempDir Path temp) throws Exception {
+        for (String format : List.of("ro-crate-1.2", "ro-crate-1.3")) {
+            Path projectDir = Files.createDirectories(temp.resolve(format));
+            ToolContext ctx = ctx(projectDir, ONTOLOGY_IRI);
+            String yaml = "plugin_version: '>=0.9.0'\n"
+                    + "project_id: my-project\n"
+                    + "root_ontology: https://example.org/project\n"
+                    + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", format)
+                    + HEADLESS_VALIDATION;
+            Map<String, Object> result = structured(call(ctx, Map.of("yaml", yaml)));
+            assertEquals(true, result.get("written"), () -> format + ": " + result);
+            assertEquals(true, result.get("valid"), () -> format + ": " + result);
+            assertEquals(true, result.get("metadata_created"), () -> format + ": " + result);
+            String manifest = Files.readString(projectDir.resolve("ro-crate-metadata.json"));
+            assertTrue(manifest.contains("\"" + format.replace("ro-crate-", "https://w3id.org/ro/crate/")
+                    + "/context\""), format + " manifest must use the requested version context");
+        }
+    }
+
+    @Test
+    void rawYamlCustomMetadataPathStillRefused(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        String yaml = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + "interoperability:\n"
+                + "  profile: https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\n"
+                + "  ro_crate: true\n"
+                + "  additional_profiles: []\n"
+                + "  root_artifact: ontology.ttl\n"
+                + "  metadata:\n"
+                + "    path: custom/crate.json\n"
+                + "    format: ro-crate-1.2\n"
+                + HEADLESS_VALIDATION;
+        CallToolResult result = call(ctx, Map.of("yaml", yaml));
+        assertFalse(Files.exists(temp.resolve("custom/crate.json")),
+                "custom metadata path must not be pre-created by bootstrap");
+        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")),
+                "custom path must not receive default-format bytes");
+        assertFalse(Files.exists(temp.resolve(POLICY_RELATIVE)),
+                "strict validation must reject the missing custom manifest");
+    }
+
+    @Test
+    void rawYamlCrateOptInNeverOverwritesExistingManifest(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+        String yaml = "plugin_version: '>=0.9.0'\n"
+                + "project_id: my-project\n"
+                + "root_ontology: https://example.org/project\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                + HEADLESS_VALIDATION;
+        Path manifest = temp.resolve("ro-crate-metadata.json");
+        // A valid pre-existing manifest: the bootstrap must leave it alone, and the
+        // write must report metadata_created=false.
+        String preExisting = "{\"@context\": \"https://w3id.org/ro/crate/1.1/context\", \"@graph\": ["
+                + "{\"@id\": \"ro-crate-metadata.json\", \"@type\": \"CreativeWork\", \"about\": {\"@id\": \"./\"}, \"conformsTo\": {\"@id\": \"https://w3id.org/ro/crate/1.1\"}},"
+                + "{\"@id\": \"./\", \"@type\": \"Dataset\", \"name\": \"my-project ontology project\", \"description\": \"Pre-existing.\", \"datePublished\": \"2026-12-23\", \"identifier\": \"my-project\", \"conformsTo\": {\"@id\": \"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\"}, \"mainEntity\": {\"@id\": \"ontology.ttl\"}, \"hasPart\": {\"@id\": \"ontology.ttl\"}},"
+                + "{\"@id\": \"https://hakjuoh.github.io/protege-mcp/profiles/project-v1/\", \"@type\": \"CreativeWork\", \"name\": \"Protégé MCP ontology project profile\"},"
+                + "{\"@id\": \"ontology.ttl\", \"@type\": \"File\", \"encodingFormat\": \"text/turtle\", \"about\": {\"@id\": \"https://example.org/project\"}},"
+                + "{\"@id\": \"https://example.org/project\", \"@type\": \"Dataset\", \"conformsTo\": {\"@id\": \"https://www.w3.org/TR/owl2-overview/\"}}]}\n";
+        Files.writeString(manifest, preExisting);
+        Map<String, Object> result = structured(call(ctx, Map.of("yaml", yaml)));
+        assertEquals(true, result.get("written"), () -> result.toString());
+        assertEquals(true, result.get("valid"), () -> result.toString());
+        assertEquals(false, result.get("metadata_created"),
+                "a pre-existing manifest must never be overwritten");
+        assertEquals(preExisting, Files.readString(manifest),
+                "pre-existing manifest bytes must be preserved verbatim");
+        assertFalse(Files.exists(temp.resolve("ro-crate-preview.html")),
+                "a pre-existing manifest must not receive a fabricated preview file");
+        assertEquals(null, result.get("crate_warnings"),
+                "pre-existing manifest must not emit scaffold crate_warnings");
+    }
+
+    @Test
+    void freshCratePatchHonorsProjectIdFormatAndPolicyLicense(@TempDir Path temp) throws Exception {
+        ToolContext ctx = ctx(temp, ONTOLOGY_IRI);
+
+        Map<String, Object> result = structured(call(ctx,
+                Map.of("patch", Map.of(
+                        "project_id", "patched-custom-id",
+                        "interoperability", Map.of(
+                                "profile", "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
+                                "ro_crate", true,
+                                "additional_profiles", List.of(),
+                                "root_artifact", "ontology.ttl",
+                                "metadata", Map.of(
+                                        "path", "ro-crate-metadata.json",
+                                        "format", "ro-crate-1.2",
+                                        "license", "https://www.apache.org/licenses/LICENSE-2.0"),
+                                "canonicalization", Map.of("algorithm", "RDFC-1.0",
+                                        "hash", "SHA-256", "scope", "root-ontology",
+                                        "timeout_ms", 120000))))));
+
+        assertEquals(true, result.get("written"), result::toString);
+        assertEquals(true, result.get("valid"), result::toString);
+        assertEquals(true, result.get("metadata_created"), result::toString);
+        assertEquals(null, result.get("crate_warnings"),
+                "policy-supplied license must suppress license_missing crate_warnings");
+        String manifest = Files.readString(temp.resolve("ro-crate-metadata.json"));
+        assertTrue(manifest.contains("https://w3id.org/ro/crate/1.2/context"), manifest);
+        assertTrue(manifest.contains("\"identifier\" : \"patched-custom-id\""), manifest);
+        assertTrue(manifest.contains("https://www.apache.org/licenses/LICENSE-2.0"), manifest);
     }
 
     private static ToolContext ctx(Path temp, String ontologyIri) throws Exception {

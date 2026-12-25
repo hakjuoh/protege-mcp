@@ -4679,6 +4679,30 @@
           "metadata_created": {
             "type": "boolean"
           },
+          "crate_warnings": {
+            "type": "array",
+            "description": "Non-blocking structured warnings about a bootstrapped/scaffolded RO-Crate (e.g. a missing root license). Present only when a crate was bootstrapped and a warning applies; never gates the write.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "severity",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
           "validation_hint": {
             "type": "array",
             "items": {
