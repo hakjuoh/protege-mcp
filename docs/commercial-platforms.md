@@ -9,7 +9,8 @@ nav_order: 1
 
 Protégé MCP builds and verifies a release bundle for exchange with commercial ontology and
 knowledge-graph platforms, but it does **not** ship a vendor-specific connector. The supported boundary
-is a versioned RO-Crate project profile, deterministic offline project QC, import locking, governed SSSOM
+is a versioned RO-Crate project profile, deterministic offline project QC, OASIS `catalog-v001.xml` local
+import resolution, governed SSSOM
 mapping sidecars, live-plugin external term evidence, release manifests/reports, verified file exchange, and
 user-maintained target automation. Live bidirectional synchronization, remote revision mapping, vendor
 publication, and cross-product transactions remain roadmap work.
@@ -28,19 +29,19 @@ licensing can change; an entry here is neither a compatibility certification nor
 | SHACL shapes | Usually | SHACL is a W3C standard, but engine versions, entailment, custom functions, severity handling, and dataset construction can change a result. |
 | SPARQL invariants and competency questions | Usually | The SPARQL query is portable; Protégé MCP's CQ headers, aggregate contract, bounds, and required-stage behavior are not automatically understood by another product. |
 | Asserted semantic comparison | Yes | Export two documents and use `semantic_diff`, or the headless CLI `diff`. The headless comparison deliberately excludes imported axioms and does not perform inferred comparison. |
-| Policy validation in CI | Yes | The headless CLI `validate` runs the full offline project gate with the maintained HermiT baseline; reusable CI preserves JSON, JUnit, SARIF, import-lock, and release-preview evidence. Commercial products need not consume the YAML execution overlay. |
+| Policy validation in CI | Yes | The headless CLI `validate` runs the full offline project gate with the maintained HermiT baseline; reusable CI preserves JSON, JUnit, SARIF, catalog-backed import provenance, and release-preview evidence. Commercial products need not consume the YAML execution overlay. |
 | SSSOM mapping sidecar | Yes | `list_mappings`, `validate_mappings`, and the guarded import/export/mutation tools work through the live plugin and headless surfaces. The sidecar is a Protégé MCP governance/interchange record, not OWL equivalence axioms or a remote revision. |
 | External term evidence | Yes, live plugin only | The production `ols4` and experimental `ontoportal` profiles provide policy-governed search/inspection and explicit reuse proposals. BioPortal and AgroPortal are endpoint presets for `ontoportal`. Provider networking is not exposed by headless stdio or the one-shot CLI, and no provider result publishes to a commercial platform. |
 | Verified release preparation | Yes, locally | `run_release_gate`/`prepare_release` and CLI `release` produce a checksum-verified ontology artifact, manifest, reports, policy snapshot, validation assets, and crate metadata through a failure-atomic workspace transaction. |
 | Target upload/publication | Manually or with user automation | Uploading a verified bundle through a vendor REST, RDF repository, command-line, or import interface is outside the product contract. An HTTP success is not semantic read-back verification. |
-| Fingerprint v2 and import lock | As attached evidence | These remain Protégé MCP contracts, distinct from the standard RDFC dataset fingerprint. A target may store them as release metadata but must not reinterpret them as its native revision or dependency lock. |
+| Fingerprint v2 and catalog-backed import provenance | As attached evidence | These remain Protégé MCP contracts, distinct from the standard RDFC dataset fingerprint. A target may store them as release metadata but must not reinterpret them as its native revision or dependency lock. |
 | Workspace revision and change sets | No | `get_model_revision` and preview/commit/discard bind to one live Protégé workspace. They do not map to a remote product's transaction, branch, or approval id. |
 | MCP federation | No | An AI client may connect to Protégé MCP and another product's MCP server separately. MCP alone supplies neither atomic cross-server commit nor automatic synchronization. |
 
 The absence of a vendor adapter was verified in the current source: no TopBraid, metaphactory,
 PoolParty, GraphDB, Stardog, or Semaphore client is present. The headless CLI supports policy/full-QC
-validation, reasoner/rule inspection, inference materialization, SSSOM mapping management, import-lock
-creation, release gate/preparation, asserted/manifest-backed diff, and thirty-six project tools over stdio;
+validation, reasoner/rule inspection, inference materialization, SSSOM mapping management, catalog-backed
+import resolution, release gate/preparation, asserted/manifest-backed diff, and 55 project tools over stdio;
 none is a remote-platform publishing command.
 
 ## Recommended integration shape
@@ -169,7 +170,7 @@ A future adapter must keep the standards layer separate from Protégé MCP-speci
 
 - Policy schema version and policy digest.
 - Semantic/document fingerprints and their stability flags.
-- Import lock and verification result.
+- Catalog-backed import provenance and verification result.
 - QC stage outcomes and exact reasoner configuration.
 - Semantic diff, impact analysis, release manifest, and validation reports.
 
@@ -231,7 +232,7 @@ does not imply identical runtime semantics.
 
 | Level | Outcome | Status |
 | --- | --- | --- |
-| 0. Verified exchange | Versioned RO-Crate, RDFC identity, locked imports, full offline QC, verified release bundle, manual/vendor-tool import, exported snapshot diff | Available; target procedure and target-side read-back remain user-maintained |
+| 0. Verified exchange | Versioned RO-Crate, RDFC identity, catalog-resolved imports, full offline QC, verified release bundle, manual/vendor-tool import, exported snapshot diff | Available; target procedure and target-side read-back remain user-maintained |
 | 1. Vendor-neutral publication | Capability discovery plus planned/pinned publication over a standard RDF repository protocol | Planned |
 | 2. Validated product profiles | Tested GraphDB/Stardog profiles and documented file/API profiles for authoring/governance products | Planned |
 | 3. Native workflow adapters | Product-specific revision, approval, staging/promote, and rollback integration where APIs permit | Conditional on official API access and licensing |
