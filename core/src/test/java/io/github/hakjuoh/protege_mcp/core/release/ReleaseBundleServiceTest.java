@@ -20,6 +20,7 @@ import io.github.hakjuoh.protege_mcp.contracts.GateResult;
 import io.github.hakjuoh.protege_mcp.contracts.StageResult;
 import io.github.hakjuoh.protege_mcp.contracts.StageStatus;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.sssom.SssomParser;
 
@@ -77,18 +78,19 @@ class ReleaseBundleServiceTest {
                         .equals("https://w3id.org/ro/crate/1.1");
             }
             if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
-                ontologyEntity = entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#qcGate")
+                ontologyEntity = entity.path(RoCrateOntologyExtension.QC_GATE_KEY)
                         .asText().equals("pass")
-                        && entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#semanticFingerprint")
+                        && entity.path(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY)
                                 .asText().equals(FP)
-                        && entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#axiomCount")
+                        && entity.path(RoCrateOntologyExtension.AXIOM_COUNT_KEY)
                                 .isIntegralNumber();
             }
             if ("ro-crate-preview.html".equals(entity.path("@id").asText())
-                    && "File".equals(entity.path("@type").asText())) {
-                previewEntity = entity.has("https://w3id.org/ro/terms/workflow-run#sha256");
+                    && "CreativeWork".equals(entity.path("@type").asText())
+                    && "./".equals(entity.path("about").path("@id").asText())) {
+                previewEntity = entity.has(RoCrateOntologyExtension.SHA256_KEY);
             }
-            if (entity.path("https://hakjuoh.github.io/protege-mcp/profiles/project-v1#detached")
+            if (entity.path(RoCrateOntologyExtension.DETACHED_KEY)
                     .asBoolean(false)) {
                 detachedImport = true;
             }
@@ -122,6 +124,18 @@ class ReleaseBundleServiceTest {
         String crateJson = new String(crateBytes, java.nio.charset.StandardCharsets.UTF_8);
         assertFalse(crateJson.contains("\"license\""));
         assertFalse(crateJson.contains("License not specified"));
+        assertEquals(1, bundle.warnings().size(),
+                "license-less release bundle must carry the structured warning");
+        assertEquals("license_missing", bundle.warnings().get(0).get("code"));
+        assertEquals("warning", bundle.warnings().get(0).get("severity"));
+
+        ReleaseBundleService.Request licensed = new ReleaseBundleService.Request(
+                "project", "https://example.org/ontology", "https://example.org/ontology/1.0.0",
+                CREATED, "https://www.apache.org/licenses/LICENSE-2.0", FP, FP, true,
+                gate(), ontology, "ontology.ttl", "text/turtle", null, null, 50,
+                List.of(), true, null, null);
+        assertTrue(ReleaseBundleService.build(licensed).warnings().isEmpty(),
+                "licensed release bundle must not carry license warnings");
     }
 
     @Test
@@ -263,23 +277,23 @@ class ReleaseBundleServiceTest {
                 .content(), StandardCharsets.UTF_8);
         com.fasterxml.jackson.databind.JsonNode document =
                 io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
-        String ext = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#";
         boolean counts = false;
         boolean detached = false;
         boolean previewEntity = false;
         for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
             if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
-                counts = entity.path(ext + "axiomCount").intValue() == 12
-                        && "pass".equals(entity.path(ext + "qcGate").asText())
-                        && FP.equals(entity.path(ext + "semanticFingerprint").asText());
+                counts = entity.path(RoCrateOntologyExtension.AXIOM_COUNT_KEY).intValue() == 12
+                        && "pass".equals(entity.path(RoCrateOntologyExtension.QC_GATE_KEY).asText())
+                        && FP.equals(entity.path(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY).asText());
             }
             if ("https://example.org/imported".equals(entity.path("@id").asText())) {
-                detached = entity.path(ext + "detached").asBoolean(false)
-                        && "direct".equals(entity.path(ext + "importRole").asText());
+                detached = entity.path(RoCrateOntologyExtension.DETACHED_KEY).asBoolean(false)
+                        && "direct".equals(entity.path(RoCrateOntologyExtension.IMPORT_ROLE_KEY).asText());
             }
             if ("ro-crate-preview.html".equals(entity.path("@id").asText())) {
-                previewEntity = "File".equals(entity.path("@type").asText())
-                        && entity.has("https://w3id.org/ro/terms/workflow-run#sha256");
+                previewEntity = "CreativeWork".equals(entity.path("@type").asText())
+                        && "./".equals(entity.path("about").path("@id").asText())
+                        && entity.has(RoCrateOntologyExtension.SHA256_KEY);
             }
         }
         assertTrue(counts, crateJson);
@@ -332,16 +346,15 @@ class ReleaseBundleServiceTest {
                 .content(), StandardCharsets.UTF_8);
         com.fasterxml.jackson.databind.JsonNode document =
                 io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper().readTree(crateJson);
-        String ext = "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#";
         boolean evidence = false;
         for (com.fasterxml.jackson.databind.JsonNode entity : document.get("@graph")) {
             if ("https://example.org/ontology".equals(entity.path("@id").asText())) {
-                evidence = "pass".equals(entity.path(ext + "qcGate").asText())
-                        && FP.equals(entity.path(ext + "semanticFingerprint").asText())
-                        && FP.equals(entity.path(ext + "policySha256").asText())
-                        && "ELK".equals(entity.path(ext + "reasoner").asText())
-                        && entity.path(ext + "qcStages").size() == 2
-                        && entity.path(ext + "qcStagesRan").size() == 2;
+                evidence = "pass".equals(entity.path(RoCrateOntologyExtension.QC_GATE_KEY).asText())
+                        && FP.equals(entity.path(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY).asText())
+                        && FP.equals(entity.path(RoCrateOntologyExtension.POLICY_SHA256_KEY).asText())
+                        && "ELK".equals(entity.path(RoCrateOntologyExtension.REASONER_KEY).asText())
+                        && entity.path(RoCrateOntologyExtension.QC_STAGES_KEY).size() == 2
+                        && entity.path(RoCrateOntologyExtension.QC_STAGES_RAN_KEY).size() == 2;
             }
         }
         assertTrue(evidence, crateJson);

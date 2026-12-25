@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.ontology_snapshot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,23 @@ class CrateMetadataMappingTest {
         assertEquals("Ada Lovelace", mapped.creatorEntities().get(0).get("name"));
         assertEquals("1.0.0", mapped.versionInfo());
         assertEquals("https://spdx.org/licenses/Apache-2.0", mapped.licenseEntity().get("@id"));
+    }
+
+    @Test
+    void policyMapLicenseThreadsNameIntoLicenseEntity() {
+        OntologySnapshot snapshot = snapshot(List.of(
+                OntologyAnnotation.iri(CrateMetadataMapping.DCT_CREATOR,
+                        "https://example.org/people/ada")));
+        CrateMetadataMapping.MappedMetadata mapped = CrateMetadataMapping.map(snapshot,
+                new CrateMetadataMapping.PolicyFallback(Map.of("license",
+                        Map.of("@id", "https://spdx.org/licenses/CC-BY-4.0",
+                                "name", "Creative Commons Attribution 4.0"))));
+        assertEquals("Creative Commons Attribution 4.0",
+                mapped.licenseEntity().get("name"));
+        assertFalse(mapped.licenseEntity().containsKey("description"),
+                "license entity must never gain a description");
+        // IRI-only creator still has no name: no derivation from IRIs.
+        assertFalse(mapped.creatorEntities().get(0).containsKey("name"));
     }
 
     @Test

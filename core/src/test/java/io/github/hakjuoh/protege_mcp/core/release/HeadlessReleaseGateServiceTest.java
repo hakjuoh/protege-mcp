@@ -223,6 +223,26 @@ class HeadlessReleaseGateServiceTest {
     }
 
     @Test
+    void crateOptInWithoutLicenseWarnsButPasses() throws Exception {
+        Path policy = fixture(true);
+        String crateJson = Files.readString(temp.resolve("ro-crate-metadata.json"));
+        crateJson = crateJson.replace(
+                "\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",", "");
+        Files.writeString(temp.resolve("ro-crate-metadata.json"), crateJson);
+
+        HeadlessReleaseGateService.Result result = evaluate(policy, request(null));
+
+        assertEquals(GateStatus.PASS, result.gate().gate(), result.details()::toString);
+        assertTrue(result.gate().findings().stream()
+                        .anyMatch(f -> "release.license_missing".equals(f.id())
+                                && "warning".equals(f.severity().json())),
+                () -> result.gate().findings().toString());
+        assertNotNull(result.bundle());
+        assertEquals(1, result.bundle().warnings().size());
+        assertEquals("license_missing", result.bundle().warnings().get(0).get("code"));
+    }
+
+    @Test
     void policyLicenseSatisfiesGovernanceWithoutACrate() throws Exception {
         Files.writeString(temp.resolve("root.ttl"),
                 "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"

@@ -185,7 +185,7 @@ The 2026-07-15 review did not find one drop-in Java 17 library that documents co
 | Library | Documented support at review | Consequence |
 | --- | --- | --- |
 | [KIT ro-crate-java](https://github.com/kit-data-manager/ro-crate-java) 2.1.1 | Complete 1.1; its README labels 1.2 support as work in progress and does not claim 1.3 | 1.1 is the strongest documented Java interoperability baseline, but the library is not used as a 1.0–1.3 validator. |
-| [ResearchObject ro-crate-py](https://github.com/ResearchObject/ro-crate-py) 0.15.1 | 1.0, 1.1, and 1.2; new crates default to 1.2; no documented 1.3 support | Useful external fixture/round-trip implementation for 1.0–1.2, not proof of 1.3 support. |
+| [ResearchObject ro-crate-py](https://github.com/ResearchObject/ro-crate-py) 0.15.1 | Library support: 1.0, 1.1, and 1.2; new crates default to 1.2 in the library; no documented 1.3 support | Useful external fixture/round-trip implementation for 1.0–1.2, not proof of 1.3 support. This is a library default only: protege-mcp generates 1.1 by default (see the row above). |
 
 There is no authoritative adoption survey proving 1.1 has the largest installed share. Protégé MCP uses
 1.1 as the broad-compatibility default because it is the newest complete version common to these reviewed

@@ -583,6 +583,37 @@ class ReleaseToolsTest {
     }
 
     @Test
+    void licenseLessCrateOptInDryRunCarriesWarningFindingAndWarnings(@TempDir Path temp)
+            throws Exception {
+        Path policy = writeReleasePolicy(temp, "turtle", "[structural]", "");
+        // writePolicy materializes a licensed crate; strip the license so the gate
+        // resolves no release license while ro_crate stays opted in.
+        Path manifest = temp.resolve("ro-crate-metadata.json");
+        String crateJson = Files.readString(manifest);
+        Files.writeString(manifest, crateJson.replace(
+                "\"license\" : \"https://www.apache.org/licenses/LICENSE-2.0\",\n", ""));
+        Files.createDirectories(temp.resolve("out"));
+        ToolContext ctx = ctx(temp, VERSION_IRI, null,
+                new McpServerController(new OntologyAccess(null)));
+
+        Map<String, Object> result = structured(callPrepare(ctx,
+                Map.of("policy_path", policy.toString(), "dry_run", true)));
+
+        assertEquals("pass", result.get("gate"), () -> result.toString());
+        Map<String, Object> gateResult = structured(callGate(ctx,
+                Map.of("policy_path", policy.toString())));
+        assertEquals("pass", gateResult.get("gate"), () -> gateResult.toString());
+        assertTrue(String.valueOf(gateResult.get("findings")).contains("release.license_missing"),
+                "gate must surface the non-blocking license warning finding: " + gateResult);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> warnings = (List<Map<String, Object>>) result.get("warnings");
+        assertNotNull(warnings, "dry run must carry structured crate warnings");
+        assertEquals(1, warnings.size());
+        assertEquals("license_missing", warnings.get(0).get("code"));
+        assertTrue(String.valueOf(warnings.get(0).get("message")).contains("REQUIRED"));
+    }
+
+    @Test
     void prepareReleaseRefusesAFailingGateWithNoWrites(@TempDir Path temp) throws Exception {
         Path policy = writeReleasePolicy(temp, "turtle", "[structural]", "");
         Files.createDirectories(temp.resolve("out"));

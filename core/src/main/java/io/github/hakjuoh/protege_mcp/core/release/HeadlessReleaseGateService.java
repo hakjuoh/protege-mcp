@@ -136,6 +136,20 @@ public final class HeadlessReleaseGateService {
             releaseFindings.add(finding("release.license_unavailable",
                     "The validated project metadata has no reusable release license.", Map.of()));
         }
+        // Crate opt-in with no license: the release crate omits the root license rather
+        // than inventing one, so surface a non-blocking warning (external validators
+        // treat the root license as REQUIRED). The hard error above only fires when
+        // crate emission is not opted in and a license was required by governance.
+        if (hasInteroperability && license == null && crateOptIn) {
+            releaseFindings.add(new Finding("release.license_missing", "release",
+                    FindingSeverity.WARNING,
+                    "No license was found in the ontology (dcterms:license) or in project "
+                            + "policy (interoperability.metadata.license), so the release crate "
+                            + "omits the root license property. External validators "
+                            + "(ro-crate-1.1 rule 8.3, ro-crate-1.2 rule 13.3) treat the root "
+                            + "license as REQUIRED.",
+                    null, null, null, "release.license_missing", null, Map.of()));
+        }
         if (requireVersion && versionIri == null) {
             releaseFindings.add(finding("release.version_iri_missing",
                     "The root ontology has no version IRI, but release.require_version_iri is true.",

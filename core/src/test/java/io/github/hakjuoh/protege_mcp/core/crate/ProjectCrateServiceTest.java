@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.crate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -66,6 +67,88 @@ class ProjectCrateServiceTest {
     }
 
     @Test
+    void licenseLessGenerationSurfacesWarning(@TempDir Path temp) throws Exception {
+        OntologySnapshot snapshot = new OntologySnapshot("https://example.org/ont/root",
+                "https://example.org/ont/root/1.0.0", false, 42, 30,
+                Map.of("Class", 3), 4, 2, List.of(),
+                List.of(new ImportedOntologyRow("https://example.org/ont/root",
+                        "https://example.org/ont/root/1.0.0", null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Root Ontology", "en", null)),
+                null);
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", null, "2026-12-23", null, null, null,
+                List.of(), null, null, RoCrateVersion.V1_1);
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(
+                snapshot, options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        var generation = new ProjectCrateService.Generation(generated,
+                ProjectCrateService.validate(generated),
+                new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of()),
+                true);
+        assertEquals(null, generation.toMap().get("advisory"),
+                "generation must not emit redundant advisory alongside structured warnings");
+        assertTrue(generation.toMap().get("valid").equals(true),
+                "warning must not gate validation");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> warnings = (List<Map<String, Object>>)
+                generation.toMap().get("warnings");
+        assertNotNull(warnings, "license-less generation must carry structured warnings");
+        assertEquals(1, warnings.size());
+        assertEquals("license_missing", warnings.get(0).get("code"));
+        assertEquals("warning", warnings.get(0).get("severity"));
+        assertTrue(String.valueOf(warnings.get(0).get("message")).contains("REQUIRED"),
+                "warning must explain the external-validator requirement");
+    }
+
+    @Test
+    void licensedGenerationEmitsNoLicenseWarning(@TempDir Path temp) throws Exception {
+        OntologySnapshot licensed = new OntologySnapshot("https://example.org/ont/root",
+                "https://example.org/ont/root/1.0.0", false, 42, 30,
+                Map.of("Class", 3), 4, 2, List.of(),
+                List.of(new ImportedOntologyRow("https://example.org/ont/root",
+                        "https://example.org/ont/root/1.0.0", null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                                "Root Ontology", "en", null),
+                        OntologyAnnotation.iri(CrateMetadataMapping.DCT_LICENSE,
+                                "https://www.apache.org/licenses/LICENSE-2.0")),
+                null);
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", null, "2026-12-23", null, null, null,
+                List.of(), null, null, RoCrateVersion.V1_1);
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(
+                licensed, options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        var generation = new ProjectCrateService.Generation(generated,
+                ProjectCrateService.validate(generated),
+                new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of()),
+                true);
+        assertEquals(null, generation.toMap().get("advisory"));
+        assertEquals(null, generation.toMap().get("warnings"),
+                "licensed generation must not surface license warnings");
+        assertTrue(generation.toMap().get("valid").equals(true));
+    }
+
+    @Test
+    void generateThreadsRuntimeVersionIntoToolEntity(@TempDir Path temp) throws Exception {
+        Files.writeString(temp.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n");
+        Path policyPath = writePolicy(temp, "ontology.ttl");
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy policy =
+                io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(policyPath,
+                        temp.resolve("ontology.ttl"));
+        assertTrue(policy.loaded(), () -> policy.issues().toString());
+        var generation = ProjectCrateService.generate(snapshot(), policy, null,
+                "ontology.ttl", null, "2026-12-23", null, Map.of());
+        assertTrue(generation.validation().valid(),
+                () -> generation.validation().issues().toString());
+        String runtime = io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion();
+        String json = generation.crate().metadataJson();
+        if (runtime != null && !runtime.isBlank() && !"0.0.0".equals(runtime)) {
+            assertTrue(json.contains("\"version\" : \"" + runtime + "\""),
+                    "tool entity must carry the runtime version: " + runtime);
+        }
+    }
+
+    @Test
     void snapshotGenerateStoresRootDigestSoRecheckAfterWriteIsClean(@TempDir Path temp)
             throws Exception {
         Path src = Files.createDirectories(temp.resolve("src"));
@@ -85,7 +168,7 @@ class ProjectCrateServiceTest {
                 () -> generation.validation().issues().toString());
         String json = generation.crate().metadataJson();
         assertTrue(json.contains("\"contentSize\" : \"" + artifact.length + "\""), json);
-        assertTrue(json.contains("https://w3id.org/ro/terms/workflow-run#sha256"), json);
+        assertTrue(json.contains("\"wfrun:sha256\""), json);
 
         Path target = temp.resolve("ro-crate-metadata.json");
         ProjectCrateService.write(generation, target);

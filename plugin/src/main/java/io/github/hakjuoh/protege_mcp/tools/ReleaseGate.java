@@ -269,6 +269,19 @@ final class ReleaseGate {
                             + "crate; no license was invented. Restore valid interoperability metadata "
                             + "and retry.", null, Map.of()));
         }
+        // Crate opt-in with no license: the release crate omits the root license rather
+        // than inventing one, so surface a non-blocking warning (external validators
+        // treat the root license as REQUIRED). The hard error above only fires when
+        // crate emission is not opted in and a license was required by governance.
+        if (hasInteroperability && releaseLicense == null && crateOptIn(policy)) {
+            releaseFindings.add(finding("release.license_missing", "release",
+                    FindingSeverity.WARNING,
+                    "No license was found in the ontology (dcterms:license) or in project "
+                            + "policy (interoperability.metadata.license), so the release crate "
+                            + "omits the root license property. External validators "
+                            + "(ro-crate-1.1 rule 8.3, ro-crate-1.2 rule 13.3) treat the root "
+                            + "license as REQUIRED.", null, Map.of()));
+        }
         Map<String, Object> networkCaveat = null;
         List<Map<String, Object>> remoteBacked = new ArrayList<>();
         for (Map<String, Object> member : resolvedImports) {
@@ -768,6 +781,15 @@ final class ReleaseGate {
     /** The manifest map preview (used by run_release_gate and prepare_release dry-run). */
     static Map<String, Object> manifestPreview(Outcome outcome, String createdAt) {
         return bundle(outcome, createdAt).manifest();
+    }
+
+    /**
+     * Structured non-blocking crate warnings for a passing outcome (e.g. a license-less
+     * release crate), computed from the same bundle the artifacts come from. Empty when
+     * no crate is emitted or the crate carries a license.
+     */
+    static List<Map<String, Object>> crateWarnings(Outcome outcome, String createdAt) {
+        return bundle(outcome, createdAt).warnings();
     }
 
     private static ReleaseBundleService.Bundle bundle(Outcome outcome, String createdAt) {

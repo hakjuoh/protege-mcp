@@ -254,6 +254,78 @@ class RoCrateProjectProfileValidatorTest {
     }
 
     @Test
+    void acceptsPrefixMapContextWithGeneratorPrefixes(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = new LinkedHashMap<>(crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null));
+        doc.put("@context", List.of(RoCrateVersion.V1_1.context(),
+                Map.of("pmcp", RoCrateOntologyExtension.NAMESPACE,
+                        "wfrun", RoCrateOntologyExtension.WFRUN_NAMESPACE,
+                        "owl", RoCrateOntologyExtension.OWL_NAMESPACE)));
+        var result = RoCrateProjectProfileValidator.validate(
+                write(temp, RoCrateVersion.V1_1.metadataFile(), doc),
+                RoCrateVersion.V1_1, profile());
+        assertTrue(result.valid(), () -> result.issues().toString());
+    }
+
+    @Test
+    void rejectsSecondStringContextEntry(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = new LinkedHashMap<>(crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null));
+        doc.put("@context", List.of(RoCrateVersion.V1_1.context(),
+                "https://example.org/other/context"));
+        var result = RoCrateProjectProfileValidator.validate(
+                write(temp, RoCrateVersion.V1_1.metadataFile(), doc),
+                RoCrateVersion.V1_1, profile());
+        assertCode(result, "context_entry_invalid");
+    }
+
+    @Test
+    void rejectsContextObjectThatRedefinesTerm(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = new LinkedHashMap<>(crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null));
+        doc.put("@context", List.of(RoCrateVersion.V1_1.context(),
+                Map.of("name", Map.of("@id", "https://attacker.example/name"))));
+        var result = RoCrateProjectProfileValidator.validate(
+                write(temp, RoCrateVersion.V1_1.metadataFile(), doc),
+                RoCrateVersion.V1_1, profile());
+        assertCode(result, "context_entry_invalid");
+    }
+
+    @Test
+    void rejectsCompactKeyWithoutBoundPrefix(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        for (Object entity : (List<?>) doc.get("@graph")) {
+            if (entity instanceof Map<?, ?> map && "ontology.ttl".equals(map.get("@id"))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) map;
+                mutable.put("pmcp:axiomCount", 12);
+            }
+        }
+        var result = RoCrateProjectProfileValidator.validate(
+                write(temp, RoCrateVersion.V1_1.metadataFile(), doc),
+                RoCrateVersion.V1_1, profile());
+        assertCode(result, "unbound_compact_key");
+    }
+
+    @Test
+    void rejectsFullIriPropertyKeysInGraph(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        for (Object entity : (List<?>) doc.get("@graph")) {
+            if (entity instanceof Map<?, ?> map && "ontology.ttl".equals(map.get("@id"))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) map;
+                mutable.put(RoCrateOntologyExtension.NAMESPACE + "axiomCount", 12);
+            }
+        }
+        var result = RoCrateProjectProfileValidator.validate(
+                write(temp, RoCrateVersion.V1_1.metadataFile(), doc),
+                RoCrateVersion.V1_1, profile());
+        assertCode(result, "full_iri_property_key");
+    }
+
+    @Test
     void enforcesTheOnDiskMetadataFilename(@TempDir Path temp) throws Exception {
         Path misnamed = write(temp, "crate.json", crate(RoCrateVersion.V1_1,
                 RoCrateVersion.V1_1.metadataFile(), null));
@@ -297,14 +369,13 @@ class RoCrateProjectProfileValidatorTest {
     void extensionFieldsAreShapeCheckedOnEveryEntity(@TempDir Path temp) throws Exception {
         Map<String, Object> doc = crate(RoCrateVersion.V1_1,
                 RoCrateVersion.V1_1.metadataFile(), null);
-        String ext = io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension.NAMESPACE;
         for (Object entity : (List<?>) doc.get("@graph")) {
             if (entity instanceof Map<?, ?> map && "ontology.ttl".equals(map.get("@id"))) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> mutable = (Map<String, Object>) map;
-                mutable.put(ext + "qcStagesRan", "one");
-                mutable.put(ext + "qcFindingCount", -1);
-                mutable.put(ext + "reasoner", "");
+                mutable.put(RoCrateOntologyExtension.QC_STAGES_RAN_KEY, "one");
+                mutable.put(RoCrateOntologyExtension.QC_FINDING_COUNT_KEY, -1);
+                mutable.put(RoCrateOntologyExtension.REASONER_KEY, "");
             }
         }
         Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
@@ -325,6 +396,97 @@ class RoCrateProjectProfileValidatorTest {
             return;
         }
         throw new AssertionError("unknown formats must be rejected");
+    }
+
+    @Test
+    void trailingSlashDatasetVariantAccepted(@TempDir Path temp) throws Exception {
+        // Crate uses the slash variant for the Dataset @id and the artifact about;
+        // the profile ontology IRI has no trailing slash.
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        for (Object node : (List<?>) doc.get("@graph")) {
+            Map<String, Object> e = (Map<String, Object>) node;
+            if (ONTOLOGY.equals(e.get("@id"))) {
+                e.put("@id", ONTOLOGY + "/");
+            }
+            if ("ontology.ttl".equals(e.get("@id"))) {
+                e.put("about", ref(ONTOLOGY + "/"));
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertTrue(result.valid(), () -> result.issues().toString());
+    }
+
+    @Test
+    void slashProfileIriMatchesNonSlashCrateEntity(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        RoCrateProjectProfile slashProfile = new RoCrateProjectProfile("example",
+                "ontology.ttl", ONTOLOGY + "/", PROJECT_PROFILE, List.of(), OWL2);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, slashProfile);
+        assertTrue(result.valid(), () -> result.issues().toString());
+    }
+
+    @Test
+    void bothSlashVariantsPresentFailsClosed(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        @SuppressWarnings("unchecked")
+        List<Object> graph = (List<Object>) doc.get("@graph");
+        graph.add(entity(ONTOLOGY + "/", "Dataset", "conformsTo", ref(OWL2)));
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertFalse(result.valid(), "ambiguous slash variants must fail closed");
+    }
+
+    @Test
+    void slashVariantWithWrongTypeStillFails(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        for (Object node : (List<?>) doc.get("@graph")) {
+            Map<String, Object> e = (Map<String, Object>) node;
+            if (ONTOLOGY.equals(e.get("@id"))) {
+                e.put("@id", ONTOLOGY + "/");
+                e.put("@type", "File");
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertCode(result, "ontology_entity_type");
+    }
+
+    @Test
+    void aboutPointingAtDifferentIriStillFails(@TempDir Path temp) throws Exception {
+        Map<String, Object> doc = crate(RoCrateVersion.V1_1,
+                RoCrateVersion.V1_1.metadataFile(), null);
+        for (Object node : (List<?>) doc.get("@graph")) {
+            Map<String, Object> e = (Map<String, Object>) node;
+            if ("ontology.ttl".equals(e.get("@id"))) {
+                e.put("about", ref("https://example.org/other"));
+            }
+        }
+        Path manifest = write(temp, RoCrateVersion.V1_1.metadataFile(), doc);
+        var result = RoCrateProjectProfileValidator.validate(
+                manifest, RoCrateVersion.V1_1, profile());
+        assertCode(result, "root_artifact_about");
+    }
+
+    @Test
+    void licenseLessCrateValidForEveryVersion(@TempDir Path temp) throws Exception {
+        for (RoCrateVersion version : List.of(RoCrateVersion.V1_1, RoCrateVersion.V1_2,
+                RoCrateVersion.V1_3)) {
+            Map<String, Object> doc = crate(version, version.metadataFile(), null);
+            rootEntity(doc).remove("license");
+            Path manifest = write(temp, version.metadataFile(), doc);
+            var result = RoCrateProjectProfileValidator.validate(manifest, version, profile());
+            assertTrue(result.valid(), () -> version + ": " + result.issues());
+        }
     }
 
     private static RoCrateProjectProfile profile() {

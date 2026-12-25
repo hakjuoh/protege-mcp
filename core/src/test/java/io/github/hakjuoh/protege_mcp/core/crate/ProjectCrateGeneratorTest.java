@@ -55,10 +55,10 @@ class ProjectCrateGeneratorTest {
                 root.get("conformsTo").path("@id").asText());
         assertFalse(root.has("license"));
         JsonNode ontology = entity(document, ONT);
-        assertEquals(42, ontology.get(RoCrateOntologyExtension.AXIOM_COUNT).intValue());
-        assertEquals(VER, ontology.get(RoCrateOntologyExtension.VERSION_IRI).asText());
+        assertEquals(42, ontology.get(RoCrateOntologyExtension.AXIOM_COUNT_KEY).intValue());
+        assertEquals(VER, ontology.get(RoCrateOntologyExtension.VERSION_IRI_KEY).asText());
         JsonNode imported = entity(document, "https://example.org/ont/imported");
-        assertEquals(true, imported.get(RoCrateOntologyExtension.DETACHED).booleanValue());
+        assertEquals(true, imported.get(RoCrateOntologyExtension.DETACHED_KEY).booleanValue());
         assertFalse(imported.has("contentSize"));
         JsonNode preview = entity(document, ProjectCrateGenerator.PREVIEW_FILE);
         assertEquals("text/html", preview.get("encodingFormat").asText());
@@ -78,9 +78,9 @@ class ProjectCrateGeneratorTest {
 
         JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
         JsonNode ontology = entity(document, ONT);
-        assertEquals("pass", ontology.get(RoCrateOntologyExtension.QC_GATE).asText());
-        assertEquals("policy-sha", ontology.get(RoCrateOntologyExtension.POLICY_SHA256).asText());
-        assertEquals(1, ontology.get(RoCrateOntologyExtension.QC_STAGES).size());
+        assertEquals("pass", ontology.get(RoCrateOntologyExtension.QC_GATE_KEY).asText());
+        assertEquals("policy-sha", ontology.get(RoCrateOntologyExtension.POLICY_SHA256_KEY).asText());
+        assertEquals(1, ontology.get(RoCrateOntologyExtension.QC_STAGES_KEY).size());
         JsonNode action = entity(document, "#crate-action");
         assertNotNull(action.get("agent"));
         assertEquals("https://github.com/hakjuoh/protege-mcp",
@@ -93,8 +93,8 @@ class ProjectCrateGeneratorTest {
                 ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
                 CrateMetadataMapping.PolicyFallback.none(), List.of());
         JsonNode ontology = entity(ContractJson.mapper().readTree(crate.metadataJson()), ONT);
-        assertFalse(ontology.has(RoCrateOntologyExtension.QC_GATE));
-        assertFalse(ontology.has(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT));
+        assertFalse(ontology.has(RoCrateOntologyExtension.QC_GATE_KEY));
+        assertFalse(ontology.has(RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY));
     }
 
     @Test
@@ -132,7 +132,7 @@ class ProjectCrateGeneratorTest {
         assertCrateValid(crate);
         JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
         JsonNode moduleEntity = entity(document, "https://example.org/ont/module");
-        assertEquals(7, moduleEntity.get(RoCrateOntologyExtension.AXIOM_COUNT).intValue());
+        assertEquals(7, moduleEntity.get(RoCrateOntologyExtension.AXIOM_COUNT_KEY).intValue());
         JsonNode root = entity(document, "./");
         assertTrue(hasPart(root, "https://example.org/ont/module"),
                 "root hasPart must list the extra ontology");
@@ -184,7 +184,7 @@ class ProjectCrateGeneratorTest {
         }
         assertEquals(1, hasPartCount, "hasPart must list the module once");
         JsonNode moduleEntity = entity(document, module);
-        assertEquals(7, moduleEntity.get(RoCrateOntologyExtension.AXIOM_COUNT).intValue(),
+        assertEquals(7, moduleEntity.get(RoCrateOntologyExtension.AXIOM_COUNT_KEY).intValue(),
                 "the bound module snapshot (not the detached import row) must win");
         assertTrue(moduleEntity.has("creator"), "module creator ref must be emitted");
         boolean creatorPresent = false;
@@ -226,12 +226,12 @@ class ProjectCrateGeneratorTest {
         // A failing QC gate is still a well-formed crate: the evidence is recorded.
         assertCrateValid(crate);
         JsonNode ontology = entity(ContractJson.mapper().readTree(crate.metadataJson()), ONT);
-        assertEquals("fail", ontology.get(RoCrateOntologyExtension.QC_GATE).asText());
-        assertEquals(2, ontology.get(RoCrateOntologyExtension.QC_FINDING_COUNT).intValue());
+        assertEquals("fail", ontology.get(RoCrateOntologyExtension.QC_GATE_KEY).asText());
+        assertEquals(2, ontology.get(RoCrateOntologyExtension.QC_FINDING_COUNT_KEY).intValue());
     }
 
     @Test
-    void versionInfoUsesFullOwlIri() throws Exception {
+    void versionInfoUsesCompactOwlKey() throws Exception {
         OntologySnapshot versioned = new OntologySnapshot(ONT, VER, false, 42, 30,
                 Map.of("Class", 3, "ObjectProperty", 1), 4, 2,
                 List.of("https://example.org/ont/imported"),
@@ -245,9 +245,11 @@ class ProjectCrateGeneratorTest {
                 ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
                 CrateMetadataMapping.PolicyFallback.none(), List.of());
         JsonNode ontology = entity(ContractJson.mapper().readTree(crate.metadataJson()), ONT);
-        assertEquals("1.0.0", ontology.get(CrateMetadataMapping.OWL_VERSION_INFO).asText());
+        assertEquals("1.0.0", ontology.get(RoCrateOntologyExtension.OWL_VERSION_INFO_KEY).asText());
         assertFalse(ontology.has("versionInfo"),
                 "bare versionInfo is undefined in the RO-Crate @context");
+        assertFalse(ontology.has(CrateMetadataMapping.OWL_VERSION_INFO),
+                "full-IRI property keys are unexpected compaction keys; use owl:versionInfo");
         assertCrateValid(crate);
     }
 
@@ -264,6 +266,392 @@ class ProjectCrateGeneratorTest {
                 "preview must link attached reports/qc.json");
         assertTrue(crate.previewHtml().contains("href=\"reports/diff.json\""),
                 "preview must link attached reports/diff.json");
+    }
+
+    @Test
+    void entityTypeCountsAndQcStagesAreHoistedRefs() throws Exception {
+        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
+                List.of(new OntologySnapshot.QcEvidence.StageEvidence("structural", "pass", 0),
+                        new OntologySnapshot.QcEvidence.StageEvidence("profile", "fail", 2)),
+                2, 0, 2, "sha256:" + "a".repeat(64), "rdf-fp", "policy-sha", "HermiT", true);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(qc),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode ontology = entity(document, ONT);
+        JsonNode counts = ontology.get(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS_KEY);
+        assertTrue(counts.isArray(), "entityTypeCounts must be a ref array");
+        assertEquals(2, counts.size());
+        assertEquals(ONT + "#entity-type-count-Class", counts.get(0).path("@id").asText());
+        JsonNode classCount = entity(document, ONT + "#entity-type-count-Class");
+        assertEquals("PropertyValue", classCount.get("@type").asText());
+        assertEquals("Class", classCount.get("name").asText());
+        assertEquals(3, classCount.get("value").intValue(),
+                "hoisted count value must use the context-mapped value term");
+        assertFalse(classCount.has("count"), "bare count key is undefined in the RO-Crate @context");
+        JsonNode stages = ontology.get(RoCrateOntologyExtension.QC_STAGES_KEY);
+        assertTrue(stages.isArray(), "qcStages must be a ref array");
+        assertEquals(ONT + "#qc-stage-0", stages.get(0).path("@id").asText());
+        assertEquals(ONT + "#qc-stage-1", stages.get(1).path("@id").asText());
+        JsonNode stage1 = entity(document, ONT + "#qc-stage-1");
+        assertEquals("profile", stage1.get("stage").asText());
+        assertEquals("fail", stage1.get("status").asText());
+        assertEquals(2, stage1.get(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY).intValue(),
+                "hoisted findingCount must use the compact pmcp:findingCount key");
+        assertFalse(stage1.has("findingCount"),
+                "bare findingCount key is undefined in the RO-Crate @context");
+        assertCrateValid(crate);
+    }
+
+    @Test
+    void generatedOutputUsesOnlyContextMappedOrFullIriKeys() throws Exception {
+        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
+                List.of(new OntologySnapshot.QcEvidence.StageEvidence("structural", "pass", 0)),
+                1, 0, 0, "sha256:" + "a".repeat(64), "rdf-fp", "policy-sha", "HermiT", true);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(qc),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        // Every key in @graph must be a JSON-LD reserved key, a term defined in one of
+        // the normative RO-Crate @contexts (verified against the fetched 1.1/1.2/1.3
+        // contexts), or a compact prefix:local key bound by the @context prefix map.
+        // Full-IRI property keys are forbidden: external validators reject them as
+        // unexpected compaction keys, and anything else would be dropped on expansion.
+        java.util.Set<String> allowed = java.util.Set.of("@id", "@type", "@context", "@graph",
+                "@value", "@language", "@list", "@set", "@base", "@vocab", "@prefix", "@nest",
+                "@index", "@container", "@reverse", "@included", "@protected", "@version");
+        for (JsonNode entity : ContractJson.mapper().readTree(crate.metadataJson()).get("@graph")) {
+            java.util.Iterator<String> keys = entity.fieldNames();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                assertTrue(allowed.contains(key) || isNormativeTerm(key)
+                                || isCompactPrefixKey(key),
+                        "key is neither context-mapped nor a bound compact key: " + key
+                                + " on " + entity);
+                assertFalse(key.startsWith("http://") || key.startsWith("https://"),
+                        "full-IRI property keys must not appear in @graph: " + key);
+            }
+        }
+    }
+
+    /** Compact keys bound by the fixed @context prefix map: pmcp:, wfrun:, owl:. */
+    private static boolean isCompactPrefixKey(String key) {
+        return key.startsWith("pmcp:") || key.startsWith("wfrun:") || key.startsWith("owl:");
+    }
+
+    /** The generated @context: normative version string plus the fixed three-prefix map. */
+    private static void assertContextArray(JsonNode document, RoCrateVersion version) {
+        JsonNode context = document.get("@context");
+        assertTrue(context.isArray(), "@context must be an array");
+        assertEquals(2, context.size());
+        assertEquals(version.context(), context.get(0).asText());
+        JsonNode prefixMap = context.get(1);
+        assertTrue(prefixMap.isObject());
+        assertEquals(3, prefixMap.size());
+        assertEquals(RoCrateOntologyExtension.NAMESPACE, prefixMap.get("pmcp").asText());
+        assertEquals(RoCrateOntologyExtension.WFRUN_NAMESPACE, prefixMap.get("wfrun").asText());
+        assertEquals(RoCrateOntologyExtension.OWL_NAMESPACE, prefixMap.get("owl").asText());
+    }
+
+    /** Terms present in the fetched RO-Crate 1.1 context (checked against /tmp/ctx-1.1.json). */
+    private static boolean isNormativeTerm(String key) {
+        return switch (key) {
+            case "about", "additionalType", "agent", "author", "conformsTo", "contentSize",
+                    "creator", "datePublished", "description", "encodingFormat", "endTime",
+                    "hasPart", "identifier", "instrument", "license", "mainEntity", "name",
+                    "result", "stage", "status", "url", "value", "version" -> true;
+            default -> false;
+        };
+    }
+
+    @Test
+    void anonymousOntologyAlsoHoistsCounts() throws Exception {
+        OntologySnapshot anon = new OntologySnapshot(null, null, true, 5, 4,
+                Map.of("Class", 1), 1, 0, List.of(), List.of(), List.of(), null);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(anon,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode ontology = entity(document, "ontology.ttl#ontology");
+        JsonNode counts = ontology.get(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS_KEY);
+        assertTrue(counts.isArray());
+        assertEquals("ontology.ttl#entity-type-count-Class",
+                counts.get(0).path("@id").asText());
+        JsonNode count = entity(document, "ontology.ttl#entity-type-count-Class");
+        assertEquals(1, count.get("value").intValue());
+        assertCrateValid(crate);
+    }
+
+    @Test
+    void anonymousOntologyWithQcHoistsStageRefsToSingleFragmentBase() throws Exception {
+        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
+                List.of(new OntologySnapshot.QcEvidence.StageEvidence("structural", "pass", 0)),
+                1, 0, 0, "sha256:" + "a".repeat(64), "rdf-fp", "policy-sha", "HermiT", true);
+        OntologySnapshot anon = new OntologySnapshot(null, null, true, 5, 4,
+                Map.of("Class", 1), 1, 0, List.of(), List.of(), List.of(), qc);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(anon,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode ontology = entity(document, "ontology.ttl#ontology");
+        JsonNode stages = ontology.get(RoCrateOntologyExtension.QC_STAGES_KEY);
+        assertTrue(stages.isArray());
+        assertEquals("ontology.ttl#qc-stage-0", stages.get(0).path("@id").asText());
+        JsonNode stage = entity(document, "ontology.ttl#qc-stage-0");
+        assertEquals(0, stage.get(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY).intValue());
+        assertCrateValid(crate);
+    }
+
+    @Test
+    void extraSnapshotQcStageRefsAnchorToExtraOntologyId() throws Exception {
+        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
+                List.of(new OntologySnapshot.QcEvidence.StageEvidence("structural", "pass", 0)),
+                1, 0, 0, "sha256:" + "a".repeat(64), "rdf-fp", "policy-sha", "HermiT", true);
+        OntologySnapshot module = new OntologySnapshot("https://example.org/ont/module",
+                "https://example.org/ont/module/1.0.0", false, 7, 5,
+                Map.of("Class", 2), 2, 1, List.of(),
+                List.of(new ImportedOntologyRow("https://example.org/ont/module",
+                        "https://example.org/ont/module/1.0.0", null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Module Ontology", "en", null)),
+                qc);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(null),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of(), List.of(module));
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode moduleEntity = entity(document, "https://example.org/ont/module");
+        JsonNode stages = moduleEntity.get(RoCrateOntologyExtension.QC_STAGES_KEY);
+        assertTrue(stages.isArray());
+        assertEquals("https://example.org/ont/module#qc-stage-0",
+                stages.get(0).path("@id").asText());
+        JsonNode stage = entity(document, "https://example.org/ont/module#qc-stage-0");
+        assertEquals("structural", stage.get("stage").asText());
+        assertCrateValid(crate);
+    }
+
+    @Test
+    void previewIsContextualEntityNotInHasPartButStaysInGraphAndAction() throws Exception {
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(null),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        assertCrateValid(crate);
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode root = entity(document, "./");
+        assertFalse(hasPart(root, ProjectCrateGenerator.PREVIEW_FILE),
+                "preview is a Contextual Entity, not a File Data Entity, so it must not be "
+                        + "listed in root hasPart");
+        JsonNode preview = entity(document, ProjectCrateGenerator.PREVIEW_FILE);
+        assertEquals("CreativeWork", preview.get("@type").asText(),
+                "preview must be a CreativeWork Contextual Entity");
+        assertEquals("./", preview.get("about").path("@id").asText(),
+                "preview about must reference the root Dataset");
+        assertTrue(preview.has("encodingFormat") && preview.has("contentSize")
+                && preview.has(RoCrateOntologyExtension.SHA256_KEY),
+                "preview keeps digest-tracking fields on the Contextual Entity");
+        JsonNode action = entity(document, "#crate-action");
+        boolean inResult = false;
+        for (JsonNode r : action.get("result")) {
+            if (ProjectCrateGenerator.PREVIEW_FILE.equals(r.path("@id").asText())) inResult = true;
+        }
+        assertTrue(inResult, "preview must stay in #crate-action result");
+    }
+
+    @Test
+    void rootAuthorMirrorsCreatorsOnlyWhenPresent() throws Exception {
+        ProjectCrateGenerator.GeneratedCrate withCreators = ProjectCrateGenerator.generate(
+                snapshot(null),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode root = entity(ContractJson.mapper().readTree(withCreators.metadataJson()), "./");
+        assertNotNull(root.get("author"), "root author must be set when creators exist");
+        OntologySnapshot noCreators = new OntologySnapshot(ONT, VER, false, 42, 30,
+                Map.of("Class", 3), 4, 2, List.of(),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                        "Root Ontology", "en", null)),
+                null);
+        ProjectCrateGenerator.GeneratedCrate without = ProjectCrateGenerator.generate(noCreators,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        assertFalse(entity(ContractJson.mapper().readTree(without.metadataJson()), "./").has("author"),
+                "root author must be omitted when there are no creators");
+    }
+
+    @Test
+    void ontologySpecEntityEmittedOnceAndDedupedAgainstProfiles() throws Exception {
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(null),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        int specEntities = 0;
+        for (JsonNode node : document.get("@graph")) {
+            if (ProjectInteroperability.OWL2_SPEC.equals(node.path("@id").asText())) specEntities++;
+        }
+        assertEquals(1, specEntities, "OWL2 spec entity must appear exactly once");
+        // Custom spec IRI equal to the profile IRI must not duplicate the profile entity.
+        ProjectCrateGenerator.Options custom = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                null, null, null, List.of(), ProjectInteroperability.PROFILE_IRI,
+                ProjectInteroperability.PROFILE_IRI, RoCrateVersion.V1_1);
+        ProjectCrateGenerator.GeneratedCrate deduped = ProjectCrateGenerator.generate(snapshot(null),
+                custom, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        int profileEntities = 0;
+        for (JsonNode node : ContractJson.mapper().readTree(deduped.metadataJson()).get("@graph")) {
+            if (ProjectInteroperability.PROFILE_IRI.equals(node.path("@id").asText())) profileEntities++;
+        }
+        assertEquals(1, profileEntities, "spec IRI equal to profile IRI must not duplicate");
+    }
+
+    @Test
+    void toolEntityCarriesUrlAndVersionWhenKnown() throws Exception {
+        ProjectCrateGenerator.Options versioned = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                null, null, null, List.of(), null, null, RoCrateVersion.V1_1,
+                null, null, "0.9.0");
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(null),
+                versioned, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode tool = entity(ContractJson.mapper().readTree(crate.metadataJson()),
+                ProjectCrateGenerator.TOOL_ID);
+        assertEquals(ProjectCrateGenerator.TOOL_ID, tool.get("url").asText());
+        assertEquals("0.9.0", tool.get("version").asText());
+        // Unknown-version sentinel: url still present, version omitted.
+        ProjectCrateGenerator.Options unknown = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                null, null, null, List.of(), null, null, RoCrateVersion.V1_1,
+                null, null, "0.0.0");
+        ProjectCrateGenerator.GeneratedCrate noVersion = ProjectCrateGenerator.generate(snapshot(null),
+                unknown, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode tool2 = entity(ContractJson.mapper().readTree(noVersion.metadataJson()),
+                ProjectCrateGenerator.TOOL_ID);
+        assertEquals(ProjectCrateGenerator.TOOL_ID, tool2.get("url").asText());
+        assertFalse(tool2.has("version"), "unknown version must not be emitted");
+    }
+
+    @Test
+    void licenseOmissionIsVersionIndependent() throws Exception {
+        for (RoCrateVersion version : List.of(RoCrateVersion.V1_1, RoCrateVersion.V1_2,
+                RoCrateVersion.V1_3)) {
+            ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                    "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                    null, null, null, List.of(), null, null, version);
+            ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(
+                    snapshot(null), options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+            JsonNode root = entity(ContractJson.mapper().readTree(crate.metadataJson()), "./");
+            assertFalse(root.has("license"), version + " must not invent a license");
+            // Internal validation stays valid without a license for every version.
+            Path dir = Files.createTempDirectory("crate-nolicense");
+            Path manifest = dir.resolve(version.metadataFile());
+            Files.writeString(manifest, crate.metadataJson());
+            var result = RoCrateProjectProfileValidator.validate(manifest, version, crate.profile());
+            assertTrue(result.valid(), () -> version + ": " + result.issues());
+            Files.deleteIfExists(manifest);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    void v12AndV13ProfileEntitiesUseFormalProfileTypes() throws Exception {
+        for (RoCrateVersion version : List.of(RoCrateVersion.V1_2, RoCrateVersion.V1_3)) {
+            ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                    "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                    null, null, null, List.of(), null, null, version);
+            ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(
+                    snapshot(null), options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+            JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+            JsonNode profile = entity(document, ProjectInteroperability.PROFILE_IRI);
+            assertTrue(profile.get("@type").isArray(), version + " profile @type must be an array");
+            assertEquals(2, profile.get("@type").size());
+            assertEquals("CreativeWork", profile.get("@type").get(0).asText());
+            assertEquals("Profile", profile.get("@type").get(1).asText());
+            assertContextArray(document, version);
+            Path dir = Files.createTempDirectory("crate-" + version.version());
+            Path manifest = dir.resolve(version.metadataFile());
+            Files.writeString(manifest, crate.metadataJson());
+            var result = RoCrateProjectProfileValidator.validate(manifest, version, crate.profile());
+            assertTrue(result.valid(), () -> version + ": " + result.issues());
+            Files.deleteIfExists(manifest);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    void v10DescriptorUsesJsonldFilenameAndContext() throws Exception {
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                null, null, null, List.of(), null, null, RoCrateVersion.V1_0);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(
+                snapshot(null), options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        assertContextArray(document, RoCrateVersion.V1_0);
+        JsonNode descriptor = entity(document, "ro-crate-metadata.jsonld");
+        assertEquals("https://w3id.org/ro/crate/1.0",
+                descriptor.get("conformsTo").path("@id").asText());
+        Path dir = Files.createTempDirectory("crate-v10");
+        Path manifest = dir.resolve("ro-crate-metadata.jsonld");
+        Files.writeString(manifest, crate.metadataJson());
+        var result = RoCrateProjectProfileValidator.validate(manifest, RoCrateVersion.V1_0,
+                crate.profile());
+        assertTrue(result.valid(), () -> result.issues().toString());
+        Files.deleteIfExists(manifest);
+        Files.deleteIfExists(dir);
+    }
+
+    @Test
+    void rootAuthorIsArrayWithTwoCreators() throws Exception {
+        OntologySnapshot twoCreators = new OntologySnapshot(ONT, VER, false, 42, 30,
+                Map.of("Class", 3), 4, 2, List.of(),
+                List.of(new ImportedOntologyRow(ONT, VER, null, "root", 0, true)),
+                List.of(OntologyAnnotation.literal(CrateMetadataMapping.DCT_TITLE,
+                                "Root Ontology", "en", null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCT_CREATOR,
+                                "Ada Lovelace", null, null),
+                        OntologyAnnotation.literal(CrateMetadataMapping.DCT_CREATOR,
+                                "Grace Hopper", null, null)),
+                null);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(twoCreators,
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode document = ContractJson.mapper().readTree(crate.metadataJson());
+        JsonNode root = entity(document, "./");
+        JsonNode authors = root.get("author");
+        assertTrue(authors.isArray(), "two creators must produce an author array");
+        assertEquals(2, authors.size());
+        // Author entries are refs to creator contextual entities; resolve them by name.
+        java.util.Set<String> authorNames = new java.util.LinkedHashSet<>();
+        authors.forEach(a -> authorNames.add(
+                entity(document, a.path("@id").asText()).path("name").asText()));
+        assertTrue(authorNames.contains("Ada Lovelace"), () -> "authors: " + authorNames);
+        assertTrue(authorNames.contains("Grace Hopper"), () -> "authors: " + authorNames);
+        assertCrateValid(crate);
+    }
+
+    @Test
+    void toolVersionNullEmitsNoVersionKey() throws Exception {
+        // 13-arg overload (no toolVersion): no version key on the tool entity.
+        ProjectCrateGenerator.Options options = new ProjectCrateGenerator.Options(
+                "root-project", "ontology.ttl", "text/turtle", "2026-12-23",
+                null, null, null, List.of(), null, null, RoCrateVersion.V1_1,
+                null, null);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(null),
+                options, CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode tool = entity(ContractJson.mapper().readTree(crate.metadataJson()),
+                ProjectCrateGenerator.TOOL_ID);
+        assertFalse(tool.has("version"), "null toolVersion must emit no version key");
+        assertEquals(ProjectCrateGenerator.TOOL_ID, tool.get("url").asText());
+    }
+
+    @Test
+    void qcPresentWithEmptyStagesEmitsNoQcStagesKey() throws Exception {
+        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
+                List.of(), 0, 0, 0, "sha256:" + "a".repeat(64), "rdf-fp", "policy-sha", "HermiT",
+                true);
+        ProjectCrateGenerator.GeneratedCrate crate = ProjectCrateGenerator.generate(snapshot(qc),
+                ProjectCrateGenerator.Options.project("root-project", "ontology.ttl", "2026-12-23"),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        JsonNode ontology = entity(ContractJson.mapper().readTree(crate.metadataJson()), ONT);
+        assertFalse(ontology.has(RoCrateOntologyExtension.QC_STAGES_KEY),
+                "empty stage list must not emit a spurious qcStages key");
+        assertTrue(ontology.has(RoCrateOntologyExtension.QC_GATE_KEY));
+        assertCrateValid(crate);
     }
 
     private static Path resolveFixture(String name) {

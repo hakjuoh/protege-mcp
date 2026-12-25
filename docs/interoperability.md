@@ -196,7 +196,12 @@ Generation builds a typed snapshot (identity, counts, imports closure, annotatio
 `dcterms:`/`rdfs:`/`owl:versionInfo` annotations to crate metadata, embeds QC evidence when a
 QC report is available, self-validates, and reports drift against any on-disk crate
 (`missing`, `clean`, `drifted`, or `unreadable`). License is SHOULD-level: when no license is
-known, the crate omits the property. Release bundles embed the same evidence under the
+known, the crate omits the property. Every crate-producing path (`generate_project_crate`,
+`crate generate`, `prepare_release` including dry runs, `run_release_gate`, and
+`write_project_policy` bootstrap) surfaces a non-blocking structured `license_missing`
+warning (`code`, `severity`, `message`) in that case,
+because the CRS4 `rocrate-validator` treats root license as MUST for 1.1 as well as
+1.2/1.3 — stricter than the specifications, which say SHOULD for every version. Release bundles embed the same evidence under the
 separate release-crate profile.
 
 See the [project-v1 profile](profiles/project-v1.md) for the additive ontology-content

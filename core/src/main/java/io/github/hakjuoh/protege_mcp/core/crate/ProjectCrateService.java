@@ -46,6 +46,13 @@ public final class ProjectCrateService {
             out.put("snapshot_hash", crate.snapshotHash());
             out.put("metadata", crate.metadata());
             out.put("drift", drift.toMap());
+            // Non-blocking license signal: the RO-Crate specs make root license
+            // SHOULD-level, but stricter external validators require it, so surface the
+            // structured warning without gating generation or write.
+            List<Map<String, Object>> warnings = CrateWarnings.forCrate(crate);
+            if (!warnings.isEmpty()) {
+                out.put("warnings", warnings);
+            }
             if (!validation.valid()) {
                 out.put("validation_issues", validation.issues().stream()
                         .map(issue -> Map.of("code", issue.code(), "path", issue.path(),
@@ -178,7 +185,8 @@ public final class ProjectCrateService {
                 id, artifact, rootMediaType, date, null, null, null, extraProfiles,
                 null, null, version,
                 rootBytes == null ? null : (long) rootBytes.length,
-                rootBytes == null ? null : sha256(rootBytes));
+                rootBytes == null ? null : sha256(rootBytes),
+                io.github.hakjuoh.protege_mcp.policy.PolicyVersionRange.runtimeVersion());
         ProjectCrateGenerator.GeneratedCrate generated =
                 ProjectCrateGenerator.generate(snapshot, options, fallback, List.of(),
                         extraSnapshots == null ? List.of() : extraSnapshots);

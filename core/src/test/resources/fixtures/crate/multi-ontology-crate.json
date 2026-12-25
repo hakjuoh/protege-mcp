@@ -1,5 +1,9 @@
 {
-  "@context" : "https://w3id.org/ro/crate/1.1/context",
+  "@context" : [ "https://w3id.org/ro/crate/1.1/context", {
+    "pmcp" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#",
+    "wfrun" : "https://w3id.org/ro/terms/workflow-run#",
+    "owl" : "http://www.w3.org/2002/07/owl#"
+  } ],
   "@graph" : [ {
     "@id" : "ro-crate-metadata.json",
     "@type" : "CreativeWork",
@@ -27,64 +31,85 @@
       "@id" : "https://example.org/ont/imported"
     }, {
       "@id" : "https://example.org/ont/module"
-    }, {
-      "@id" : "ro-crate-preview.html"
     } ],
+    "author" : {
+      "@id" : "#creator-3416080523"
+    },
     "mainEntity" : {
       "@id" : "ontology.ttl"
     },
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d"
+    "pmcp:snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d"
   }, {
     "@id" : "https://hakjuoh.github.io/protege-mcp/profiles/project-v1/",
     "@type" : "CreativeWork",
     "name" : "Protégé MCP ontology project profile"
   }, {
+    "@id" : "https://www.w3.org/TR/owl2-overview/",
+    "@type" : "CreativeWork",
+    "name" : "OWL 2 Web Ontology Language"
+  }, {
+    "@id" : "https://example.org/ont/root#entity-type-count-Class",
+    "@type" : "PropertyValue",
+    "name" : "Class",
+    "value" : 3
+  }, {
+    "@id" : "https://example.org/ont/root#entity-type-count-ObjectProperty",
+    "@type" : "PropertyValue",
+    "name" : "ObjectProperty",
+    "value" : 1
+  }, {
     "@id" : "https://example.org/ont/root",
     "@type" : "Dataset",
     "name" : "Root Ontology",
     "version" : "https://example.org/ont/root/1.0.0",
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#versionIri" : "https://example.org/ont/root/1.0.0",
+    "pmcp:versionIri" : "https://example.org/ont/root/1.0.0",
     "conformsTo" : {
       "@id" : "https://www.w3.org/TR/owl2-overview/"
     },
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#axiomCount" : 42,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#logicalAxiomCount" : 30,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#signatureEntityCount" : 4,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#ontologyAnnotationCount" : 2,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#entityTypeCounts" : {
-      "Class" : 3,
-      "ObjectProperty" : 1
-    },
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#directImportCount" : 1,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d",
+    "pmcp:axiomCount" : 42,
+    "pmcp:logicalAxiomCount" : 30,
+    "pmcp:signatureEntityCount" : 4,
+    "pmcp:ontologyAnnotationCount" : 2,
+    "pmcp:entityTypeCounts" : [ {
+      "@id" : "https://example.org/ont/root#entity-type-count-Class"
+    }, {
+      "@id" : "https://example.org/ont/root#entity-type-count-ObjectProperty"
+    } ],
+    "pmcp:directImportCount" : 1,
+    "pmcp:snapshotHash" : "cb741e9dc3bb9fa90d82243675be8d13547f61ceaaed9d68afcab89235cdd96d",
     "creator" : {
       "@id" : "#creator-3416080523"
     }
+  }, {
+    "@id" : "https://example.org/ont/module#entity-type-count-Class",
+    "@type" : "PropertyValue",
+    "name" : "Class",
+    "value" : 2
   }, {
     "@id" : "https://example.org/ont/module",
     "@type" : "Dataset",
     "name" : "Module Ontology",
     "version" : "https://example.org/ont/module/1.0.0",
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#versionIri" : "https://example.org/ont/module/1.0.0",
+    "pmcp:versionIri" : "https://example.org/ont/module/1.0.0",
     "conformsTo" : {
       "@id" : "https://www.w3.org/TR/owl2-overview/"
     },
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#axiomCount" : 7,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#logicalAxiomCount" : 5,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#signatureEntityCount" : 2,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#ontologyAnnotationCount" : 1,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#entityTypeCounts" : {
-      "Class" : 2
-    },
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#directImportCount" : 0,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#snapshotHash" : "460a34190de8b5909bd7e7464861c67964c9499dcddab54d5a00bce86d54d07b"
+    "pmcp:axiomCount" : 7,
+    "pmcp:logicalAxiomCount" : 5,
+    "pmcp:signatureEntityCount" : 2,
+    "pmcp:ontologyAnnotationCount" : 1,
+    "pmcp:entityTypeCounts" : [ {
+      "@id" : "https://example.org/ont/module#entity-type-count-Class"
+    } ],
+    "pmcp:directImportCount" : 0,
+    "pmcp:snapshotHash" : "460a34190de8b5909bd7e7464861c67964c9499dcddab54d5a00bce86d54d07b"
   }, {
     "@id" : "https://example.org/ont/imported",
     "@type" : "Dataset",
     "name" : "https://example.org/ont/imported",
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#importRole" : "direct",
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#importDepth" : 1,
-    "https://hakjuoh.github.io/protege-mcp/profiles/project-v1#detached" : true
+    "pmcp:importRole" : "direct",
+    "pmcp:importDepth" : 1,
+    "pmcp:detached" : true
   }, {
     "@id" : "ontology.ttl",
     "@type" : "File",
@@ -95,11 +120,14 @@
     }
   }, {
     "@id" : "ro-crate-preview.html",
-    "@type" : "File",
+    "@type" : "CreativeWork",
     "name" : "ro-crate-preview.html",
+    "about" : {
+      "@id" : "./"
+    },
     "encodingFormat" : "text/html",
     "contentSize" : "1265",
-    "https://w3id.org/ro/terms/workflow-run#sha256" : "97e04aaa08c55c3a8b1b3c97ba6b469d7d3a92ca3595d39e7bb0f9186a421c77"
+    "wfrun:sha256" : "97e04aaa08c55c3a8b1b3c97ba6b469d7d3a92ca3595d39e7bb0f9186a421c77"
   }, {
     "@id" : "#creator-3416080523",
     "@type" : "Person",
@@ -125,6 +153,7 @@
   }, {
     "@id" : "https://github.com/hakjuoh/protege-mcp",
     "@type" : "SoftwareApplication",
-    "name" : "protege-mcp"
+    "name" : "protege-mcp",
+    "url" : "https://github.com/hakjuoh/protege-mcp"
   } ]
 }

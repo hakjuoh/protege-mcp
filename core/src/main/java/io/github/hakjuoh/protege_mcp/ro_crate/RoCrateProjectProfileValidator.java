@@ -183,7 +183,7 @@ public final class RoCrateProjectProfileValidator {
             issue(issues, "metadata_filename", "RO-Crate " + version.version()
                     + " metadata must be stored as " + version.metadataFile() + ".");
         }
-        validateContext(document.get("@context"), version, issues);
+        java.util.Set<String> boundPrefixes = validateContext(document.get("@context"), version, issues);
         JsonNode graph = document.get("@graph");
         if (graph == null || !graph.isArray()) {
             issue(issues, "graph_missing", "RO-Crate metadata must contain a flattened @graph array.");
@@ -196,6 +196,8 @@ public final class RoCrateProjectProfileValidator {
         }
 
         Map<String, JsonNode> entities = index(graph, issues);
+        rejectFullIriPropertyKeys(entities, issues);
+        rejectUnboundCompactKeys(entities, boundPrefixes, issues);
         validateDescriptor(entities, version, issues);
         validateRoot(entities, version, profile, issues);
         validateOntologyExtension(entities, profile, issues);
@@ -293,22 +295,87 @@ public final class RoCrateProjectProfileValidator {
     }
 
     /**
-     * The profile validates the crate offline, so vocabulary meaning must be decidable from the
-     * declared contexts alone: every entry must be a string, the selected Recommendation context
-     * must be present, and no other supported Recommendation context may appear beside it. A
-     * non-string entry (an inline term map could silently redefine core RO-Crate terms) or a
-     * second version context (the crate would be ambiguous between Recommendations) is rejected
-     * rather than passed on a guess.
+     * Terms defined by the normative RO-Crate contexts (union across supported
+     * Recommendations, including the {@code dct}/{@code schema} aliases the contexts
+     * declare). An inline {@code @context} object must not redefine any of them: the
+     * profile validates offline, so vocabulary meaning must stay decidable from the
+     * declared normative context alone.
      */
-    private static void validateContext(JsonNode context, RoCrateVersion version,
+    private static final Set<String> CORE_TERMS = Set.of(
+            "@vocab", "about", "additionalType", "agent", "author", "conformsTo",
+            "contentSize", "creator", "dateCreated", "dateModified", "datePublished",
+            "description", "encodingFormat", "endTime", "hasPart", "id", "identifier",
+            "instrument", "license", "mainEntity", "name", "provider", "publisher",
+            "result", "stage", "status", "type", "url", "value", "version",
+            "dct", "dc", "schema", "foaf", "prov", "xsd");
+
+    private static final Pattern PREFIX_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
+    /** Absolute namespace IRIs for prefix bindings must end in {@code #} or {@code /}. */
+    private static final Pattern NAMESPACE_IRI = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*://\\S*[#/]$");
+
+    /**
+     * The profile validates the crate offline, so vocabulary meaning must be decidable
+     * from the declared contexts alone. Accepted shapes: a single normative-context
+     * string, or an array of exactly two entries — the normative string plus one inline
+     * prefix-only object. The inline object may only bind prefix names (keys without
+     * {@code :}) to absolute namespace IRIs ending in {@code #} or {@code /}; it must
+     * not define terms (object/array values or non-namespace strings) and must not
+     * redefine a core RO-Crate term or a prefix it already bound. A second string
+     * context, more than two entries, or any term definition is rejected rather than
+     * passed on a guess. The generated crates use exactly this shape with the fixed
+     * {@code pmcp}/{@code wfrun}/{@code owl} prefix map.
+     */
+    /** Returns the prefix names bound by a valid inline prefix map (empty when none). */
+    private static java.util.Set<String> validateContext(JsonNode context, RoCrateVersion version,
             List<RoCrateValidationIssue> issues) {
-        int entries = context == null || context.isNull() ? 0
-                : context.isArray() ? context.size() : 1;
-        List<String> texts = textValues(context);
-        if (texts.size() != entries) {
-            issue(issues, "context_entry_invalid",
-                    "Every RO-Crate @context entry must be a non-empty string.");
+        if (context == null || context.isNull()) {
+            issue(issues, "context_missing", "RO-Crate @context must include "
+                    + version.context() + ".");
+            return Set.of();
         }
+        if (context.isTextual()) {
+            validateContextStrings(List.of(context.textValue()), version, issues);
+            return Set.of();
+        }
+        if (!context.isArray()) {
+            issue(issues, "context_entry_invalid",
+                    "RO-Crate @context must be a string or an array of a normative string "
+                            + "and at most one prefix-map object.");
+            return Set.of();
+        }
+        if (context.size() > 2) {
+            issue(issues, "context_entry_invalid",
+                    "RO-Crate @context may hold at most the normative context string and "
+                            + "one prefix-map object.");
+        }
+        List<String> texts = new ArrayList<>();
+        JsonNode prefixMap = null;
+        for (int index = 0; index < context.size(); index++) {
+            JsonNode entry = context.get(index);
+            if (entry.isTextual() && !entry.textValue().isBlank()) {
+                texts.add(entry.textValue());
+            } else if (entry.isObject() && prefixMap == null && index > 0) {
+                prefixMap = entry;
+            } else {
+                issue(issues, "context_entry_invalid",
+                        "RO-Crate @context entries must be a non-empty string or a single "
+                                + "prefix-map object.");
+            }
+        }
+        if (texts.size() > 1) {
+            issue(issues, "context_entry_invalid",
+                    "RO-Crate @context may declare exactly one normative context string; "
+                            + "additional string contexts are not allowed.");
+        }
+        validateContextStrings(texts, version, issues);
+        if (prefixMap != null) {
+            return validatePrefixMap(prefixMap, issues);
+        }
+        return Set.of();
+    }
+
+    private static void validateContextStrings(List<String> texts, RoCrateVersion version,
+            List<RoCrateValidationIssue> issues) {
         if (!texts.contains(version.context())) {
             issue(issues, "context_missing", "RO-Crate @context must include "
                     + version.context() + ".");
@@ -317,6 +384,47 @@ public final class RoCrateProjectProfileValidator {
             if (other != version && texts.contains(other.context())) {
                 issue(issues, "context_ambiguous", "RO-Crate @context mixes " + version.context()
                         + " with " + other.context() + "; declare exactly one Recommendation.");
+            }
+        }
+    }
+
+    /** One inline prefix-map object: prefix names only, absolute namespace IRIs only. */
+    private static java.util.Set<String> validatePrefixMap(JsonNode prefixMap,
+            List<RoCrateValidationIssue> issues) {
+        Set<String> seen = new LinkedHashSet<>();
+        java.util.Iterator<Map.Entry<String, JsonNode>> fields = prefixMap.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> field = fields.next();
+            String prefix = field.getKey();
+            JsonNode value = field.getValue();
+            boolean ok = !prefix.isBlank() && PREFIX_NAME.matcher(prefix).matches()
+                    && !seen.contains(prefix) && !CORE_TERMS.contains(prefix)
+                    && value.isTextual() && NAMESPACE_IRI.matcher(value.textValue()).matches();
+            seen.add(prefix);
+            if (!ok) {
+                issue(issues, "context_entry_invalid",
+                        "RO-Crate @context prefix map must bind only new prefix names (no "
+                                + "term definitions, no core-term redefinitions, no duplicate "
+                                + "prefixes) to absolute namespace IRIs ending in '#' or '/'; "
+                                + "rejected entry: " + prefix);
+            }
+        }
+        return Set.copyOf(seen);
+    }
+
+    /** Compact {@code prefix:local} property keys require the prefix to be bound in @context. */
+    private static void rejectUnboundCompactKeys(Map<String, JsonNode> entities,
+            java.util.Set<String> boundPrefixes, List<RoCrateValidationIssue> issues) {
+        for (JsonNode entity : entities.values()) {
+            java.util.Iterator<String> fields = entity.fieldNames();
+            while (fields.hasNext()) {
+                String key = fields.next();
+                int colon = key.indexOf(':');
+                if (colon > 0 && !key.startsWith("@") && !boundPrefixes.contains(key.substring(0, colon))) {
+                    issue(issues, "unbound_compact_key",
+                            "RO-Crate @graph property key '" + key + "' uses a prefix that "
+                                    + "@context does not bind; JSON-LD expansion would drop it.");
+                }
             }
         }
     }
@@ -347,6 +455,30 @@ public final class RoCrateProjectProfileValidator {
             index++;
         }
         return entities;
+    }
+
+    /**
+     * Full-IRI property keys are rejected outright: the compact prefix-map shape is
+     * the only accepted one, so a crate in the older full-IRI-key shape fails here
+     * instead of silently validating as an identity-only crate. Reserved JSON-LD
+     * keys ({@code @...}) are not property keys.
+     */
+    private static void rejectFullIriPropertyKeys(Map<String, JsonNode> entities,
+            List<RoCrateValidationIssue> issues) {
+        for (JsonNode entity : entities.values()) {
+            java.util.Iterator<String> fields = entity.fieldNames();
+            while (fields.hasNext()) {
+                String key = fields.next();
+                if (!key.startsWith("@") && (key.startsWith("http://")
+                        || key.startsWith("https://"))) {
+                    issue(issues, "full_iri_property_key",
+                            "RO-Crate @graph property keys must use compact prefix:local "
+                                    + "form bound by the @context prefix map, not a full IRI: "
+                                    + key);
+                    break;
+                }
+            }
+        }
     }
 
     private static void validateDescriptor(Map<String, JsonNode> entities, RoCrateVersion version,
@@ -437,11 +569,21 @@ public final class RoCrateProjectProfileValidator {
         } else {
             requireType(artifact, "File", "root_artifact_type", issues);
             requireText(artifact, "encodingFormat", "root_artifact_format", issues);
-            requireReference(artifact.get("about"), profile.ontologyIri(), "root_artifact_about",
-                    "RO-Crate root artifact about must reference the ontology IRI.", issues);
+            // Interop tolerance for ro-crate-py-style producers: a single trailing-slash
+            // variant of the ontology IRI is accepted, exactly-one-variant only.
+            Set<String> aboutIds = referenceIds(artifact.get("about"));
+            String variant = slashVariant(profile.ontologyIri());
+            boolean aboutOk = aboutIds.contains(profile.ontologyIri())
+                    || (variant != null && aboutIds.contains(variant)
+                            && !entities.containsKey(profile.ontologyIri())
+                            && entities.containsKey(variant));
+            if (!aboutOk) {
+                issue(issues, "root_artifact_about",
+                        "RO-Crate root artifact about must reference the ontology IRI.");
+            }
         }
 
-        JsonNode ontology = entities.get(profile.ontologyIri());
+        JsonNode ontology = resolveEntity(entities, profile.ontologyIri());
         if (ontology == null) {
             issue(issues, "ontology_entity_missing",
                     "RO-Crate must describe the ontology IRI as a Dataset entity: "
@@ -463,44 +605,45 @@ public final class RoCrateProjectProfileValidator {
     private static void validateOntologyExtension(Map<String, JsonNode> entities,
             RoCrateProjectProfile profile, List<RoCrateValidationIssue> issues) {
         for (JsonNode entity : entities.values()) {
-            validateExtensionFields(entity, issues);
+            validateExtensionFields(entity, entities, issues);
         }
     }
 
     /** Extension-field shape checks on every entity carrying them, not only the ontology entity. */
     private static void validateExtensionFields(JsonNode entity,
-            List<RoCrateValidationIssue> issues) {
+            Map<String, JsonNode> entities, List<RoCrateValidationIssue> issues) {
         for (String count : new String[] {
-                RoCrateOntologyExtension.AXIOM_COUNT,
-                RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT,
-                RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT,
-                RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT,
-                RoCrateOntologyExtension.DIRECT_IMPORT_COUNT,
-                RoCrateOntologyExtension.IMPORT_DEPTH }) {
+                RoCrateOntologyExtension.AXIOM_COUNT_KEY,
+                RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT_KEY,
+                RoCrateOntologyExtension.SIGNATURE_ENTITY_COUNT_KEY,
+                RoCrateOntologyExtension.ONTOLOGY_ANNOTATION_COUNT_KEY,
+                RoCrateOntologyExtension.DIRECT_IMPORT_COUNT_KEY,
+                RoCrateOntologyExtension.IMPORT_DEPTH_KEY }) {
             validateNonNegativeInteger(entity, count, "extension_count", issues);
         }
-        JsonNode role = entity.get(RoCrateOntologyExtension.IMPORT_ROLE);
+        JsonNode role = entity.get(RoCrateOntologyExtension.IMPORT_ROLE_KEY);
         if (role != null && !role.isNull() && !List.of("root", "direct", "transitive")
                 .contains(role.isTextual() ? role.textValue() : null)) {
             issue(issues, "extension_import_role",
                     "Ontology extension importRole must be root, direct, or transitive.");
         }
-        validateEntityTypeCounts(entity, issues);
+        validateEntityTypeCounts(entity, entities, issues);
         validateVersionIri(entity, issues);
         validateFingerprintFields(entity, issues);
         validateDetached(entity, issues);
-        validateQcExtension(entity, issues);
+        validateQcExtension(entity, entities, issues);
     }
 
-    private static void validateQcExtension(JsonNode entity, List<RoCrateValidationIssue> issues) {
-        if (entity.has(RoCrateOntologyExtension.QC_STAGES)) {
-            validateQcStages(entity, issues);
+    private static void validateQcExtension(JsonNode entity, Map<String, JsonNode> entities,
+            List<RoCrateValidationIssue> issues) {
+        if (entity.has(RoCrateOntologyExtension.QC_STAGES_KEY)) {
+            validateQcStages(entity, entities, issues);
         }
-        validateStringArray(entity, RoCrateOntologyExtension.QC_STAGES_RAN, issues);
-        validateStringArray(entity, RoCrateOntologyExtension.QC_STAGES_SKIPPED, issues);
-        validateNonNegativeInteger(entity, RoCrateOntologyExtension.QC_FINDING_COUNT,
+        validateStringArray(entity, RoCrateOntologyExtension.QC_STAGES_RAN_KEY, issues);
+        validateStringArray(entity, RoCrateOntologyExtension.QC_STAGES_SKIPPED_KEY, issues);
+        validateNonNegativeInteger(entity, RoCrateOntologyExtension.QC_FINDING_COUNT_KEY,
                 "extension_qc_finding_count", issues);
-        JsonNode reasoner = entity.get(RoCrateOntologyExtension.REASONER);
+        JsonNode reasoner = entity.get(RoCrateOntologyExtension.REASONER_KEY);
         if (reasoner != null && !reasoner.isNull()
                 && (!reasoner.isTextual() || reasoner.textValue().isBlank())) {
             issue(issues, "extension_reasoner", "reasoner must be a non-empty string.");
@@ -539,28 +682,47 @@ public final class RoCrateProjectProfileValidator {
         }
     }
 
+    /**
+     * entityTypeCounts must be an array of {@code {"@id"}} references to hoisted
+     * PropertyValue entities carrying a non-blank {@code name} and a non-negative
+     * integer {@code value} (the context-mapped schema.org/value term). Inline objects
+     * (the pre-hoisting shape) are rejected.
+     */
     private static void validateEntityTypeCounts(JsonNode entity,
-            List<RoCrateValidationIssue> issues) {
-        JsonNode counts = entity.get(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS);
+            Map<String, JsonNode> entities, List<RoCrateValidationIssue> issues) {
+        JsonNode counts = entity.get(RoCrateOntologyExtension.ENTITY_TYPE_COUNTS_KEY);
         if (counts == null || counts.isNull()) {
             return;
         }
-        if (!counts.isObject()) {
+        if (!counts.isArray()) {
             issue(issues, "extension_entity_type_counts",
-                    "entityTypeCounts must be an object mapping entity type names to counts.");
+                    "entityTypeCounts must be an array of @id references to hoisted "
+                            + "PropertyValue count entities.");
             return;
         }
-        counts.fields().forEachRemaining(entry -> {
-            if (entry.getKey().isBlank() || !entry.getValue().isIntegralNumber()
-                    || entry.getValue().numberValue().longValue() < 0) {
+        for (JsonNode item : counts) {
+            String id = item.isObject() ? text(item.get("@id")) : null;
+            if (id == null) {
                 issue(issues, "extension_entity_type_counts",
-                        "entityTypeCounts entries must map non-blank type names to non-negative integers.");
+                        "entityTypeCounts entries must be @id references, not inline objects.");
+                return;
             }
-        });
+            JsonNode target = entities.get(id);
+            if (target == null || !textValues(target.get("@type")).contains("PropertyValue")
+                    || text(target.get("name")) == null
+                    || !target.path("value").isIntegralNumber()
+                    || target.path("value").numberValue().longValue() < 0) {
+                issue(issues, "extension_entity_type_counts",
+                        "entityTypeCounts reference '" + id + "' must resolve to a PropertyValue "
+                                + "@graph entity with a non-blank name and a non-negative "
+                                + "integer value.");
+                return;
+            }
+        }
     }
 
     private static void validateVersionIri(JsonNode entity, List<RoCrateValidationIssue> issues) {
-        JsonNode value = entity.get(RoCrateOntologyExtension.VERSION_IRI);
+        JsonNode value = entity.get(RoCrateOntologyExtension.VERSION_IRI_KEY);
         if (value == null || value.isNull()) {
             return;
         }
@@ -572,10 +734,10 @@ public final class RoCrateProjectProfileValidator {
     private static void validateFingerprintFields(JsonNode entity,
             List<RoCrateValidationIssue> issues) {
         for (String property : new String[] {
-                RoCrateOntologyExtension.SEMANTIC_FINGERPRINT,
-                RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT,
-                RoCrateOntologyExtension.POLICY_SHA256,
-                RoCrateOntologyExtension.SNAPSHOT_HASH }) {
+                RoCrateOntologyExtension.SEMANTIC_FINGERPRINT_KEY,
+                RoCrateOntologyExtension.RDF_DATASET_FINGERPRINT_KEY,
+                RoCrateOntologyExtension.POLICY_SHA256_KEY,
+                RoCrateOntologyExtension.SNAPSHOT_HASH_KEY }) {
             JsonNode value = entity.get(property);
             if (value != null && !value.isNull()
                     && (!value.isTextual() || value.textValue().isBlank())) {
@@ -583,11 +745,11 @@ public final class RoCrateProjectProfileValidator {
                         "Extension fingerprint property " + property + " must be a non-empty string.");
             }
         }
-        JsonNode stable = entity.get(RoCrateOntologyExtension.RELEASE_STABLE);
+        JsonNode stable = entity.get(RoCrateOntologyExtension.RELEASE_STABLE_KEY);
         if (stable != null && !stable.isNull() && !stable.isBoolean()) {
             issue(issues, "extension_release_stable", "releaseStable must be a boolean.");
         }
-        JsonNode gate = entity.get(RoCrateOntologyExtension.QC_GATE);
+        JsonNode gate = entity.get(RoCrateOntologyExtension.QC_GATE_KEY);
         if (gate != null && !gate.isNull() && !List.of("pass", "fail", "error")
                 .contains(gate.isTextual() ? gate.textValue() : null)) {
             issue(issues, "extension_qc_gate", "qcGate must be pass, fail, or error.");
@@ -595,35 +757,80 @@ public final class RoCrateProjectProfileValidator {
     }
 
     private static void validateDetached(JsonNode entity, List<RoCrateValidationIssue> issues) {
-        JsonNode detached = entity.get(RoCrateOntologyExtension.DETACHED);
+        JsonNode detached = entity.get(RoCrateOntologyExtension.DETACHED_KEY);
         if (detached != null && !detached.isNull() && !detached.isBoolean()) {
             issue(issues, "extension_detached", "detached must be a boolean.");
         }
         if (detached != null && detached.isBoolean() && detached.booleanValue()
                 && (entity.has("contentSize") || entity.has("sha256")
-                        || entity.has("https://w3id.org/ro/terms/workflow-run#sha256"))) {
+                        || entity.has(RoCrateOntologyExtension.SHA256_KEY))) {
             issue(issues, "extension_detached_digests",
                     "A detached entity must not carry contentSize or sha256 digests.");
         }
     }
 
-    private static void validateQcStages(JsonNode entity, List<RoCrateValidationIssue> issues) {
-        JsonNode stages = entity.get(RoCrateOntologyExtension.QC_STAGES);
-        if (!stages.isArray()) {
-            issue(issues, "extension_qc_stages", "qcStages must be an array of stage rows.");
+    /**
+     * qcStages must be an array of {@code {"@id"}} references to hoisted PropertyValue
+     * stage entities carrying stage/status and a non-negative findingCount under the
+     * compact {@code pmcp:findingCount} key (the bare {@code findingCount} key is
+     * undefined in the normative @context). Inline row objects (the pre-hoisting
+     * shape) are rejected.
+     */
+    private static void validateQcStages(JsonNode entity, Map<String, JsonNode> entities,
+            List<RoCrateValidationIssue> issues) {
+        JsonNode stages = entity.get(RoCrateOntologyExtension.QC_STAGES_KEY);
+        if (stages == null || stages.isNull() || !stages.isArray()) {
+            issue(issues, "extension_qc_stages",
+                    "qcStages must be an array of @id references to hoisted PropertyValue stage entities.");
             return;
         }
-        for (JsonNode stage : stages) {
-            if (!stage.isObject() || text(stage.get("stage")) == null
-                    || !List.of("pass", "fail", "error", "skipped")
-                            .contains(text(stage.get("status")))
-                    || !stage.path("findingCount").isIntegralNumber()
-                    || stage.path("findingCount").numberValue().longValue() < 0) {
+        for (JsonNode item : stages) {
+            String id = item.isObject() ? text(item.get("@id")) : null;
+            if (id == null) {
                 issue(issues, "extension_qc_stages",
-                        "qcStages rows need a stage name, a pass/fail/error/skipped status, and a non-negative findingCount.");
+                        "qcStages entries must be @id references, not inline row objects.");
+                return;
+            }
+            JsonNode target = entities.get(id);
+            String status = target == null ? null : text(target.get("status"));
+            JsonNode findingCount = target == null
+                    ? null : target.get(RoCrateOntologyExtension.STAGE_FINDING_COUNT_KEY);
+            if (target == null || !textValues(target.get("@type")).contains("PropertyValue")
+                    || text(target.get("stage")) == null
+                    || status == null
+                    || !List.of("pass", "fail", "error", "skipped").contains(status)
+                    || findingCount == null || !findingCount.isIntegralNumber()
+                    || findingCount.numberValue().longValue() < 0) {
+                issue(issues, "extension_qc_stages",
+                        "qcStages reference '" + id + "' must resolve to a PropertyValue @graph "
+                                + "entity with a stage name, a pass/fail/error/skipped status, "
+                                + "and a non-negative findingCount.");
                 return;
             }
         }
+    }
+
+    /** The single trailing-slash variant of an IRI: append one '/' or remove exactly one. */
+    private static String slashVariant(String iri) {
+        if (iri == null) return null;
+        if (iri.endsWith("/")) {
+            return iri.length() > 1 ? iri.substring(0, iri.length() - 1) : null;
+        }
+        return iri + "/";
+    }
+
+    /**
+     * Resolve an entity by exact @id, falling back to the single trailing-slash variant
+     * when exactly one variant exists in @graph. Both present is ambiguous and fails
+     * closed (returns null, so the caller reports the entity as missing).
+     */
+    private static JsonNode resolveEntity(Map<String, JsonNode> entities, String id) {
+        JsonNode exact = entities.get(id);
+        String variant = slashVariant(id);
+        if (exact != null) {
+            return variant != null && entities.containsKey(variant) ? null : exact;
+        }
+        return variant != null ? entities.get(variant) : null;
     }
 
     private static void validateDatePublished(JsonNode root, List<RoCrateValidationIssue> issues) {
