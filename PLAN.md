@@ -1,6 +1,6 @@
 # Protégé MCP Post-0.9.0 Roadmap
 
-> Status: roadmap for deferred post-`0.9.0` tracks inside Protégé; `0.8.2`–`0.8.6` (ADRs 0010–0016) and `0.9.0` (ADRs 0017–0022: Protégé Refactor/File/Tools/Reasoner/Edit menu parity, bulk annotation remediation, deprecation reference migration, multi-module editing, `ToolFamily`/`OutputSchemaProfile` scaling, read-only UI workspace/panel context `get_ui_context` + clickable Markdown entity focus links, dedicated modeling-quality audit `audit_modeling_quality`, FOL/CLIF alignment `validate_fol_alignment`, isolated abduction `diagnose_missing_inference`, cross-framework bridges `simulate_framework_merge`/`preview_bridge_module`/`compile_bridge_module`, TBox coverage `analyze_cq_coverage`, ABox/suite authoring `scaffold_abox_fixture`/`add_test_suite`/`add_conflict_suite`, bidirectional OTTR/ROBOT/Pattern IR templates `export_ontology_template`/`inspect_ontology_template`/`preview_ontology_template` + `extract_ontology_patterns`, semver `plugin_version` project policies, structured `policy_effects`, and loopback-first single-user desktop access) are implemented on `develop`.
+> Status: roadmap for deferred post-`0.9.0` tracks inside Protégé; `0.8.2`–`0.8.6` (ADRs 0010–0016) and `0.9.0` (ADRs 0017–0022: Protégé Refactor/File/Tools/Reasoner/Edit menu parity, bulk annotation remediation, deprecation reference migration, multi-module editing, `ToolFamily`/`OutputSchemaProfile` scaling, read-only UI workspace/panel context `get_ui_context` + clickable Markdown entity focus links, dedicated modeling-quality audit `audit_modeling_quality`, FOL/CLIF alignment `validate_fol_alignment`, isolated abduction `diagnose_missing_inference`, cross-framework bridges `simulate_framework_merge`/`preview_bridge_module`/`compile_bridge_module`, TBox coverage `analyze_cq_coverage`, ABox/suite authoring `scaffold_abox_fixture`/`add_test_suite`/`add_conflict_suite`, bidirectional OTTR/ROBOT templates `export_ontology_template`/`inspect_ontology_template`/`preview_ontology_template` + `extract_ontology_patterns`, semver `plugin_version` project policies, structured `policy_effects`, and loopback-first single-user desktop access) are implemented on `develop`.
 > Shipped behavior belongs in [`CHANGELOG.md`](CHANGELOG.md), the user manual, and [`DESIGN.md`](DESIGN.md).
 
 ## 1. Shared product constraints
@@ -28,7 +28,7 @@ Remaining ontology-authoring and integration tracks beyond `0.9.0`:
 - **Standardized visualization view contracts**:
   - Expose stable, bounded JSON graph contracts on top of `get_ui_context` and existing inspection/diff/reasoning/bridge services for pattern exploration, asserted-vs-inferred diff, justification trees, and 3-column cross-framework alignment views (enabling integration with collaborative visual components).
 - **Additional bidirectional template format codecs**:
-  - Extend the `TemplateFormatCodec` SPI (ADR 0022) beyond the built-in `ottr`, `robot`, and `pattern_ir` codecs (for example DOSDP or LinkML) with full round-trip semantic conformance verification.
+  - Extend the `TemplateFormatCodec` SPI (ADR 0022) beyond the built-in `ottr` and `robot` codecs (for example DOSDP or LinkML) with full round-trip semantic conformance verification.
 
 Required completion conditions:
 
