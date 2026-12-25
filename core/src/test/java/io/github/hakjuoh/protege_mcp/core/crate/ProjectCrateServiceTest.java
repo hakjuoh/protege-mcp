@@ -367,6 +367,93 @@ class ProjectCrateServiceTest {
         return policy;
     }
 
+    @Test
+    void writeRefusesSymlinkMetadataTarget(@TempDir Path temp) throws Exception {
+        Path outside = temp.resolve("outside.json");
+        Files.writeString(outside, "sentinel");
+        Path target = temp.resolve("ro-crate-metadata.json");
+        Files.createSymbolicLink(target, outside);
+        var generation = validGeneration();
+        try {
+            ProjectCrateService.write(generation, target);
+            org.junit.jupiter.api.Assertions.fail("expected IOException for symlink target");
+        } catch (java.io.IOException expected) {
+            assertTrue(expected.getMessage().contains("symlink"),
+                    () -> expected.getMessage());
+        }
+        assertEquals("sentinel", Files.readString(outside));
+    }
+
+    @Test
+    void writeRefusesSymlinkPreviewTarget(@TempDir Path temp) throws Exception {
+        Path outside = temp.resolve("outside.html");
+        Files.writeString(outside, "sentinel");
+        Path target = temp.resolve("ro-crate-metadata.json");
+        Files.createSymbolicLink(temp.resolve("ro-crate-preview.html"), outside);
+        var generation = validGeneration();
+        try {
+            ProjectCrateService.write(generation, target);
+            org.junit.jupiter.api.Assertions.fail("expected IOException for symlink preview");
+        } catch (java.io.IOException expected) {
+            assertTrue(expected.getMessage().contains("symlink"),
+                    () -> expected.getMessage());
+        }
+        assertTrue(Files.notExists(target), "metadata must not be written when preview is a symlink");
+        assertEquals("sentinel", Files.readString(outside));
+    }
+
+    @Test
+    void writeLeavesNoTempFilesBehind(@TempDir Path temp) throws Exception {
+        Path target = temp.resolve("ro-crate-metadata.json");
+        ProjectCrateService.write(validGeneration(), target);
+        assertTrue(Files.isRegularFile(target));
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-preview.html")));
+        try (var entries = Files.list(temp)) {
+            assertTrue(entries.noneMatch(p -> p.getFileName().toString().contains(".tmp")),
+                    "no staging temp files remain after a successful write");
+        }
+    }
+
+    @Test
+    void midWriteFailureRestoresPreviousCratePairAndLeavesNoTempFiles(@TempDir Path temp)
+            throws Exception {
+        Path target = temp.resolve("ro-crate-metadata.json");
+        Path preview = temp.resolve("ro-crate-preview.html");
+        Files.writeString(target, "{\"previous\":\"metadata\"}");
+        Files.writeString(preview, "<html>previous-preview</html>");
+
+        java.util.concurrent.atomic.AtomicInteger moves = new java.util.concurrent.atomic.AtomicInteger();
+        java.io.IOException thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class,
+                () -> ProjectCrateService.write(validGeneration(), target, (src, dst) -> {
+                    if (moves.incrementAndGet() == 2) {
+                        throw new java.io.IOException("simulated preview move failure");
+                    }
+                    Files.move(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }));
+        assertTrue(thrown.getMessage().contains("simulated preview move failure"));
+        assertEquals("{\"previous\":\"metadata\"}", Files.readString(target),
+                "previous metadata must be restored on mid-write failure");
+        assertEquals("<html>previous-preview</html>", Files.readString(preview),
+                "previous preview must stay untouched on mid-write failure");
+        try (var entries = Files.list(temp)) {
+            assertTrue(entries.noneMatch(p -> p.getFileName().toString().contains(".tmp")),
+                    "no staging or backup temp files may remain after failure");
+        }
+    }
+
+    private static ProjectCrateService.Generation validGeneration() throws Exception {
+        ProjectCrateGenerator.GeneratedCrate generated = ProjectCrateGenerator.generate(snapshot(),
+                new ProjectCrateGenerator.Options("root-project", "ontology.ttl", null,
+                        "2026-12-23", null, null, null, List.of(), null, null, RoCrateVersion.V1_1),
+                CrateMetadataMapping.PolicyFallback.none(), List.of());
+        var validation = ProjectCrateService.validate(generated);
+        assertTrue(validation.valid(), () -> validation.issues().toString());
+        return new ProjectCrateService.Generation(generated, validation,
+                new CrateDrift.DriftReport("missing", null, generated.snapshotHash(), List.of()),
+                true);
+    }
+
     private static OntologySnapshot snapshot() {
         return new OntologySnapshot("https://example.org/ont/root",
                 "https://example.org/ont/root/1.0.0", false, 42, 30, Map.of("Class", 3), 3, 1,
