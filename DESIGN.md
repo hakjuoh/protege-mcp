@@ -12,7 +12,7 @@ in-Protégé Ontology Assistant and a headless CLI for reproducible project vali
 
 The design has three execution surfaces:
 
-- The **live plugin** serves 110 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
+- The **live plugin** serves 118 MCP tools, 15 prompts, and 4 on-demand guide resources over loopback-first
   Streamable HTTP. Reads and writes operate on the active `OWLModelManager`; ontology changes are visible
   immediately and join Protégé's Undo stack, except for the explicit document-format prefix-map operations
   described in section 7.3.
@@ -126,6 +126,26 @@ join and can promote another open window when standalone mode loses its port own
 
 Each `OWLEditorKit` has its own `McpServerController`, `ToolContext`, revision tracker, change-set store,
 search/SPARQL caches, audit workspace id, and backend endpoint.
+
+### Extensible OSGi plugin bridge SPI
+
+To interoperate with optional external Protégé plugins (such as Stanford's `swrltab-plugin` / Drools)
+without embedding their dependencies into the `protege-mcp` bundle, the plugin layer defines a narrow
+OSGi bridge SPI under `io.github.hakjuoh.protege_mcp.plugins`:
+
+- `ExternalPluginBridge` / `PluginBridgeRegistry` / `PluginDiscoveryService` enumerate installed OSGi
+  bundles, read Protégé's configured plugin registry URL and plugin directories directly from
+  `PluginManager`, `org.protege.plugin.dir`, and `ProtegeDirectories`, and probe registered bridges
+  (`list_plugins`).
+- `OsgiBridgeInvoker` executes reflective calls against public plugin interfaces with thread-context
+  classloader switching, timeout guards, and detached ontology snapshots so optional plugins never
+  mutate the live `OWLModelManager` directly.
+- `SwrlTabPluginBridge` delegates SWRL rule execution (`run_swrl_rules`, including `draft_rules` delta
+  evaluation and `OWL2RLEngine` table/rule controls), SQWRL queries (`run_sqwrl_query`, including
+  `list_queries`), SWRLAPI built-in catalog enumeration (`list_swrl_builtins`), official `SWRLParser`
+  support for SQWRL ring syntax, and external built-in JAR loading to `swrltab-plugin`. It warms up
+  SWRLAPI/Drools asynchronously on a low-priority daemon thread at live startup and caches execution
+  results by ontology revision key for unchanged snapshots.
 
 ## 5. HTTP server and shared broker
 
@@ -297,6 +317,18 @@ The `core` module groups reusable semantics by responsibility:
   compiler, emitter), plus deterministic ontology instance matching
   (`TemplateOntologyMatcher`), round-trip OWL verification (`TemplateRoundTripVerifier`), and
   entity reuse analysis (`EntityReuseAnalyzer`).
+- `core.owl`: shared OWL/SWRL helpers including `SwrlVocabulary` (all eight SWRLAPI built-in library
+  namespaces plus `swrl:`/`swrla:`), `SwrlRuleTextParser`, `SwrlRuleBuilder`, `SwrlAtomType`,
+  `StructuredAxiomType` (including `swrl_rule`), `EntityResolutionSupport`, and `HeadlessAxiomBuilder`.
+- `core.crate` and `ro_crate`: host-independent RO-Crate 1.0–1.3 document model (`RoCrateDocument`) and
+  profile validator (`ro_crate`, with zero Protégé/OWLAPI/MCP/policy imports), layered with general
+  RO-Crate inspection (`RoCrateInspector`), iterative CRUD & authoring (`RoCrateManager`), offline
+  JSON-LD → RDF conversion and multi-layer/SHACL validation (`RoCrateRdfConverter`, `RoCrateValidator`),
+  OWL ↔ RO-Crate bridging (`RoCrateOntologyBridge`: vocabulary binding, `ontology_overlay` with
+  `SessionQcCache` reuse, ABox/SPARQL `CONSTRUCT` projection, and active-ontology term checks),
+  universal HTML previews (`RoCratePreview`), SPDX license & FAIR scholarly metadata mapping
+  (`KnownLicenseCatalog`, `CrateMetadataMapping`), and deterministic `.zip` / RFC 8493 BagIt-ZIP
+  archive packaging (`RoCrateArchivePackager`).
 - `core.qc`: structural, governance, invariant, CQ, SHACL, import-graph, and complete project-QC services.
 - `core.diff` and `core.impact`: asserted/inferred semantic diff and syntactic impact analysis.
 - `core.release`: release gates, deterministic bundles/manifests, RO-Crate metadata, artifact storage, and
@@ -305,7 +337,6 @@ The `core` module groups reusable semantics by responsibility:
 - `jobs`: closed asynchronous job/result contracts, owner-scoped admission/retention, cancellation and
   publication fences, bounded private artifacts, and adapter scheduler/guard interfaces.
 - `core.headless`: the fixed stdio catalog and orchestration used by the CLI.
-- `ro_crate`: host-independent RO-Crate project-profile parsing and validation.
 
 The canonical authoring policy is `<project>/.protege-mcp/project.yaml`; its parent is the project root.
 Policy discovery, asset resolution, imports, catalogs, QC, and release outputs use canonical paths and
@@ -318,7 +349,7 @@ one identity as interchangeable with another.
 
 ## 9. Tool and prompt surface
 
-The plugin catalog contains **111 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
+The plugin catalog contains **118 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
 The authoritative metadata is the validated resource:
 
 `core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
@@ -327,8 +358,9 @@ It supplies every name, description, `ToolAnnotations`, JSON input schema, and p
 schemas for newer domain families supplied by shared `core/contracts` builders and configurable wire profiles
 via `OutputSchemaProfile`: `full`, `compact`, `off`). `ToolCatalog` registers handlers from focused providers;
 `PromptCatalog` registers the prompt templates; `GuideResourceCatalog` publishes the workflow guide resources.
-Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 109 live tools (including
-read-only `get_ui_context`), while `ask_user_choice` is scoped strictly to Ontology Assistant sessions.
+Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 117 live tools (including
+read-only `get_ui_context` and `list_plugins`), while `ask_user_choice` is scoped strictly to Ontology
+Assistant sessions.
 
 Every tool returns a structured JSON object as MCP `structuredContent` and mirrors it as a serialized text
 block for clients that only render content. Invalid arguments and expected operational refusals are returned
@@ -390,17 +422,18 @@ The executable CLI supports:
 - Verified `release` gate/preparation.
 - Asserted or inferred (`--mode asserted|inferred|both`) ontology or verified release-manifest `diff`.
 - Deterministic `template inspect`, `template compile`, and `template export` (with `--library` support and static ROBOT/stOTTR and ABox ETL boundary diagnostics).
+- General-purpose RO-Crate `crate inspect`, `crate validate`, `crate manage`, and policy-backed `crate generate` (supporting `.zip` and RFC 8493 `bagit-zip` archives, offline SHACL profile checks, and OWL bridging).
 - `serve --transport stdio --project FILE [--tool-profile full|authoring|qc-only|read-only]`.
 
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains 55 tools (including full 3-tool template parity with the live
-server — `export_ontology_template`, `inspect_ontology_template`, and `preview_ontology_template` —
-plus suite/coverage authoring, FOL alignment, missing-inference abduction, cross-framework bridge,
-project, release, SSSOM triage, CQ CRUD, SPARQL, reasoner, validation, `semantic_diff`,
-session load, and isolated change-set preview tools, dynamically narrowable per session within the
-configured server `tool-profile` ceiling):
+The stdio surface contains 57 tools (including full 3-tool template parity and 3-tool RO-Crate parity
+with the live server — `export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`,
+`inspect_crate`, `manage_crate`, `validate_crate` — plus suite/coverage authoring, FOL alignment,
+missing-inference abduction, cross-framework bridge, project, release, SSSOM triage, CQ CRUD, SPARQL,
+reasoner, validation, `semantic_diff`, session load, and isolated change-set preview tools, dynamically
+narrowable per session within the configured server `tool-profile` ceiling):
 
 - `get_headless_capabilities`
 - `get_project_policy`
@@ -424,6 +457,9 @@ configured server `tool-profile` ceiling):
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
+- `inspect_crate`
+- `manage_crate`
+- `validate_crate`
 - `export_ontology_template`
 - `inspect_ontology_template`
 - `preview_ontology_template`
@@ -536,8 +572,8 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the 55 project, release, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
-  tools above, not the live 111-tool Swing/editor/Undo/UI surface or its ephemeral job ids.
+- The headless stdio server intentionally exposes only the 57 project, release, RO-Crate, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
+  tools above, not the live 118-tool Swing/editor/Undo/UI/OSGi-plugin-bridge surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 
 Future work on these boundaries belongs in [`PLAN.md`](PLAN.md); completed behavior should update this design

@@ -11,8 +11,11 @@ nav_order: 3
 Select and run an installed OWL reasoner, inspect reviewed reasoner capabilities, classify root vs.
 derived unsatisfiable classes, answer DL queries, explain entailments and inconsistencies with causal
 derivation steps and repair candidates, diagnose missing inferences via isolated counter-model and
-what-if abduction, preview and commit bounded inference materialization, and read, edit, or validate
-SWRL rules (`swrl:Imp` axioms) in structured variable-preserving form.
+what-if abduction, preview and commit bounded inference materialization, author and atomically update
+SWRL rules and SQWRL queries (`swrl:Imp` axioms) via text syntax or structured atoms with `dry_run`
+validation and inference previews, validate rules against exact reasoner profiles, and execute SWRL
+rules, SQWRL queries, and built-in catalog discovery over an optional installed Protégé
+`swrltab-plugin` / Drools OSGi bridge.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -570,7 +573,7 @@ require `filesystem:project:write`; all capabilities are rechecked at execution.
 
 ## `list_rules`
 
-Lists every SWRL rule (`swrl:Imp` axiom) in the active ontology as structured body/head atoms plus any rule annotations and a text rendering. Rules are returned in a deterministic order sorted by their rendered string, and variable arguments are emitted as `?<absolute IRI>` so a listed rule round-trips through `add_rule` unchanged (no namespace hint needed). Reach for this to survey the rules present, to grab a stable `index` for `remove_rule`, or to capture a rule's structured form for replay. Set `include_imports=true` to also pull in rules from the imports closure.
+Lists every SWRL rule and SQWRL query (`swrl:Imp` axiom) in the active ontology as structured body/head atoms plus first-class SWRLTab metadata (`name`, `comment`, `enabled`, `is_sqwrl_query`), raw rule annotations, and a text rendering. Rules are returned in a deterministic order sorted by their rendered string, and variable arguments are emitted as `?<absolute IRI>` so a listed rule round-trips through `add_rule` or `update_rule` unchanged (no namespace hint needed). Reach for this to survey the rules present, grab a stable `index` for `update_rule`/`remove_rule`, filter SWRL vs. SQWRL rules via `kind`, or capture a rule's structured form for replay. Set `include_imports=true` to also pull in rules from the imports closure.
 
 *Read-only.* Can widen to the imports closure via `include_imports`.
 
@@ -579,21 +582,26 @@ Lists every SWRL rule (`swrl:Imp` axiom) in the active ontology as structured bo
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `include_imports` | boolean | no | `false` | Include rules from imported ontologies too. |
+| `kind` | string | no | `all` | Filter by rule kind: `all` (default), `swrl` (non-SQWRL rules only), or `sqwrl` (SQWRL queries only). |
 
 **Returns**
 
 - `count`: integer — number of rules returned.
-- `rules`: array of rule objects, each `{index, body, head, variables, annotations?, rendering}`, where:
-  - `index`: integer — 0-based position in the rendering-sorted order (usable as `remove_rule`'s `index` when called without `include_imports`).
-  - `body` / `head`: arrays of atom objects. Each atom is `{type, ...}`; e.g. a `class` atom carries `predicate`, `predicate_iri` (when not anonymous), and `arg1`; `object_property` adds `arg2`; `data_property` carries `arg1` plus `value`(+`lang`/`datatype`) or `arg2`; `same_as`/`different_from` carry `arg1`, `arg2`; `builtin` carries `builtin` and `args` (each a `?variable`/plain-literal string or a `{value, datatype|lang}` object).
+- `rules`: array of rule objects, each `{index, body, head, variables, name?, comment?, enabled, is_sqwrl_query, annotations?, rendering}`, where:
+  - `index`: integer — 0-based position in the rendering-sorted order (usable as `update_rule`/`remove_rule`'s `index` when called without `include_imports`).
+  - `body` / `head`: arrays of atom objects. Each atom is `{type, ...}`: `class` (`predicate`, `predicate_iri`, `arg1`), `object_property` (`predicate`, `predicate_iri`, `arg1`, `arg2`), `data_property` (`predicate`, `predicate_iri`, `arg1`, `arg2` or `value`+`lang`/`datatype`), `data_range` (`predicate`, `arg1` or `value`+`lang`/`datatype`), `same_as`/`different_from` (`arg1`, `arg2`), and `builtin` (`builtin`, `args` — each a `?variable`, entity/plain-literal string, or `{value, datatype|lang}` object).
   - `variables`: array of strings — the rule's variable IRIs.
+  - `name`: string (optional) — rule name from `rdfs:label`.
+  - `comment`: string (optional) — rule comment from `rdfs:comment`.
+  - `enabled`: boolean — SWRLTab's `swrla:isRuleEnabled` state (defaults to `true` when absent).
+  - `is_sqwrl_query`: boolean — `true` when the rule uses `sqwrl:` built-ins.
   - `annotations`: array of annotation objects — present only when the rule has rule-level annotations.
   - `rendering`: string — the axiom's text rendering under the active renderer.
 
 **Example**
 
 ```json
-{ "include_imports": true }
+{ "include_imports": true, "kind": "swrl" }
 ```
 
 Trimmed result:
@@ -604,6 +612,9 @@ Trimmed result:
   "rules": [
     {
       "index": 0,
+      "name": "AdultRule",
+      "enabled": true,
+      "is_sqwrl_query": false,
       "body": [
         { "type": "class", "predicate": "Person", "predicate_iri": "http://ex/Person", "arg1": "?http://ex#x" }
       ],
@@ -621,9 +632,9 @@ Trimmed result:
 
 ## `add_rule`
 
-Adds a SWRL rule (`swrl:Imp`) to the active ontology from either SWRL text syntax (`rule`, e.g. `Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)`) or structured `body` and `head` atoms (`class`, `object_property`, `data_property`, `data_range`, `same_as`, `different_from`, `builtin`). Supports extended SWRLAPI built-in prefixes (`swrlb:`, `temporal:`, `sqwrl:`, `swrlm:`, `swrlx:`, `tbox:`, `abox:`, `rbox:`), single-quoted `rdfs:label`/`skos:prefLabel` display names, registered CURIEs (including default `:local`), and full IRIs.
+Adds a SWRL rule or SQWRL query (`swrl:Imp`) to the active ontology from either SWRL text syntax (`rule`, e.g. `Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)`) or structured `body` and `head` atoms (`class`, `object_property`, `data_property`, `data_range`, `same_as`, `different_from`, `builtin`). Supports all eight SWRLAPI built-in libraries (`swrlb:`, `temporal:`, `sqwrl:`, `swrlm:`, `swrlx:`, `tbox:`, `abox:`, `rbox:`) without shadowing declared ontology properties, built-in entity arguments, SQWRL collection ring syntax (`°`, auto-delegated to SWRLAPI's official `SWRLParser` when installed), default prefixes (`:local`), registered CURIEs, full IRIs, and unambiguous single-quoted `rdfs:label` / `skos:prefLabel` fallback across the imports closure (e.g. `'material entity'(?x)` for opaque-ID ontologies such as OBO/BFO/EMMO).
 
-Supports first-class SWRLTab metadata (`name` → `rdfs:label`, `comment` → `rdfs:comment`, `enabled` → `swrla:isRuleEnabled`) and **`dry_run=true`** for zero-mutation preflight validation (syntax, strict entity resolution, static `RuleValidationService` DL-safety/variable checks, and—when SWRLTab is installed—isolated Drools built-in/arity verification plus pure inferred axiom delta preview).
+Supports first-class SWRLTab metadata (`name` → `rdfs:label`, `comment` → `rdfs:comment`, `enabled` → `swrla:isRuleEnabled`) and **`dry_run=true`** for zero-mutation preflight validation (syntax, strict entity resolution, static `RuleValidationService` DL-safety/variable checks, and—when SWRLTab is installed—isolated Drools built-in/arity verification plus pure inferred axiom delta preview). SWRL rules can also be staged atomically inside `preview_change_set` / `apply_changes` using `axiom_type: "swrl_rule"` (see [Axiom types](axiom-types.html)).
 
 *Mutating (undoable) when `dry_run=false`; read-only when `dry_run=true`.*
 
@@ -653,7 +664,8 @@ Supports first-class SWRLTab metadata (`name` → `rdfs:label`, `comment` → `r
 
 - `added`: boolean — `true` if newly added (`false` when already present or `dry_run=true`).
 - `already_present`: boolean — `true` if the axiom was already in the ontology.
-- `rule`: object — `{body, head, variables, name?, comment?, enabled, annotations?, rendering}`.
+- `rule`: object — `{body, head, variables, name?, comment?, enabled, is_sqwrl_query, annotations?, rendering}`.
+- `new_entities`: array (optional) — newly minted entities when `strict=false`.
 - `dry_run`: boolean — present (`true`) when called with `dry_run=true`.
 - `validation`: object — present when `dry_run=true` (static DL-safety, variable safety, and reasoner compatibility report).
 - `execution_preview`: object — present when `dry_run=true` and `execute_preview=true` (isolated SWRLTab engine validation status and pure `draft_delta_count`/`draft_new_axioms`).
@@ -675,6 +687,7 @@ Atomically updates an existing SWRL rule's atoms (`rule` or `body`/`head`) and/o
 | `match_rule` | string | no | — | Exact existing SWRL rule text syntax identifying the rule to update. |
 | `rule` | string | no | — | Replacement SWRL rule text syntax (omit to preserve existing atoms). |
 | `body` / `head` | array | no | — | Replacement structured atoms (alternative to `rule`). |
+| `variable_namespace` | string | no | `urn:swrl:var#` | Namespace for `?name` variables when replacing atoms. |
 | `name` / `comment` / `enabled` | string / boolean | no | — | Convenience metadata overrides (`rdfs:label`, `rdfs:comment`, `swrla:isRuleEnabled`). |
 | `annotations` | array | no | — | Replace all annotations on the rule (omit to preserve existing annotations). |
 | `strict` | boolean | no | `false` | Reject unrecognized IRIs or ambiguous names instead of minting new entities. |
@@ -683,6 +696,9 @@ Atomically updates an existing SWRL rule's atoms (`rule` or `body`/`head`) and/o
 | `include_imports` | boolean | no | `true` | Include imported ontologies during `dry_run` preview. |
 | `limit` | integer | no | `50` | Maximum preview axioms returned when `dry_run=true`. |
 | `timeout_ms` | integer | no | `120000` | Execution timeout in milliseconds for `dry_run` preview. |
+| `use_swrlapi_parser` | boolean | no | `false` | Parse replacement `rule` text through SWRLTab's official `SWRLParser` (auto-enabled on SQWRL `°`). |
+| `owl2rl_mode` / `owl2rl_tables` / `owl2rl_rules` | string / array | no | `default` | Control SWRLAPI's `OWL2RLEngine` (`default` \| `all` \| `none` \| `tables` \| `rules`) during `dry_run` preview. |
+| `external_builtins_dir` | string | no | — | Optional local directory of custom external SWRL built-in JAR libraries. |
 
 **Returns**
 
@@ -692,7 +708,7 @@ Atomically updates an existing SWRL rule's atoms (`rule` or `body`/`head`) and/o
 
 ## `remove_rule`
 
-Removes a SWRL rule from the active ontology. Identify the target by `index` (into the same rendering-sorted order `list_rules` returns, called without `include_imports`), by `label` (its `rdfs:label`), by both (treated as an intersection — the indexed rule is removed only if it carries that `label`), or by passing the same structured `body`/`head`/`annotations` you would give `add_rule` to remove that exact rule. Returns an error when no identifier is given, when the exact rule is absent, when `index` is out of range, when `index` and `label` disagree, when `label` matches no rule, or when `label` alone matches multiple rules without `all=true`.
+Removes a SWRL rule from the active ontology. Identify the target by `index` (into the same rendering-sorted order `list_rules` returns, called without `include_imports`), by `label` (its `rdfs:label`), by both (treated as an intersection — the indexed rule is removed only if it carries that `label`), by SWRL text syntax (`rule`), or by passing the same structured `body`/`head`/`annotations` you would give `add_rule` to remove that exact rule. Returns an error when no identifier is given, when the exact rule is absent, when `index` is out of range, when `index` and `label` disagree, when `label` matches no rule, or when `label` alone matches multiple rules without `all=true`.
 
 *Mutating (undoable)* — applies through `OWLModelManager`, so it joins the shared undo stack and obeys the read-only / confirm-each-write gates. Acts on the active ontology only.
 
@@ -700,6 +716,7 @@ Removes a SWRL rule from the active ontology. Identify the target by `index` (in
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `rule` | string | no | — | Exact SWRL rule text syntax identifying the rule to remove. |
 | `body` | array of atom objects | no | — | Body atoms of the exact rule to remove (with `head`). |
 | `head` | array of atom objects | no | — | Head atoms of the exact rule to remove (with `body`). |
 | `variable_namespace` | string | no | `urn:swrl:var#` | Namespace for `?name` variables. `?<absolute IRI>` ignores this. |
@@ -805,7 +822,7 @@ never sufficient.
 
 ## `run_swrl_rules`
 
-Executes SWRL rules (including `swrlb:` built-ins) through an installed rule-engine plugin bridge (such as Protégé's `swrltab-plugin` / Drools) over an isolated ontology snapshot. Defaults to read-only preview (`apply=false`), mirroring SWRLTab's `OWL+SWRL->Drools` + `Run Drools` workflow without modifying the active ontology; set `apply=true` to commit newly inferred axioms through Protégé's undoable write path.
+Executes SWRL rules (including `swrlb:` and extended SWRLAPI built-ins) through an installed rule-engine plugin bridge (such as Protégé's `swrltab-plugin` / Drools) over an isolated ontology snapshot. On live Protégé startup, the bridge asynchronously warms up SWRLAPI/Drools on a low-priority daemon thread, and repeated preview or preview-then-apply runs on unchanged ontology snapshots reuse a revision-keyed execution cache. Defaults to read-only preview (`apply=false`), mirroring SWRLTab's `OWL+SWRL->Drools` + `Run Drools` workflow without modifying the active ontology; pass `draft_rules` to trial-run candidate SWRL rules and inspect the pure inference delta without adding them, or set `apply=true` (without `draft_rules`) to commit newly inferred axioms through Protégé's undoable write path. When `swrltab-plugin` is not installed, returns `bridge_available: false` along with Protégé's configured `plugin_registry_url`, `plugins_directory`, and `user_plugins_directory`.
 
 *Preview is read-only (`ontology:read`); `apply=true` is mutating/undoable and additionally requires `ontology:curate` and the write gates. Profiles: `authoring`, `full`.*
 
@@ -883,5 +900,6 @@ Executes a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin
 - `returned_rows`: integer — rows included in `rows`.
 - `truncated`: boolean — whether `rows` was truncated by `limit`.
 - `rows`: array of `{cells: [{column, kind, value, iri?, datatype?, lang?}]}`.
+- `available_queries`: array (optional) — present when `list_queries=true`, listing stored SQWRL queries `{name, active, comment, has_collections}`.
 - `elapsed_ms`: integer — query execution duration in milliseconds.
 - `message`: string — summary message.

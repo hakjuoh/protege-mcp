@@ -25,7 +25,10 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr [--source FILE] [--output FILE] [--dry-run] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar crate generate --project FILE --ontology FILE [--created-at UTC] [--write] [--no-network] [--no-external]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar crate inspect --path DIR_OR_ARCHIVE [--ontology FILE] [--include-graph] [--entity-id ID]... [--entity-type TYPE] [--limit N]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar crate validate --path DIR_OR_ARCHIVE [--version 1.0|1.1|1.2|1.3] [--no-strict-files] [--shacl FILE] [--ontology FILE] [--check-ontology-terms] [--project FILE] [--check-project-profile] [--limit N]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar crate manage --path DIR [--mode upsert|replace] [--version 1.0|1.1|1.2|1.3] [--root-id ID] [--name TEXT] [--description TEXT] [--license VALUE] [--main-entity ID] [--created-at UTC] [--profile URI]... [--context VALUE]... [--attach PATH]... [--attach-recursive DIR]... [--ontology FILE] [--bind-vocab] [--overlay] [--overlay-profile project|release|none] [--root-artifact PATH] [--project FILE] [--write] [--no-preview] [--archive FILE] [--archive-format zip|bagit-zip]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar crate generate --project FILE --ontology FILE [--created-at UTC] [--description TEXT] [--attach FILE]... [--qc skip|run] [--archive FILE] [--archive-format zip|bagit-zip] [--write] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
 ```
 
@@ -88,12 +91,17 @@ ontology change operations (`add`, `declaration`, `subclass_of`, `annotation_ass
 `template export` deterministically serializes a parsed template or ontology pattern extraction into
 stOTTR (`ottr`) or ROBOT (`robot`) output (supporting cross-format conversion `ROBOT <-> stOTTR`).
 
-`crate generate --project FILE --ontology FILE [--created-at UTC] [--write] [--no-network] [--no-external]` generates an RO-Crate 1.1 preview from the loaded ontology and the fixed project policy (preview by default; `--write` persists `ro-crate-metadata.json` and `ro-crate-preview.html` under the project root after self-validation, and reports drift against any existing crate). Generation requires `interoperability.ro_crate: true`; first-run generation works before any manifest exists. `--no-network` and `--no-external` require a local ontology file.
+`crate inspect`, `crate validate`, and `crate manage` expose the full general-purpose RO-Crate 1.0–1.3 lifecycle without requiring `.protege-mcp/project.yaml`:
+
+- `crate inspect` reads any local crate directory, metadata JSON/JSONLD file, `.zip`/`.crate.zip`, or RFC 8493 BagIt-ZIP archive and prints its version, root metadata, declared profiles, Data Entities, provenance actions, ontology summaries, optional filtered `@graph` entities, and optional drift against `--ontology`.
+- `crate validate` validates a crate offline across composable layers: base RO-Crate 1.0–1.3 rules, local file/SHA-256 and BagIt manifest integrity (disable with `--no-strict-files`), optional offline SHACL profile shapes (`--shacl`), optional active OWL ontology term declarations (`--ontology` + `--check-ontology-terms`), and optional Ontology Project Profile 0.9 checks (`--project` + `--check-project-profile`).
+- `crate manage` creates or iteratively updates (`--mode upsert|replace`) any RO-Crate, supporting custom `--root-id` (detached/ARCP/ARK), `--profile` and `--context` extensions, local files (`--attach`) and recursive directory trees (`--attach-recursive`), OWL vocabulary binding (`--bind-vocab`), optional Ontology Project/Release overlays (`--overlay`), preview-by-default output, atomic `--write` (with universal `ro-crate-preview.html` unless `--no-preview`), and deterministic `.zip` or RFC 8493 `bagit-zip` archive packaging (`--archive` / `--archive-format`).
+- `crate generate` is the ontology-project shortcut bound to `.protege-mcp/project.yaml` (requiring `interoperability.ro_crate: true`): it generates an `ontology-project/0.9` preview from the loaded ontology and fixed policy (with optional `--qc run`, `--description`, `--attach`, and `--archive` / `--archive-format`), and with `--write` persists `ro-crate-metadata.json` and `ro-crate-preview.html` after self-validation while reporting drift against any existing crate. `--no-network` and `--no-external` require a local ontology file.
 
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**55 tools** under the default
+only the project-confined headless operations that share completed core services (**57 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -190,7 +198,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the 55 supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the 57 supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,

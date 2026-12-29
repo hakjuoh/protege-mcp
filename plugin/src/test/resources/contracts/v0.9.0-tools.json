@@ -26037,7 +26037,7 @@
       "title" : "Add Rule"
     },
     "description" : "Add a SWRL rule (swrl:Imp) to the active ontology from either SWRL text syntax ('rule', e.g. \"Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)\") or structured body and head atoms. Each structured atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; data_range {predicate|range, arg1|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
-    "documented_result_fields" : [ "added", "already_present", "rule", "dry_run", "validation", "execution_preview" ],
+    "documented_result_fields" : [ "added", "already_present", "rule", "new_entities", "dry_run", "validation", "execution_preview" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -75686,7 +75686,7 @@
       "title" : "Run SQWRL Query"
     },
     "description" : "Execute a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot, returning structured typed columns and rows. Strictly read-only.",
-    "documented_result_fields" : [ "bridge_available", "bridge", "executed", "query_name", "columns", "row_count", "returned_rows", "truncated", "rows", "elapsed_ms", "message" ],
+    "documented_result_fields" : [ "bridge_available", "bridge", "executed", "query_name", "columns", "row_count", "returned_rows", "truncated", "rows", "available_queries", "elapsed_ms", "message" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,

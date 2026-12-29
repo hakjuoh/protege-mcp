@@ -23,7 +23,7 @@ an assistant that edits it for you, without ever leaving Protégé.
 **Protégé MCP** is a plugin for [Protégé Desktop](https://protege.stanford.edu/) that runs a local
 **MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) server** inside Protégé. It exposes
 the **live, active ontology** — the one you have open in the editor — to any MCP-compatible AI client,
-so the client can *explore it and make edits for you* through **111 structured tools**, **15 guided
+so the client can *explore it and make edits for you* through **118 structured tools**, **15 guided
 prompts**, and **4 on-demand workflow guide resources**.
 
 Two ways to use it:
@@ -86,8 +86,18 @@ Everything an AI client does flows through Protégé's own model manager, so:
 - **Enforce project boundaries.** Policy-relative paths stay below the canonical project root, remote
   documents/imports require explicit network policy and capability, and OASIS `catalog-v001.xml`
   mappings keep local import closures reproducible offline.
-- **Exchange a portable project identity (opt-in).** Projects that opt into `interoperability` validate
-  RO-Crate metadata and compute a W3C RDFC-1.0 identity for the asserted root RDF dataset.
+- **Author, dry-run & execute SWRL rules and SQWRL queries.** Write SWRL rules in text syntax or
+  structured atoms (including `data_range`, `swrl_rule` ChangeSets, all eight SWRLAPI built-in
+  libraries, SQWRL ring syntax `°`, and single-quoted labels for opaque-ID ontologies), validate and
+  preview pure inference deltas with `dry_run=true` or `draft_rules`, update rules atomically with
+  `update_rule`, and delegate execution/SQWRL/built-in discovery to an installed Protégé
+  `swrltab-plugin` / Drools via the extensible OSGi plugin bridge (`list_plugins`, `run_swrl_rules`,
+  `run_sqwrl_query`, `list_swrl_builtins`).
+- **Package any RO-Crate 1.0–1.3 and compute portable RDFC identity.** Author, inspect, validate
+  (including offline SHACL profile shapes and OWL term checks), and package standalone or OWL-bridged
+  RO-Crates (`inspect_crate`, `manage_crate`, `validate_crate`) as `.zip` or RFC 8493 BagIt-ZIP
+  archives — with or without `.protege-mcp/project.yaml` — and opt into `interoperability` for
+  `ontology-project/0.9` / `ontology-release/0.9` profiles and W3C RDFC-1.0 root-dataset identity.
 - **Author and export bidirectional ontology templates.** Export, inspect, and preview **stOTTR** (Lutra-conformant expander with bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF library) and **ROBOT** templates (`export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template` + `extract_ontology_patterns` prompt) through the same isolated preflight gates and atomic Undo commits, both in Protégé and via the headless CLI.
 - **Inspect Protégé UI context and navigate with one click.** Read active/open/last-working tabs, visible panels (`Asserted`/`Inferred`), current & recent selections, and breadcrumb trails with `get_ui_context`, click automatically linkified entity mentions in Ontology Assistant transcripts to jump straight to them in Protégé, edit `.protege-mcp/project.yaml` in the Project Policy Editor, and respond to inline write confirmations and `ask_user_choice` prompts.
 - **No API key stored by Protégé.** The Ontology Assistant reuses your existing CLI login; nothing is
@@ -108,14 +118,14 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Installation](installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
 | [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Cursor, VS Code & Copilot, OpenAI Codex, Google (Antigravity & Gemini CLI), OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
-| [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, and policy-gated releases. |
-| [Tools](tools/) | All 111 tools by category. |
+| [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, policy-gated releases, SWRL/SQWRL rules, and RO-Crate packaging. |
+| [Tools](tools/) | All 118 tools by category. |
 | [QC checks & smells](tools/qc-checks.html) | Complete catalog of every QC stage, 11 built-in structural checks, 28 modeling quality smells, severities, and `project.yaml` gating. |
 | [Prompts](prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, releases, semantic diffs, and the 55-tool stdio MCP server without Protégé. |
+| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, RO-Crate inspect/manage/validate/generate, releases, semantic diffs, and the 57-tool stdio MCP server without Protégé. |
 | [Ontology CI](ci.html) | Gate your own ontology repository's PRs with the reusable, fork-safe workflow: full project QC with parallel suites, JSON/JUnit/SARIF/Markdown evidence, a dry-run release preview, and semantic diff annotations. |
 | [Project policy & QC](project-policy.html) | Policy discovery and validation, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
-| [RO-Crate & RDFC](interoperability/) | Package portable project metadata and produce a canonical RDF dataset identity. |
+| [RO-Crate & RDFC](interoperability/) | General-purpose RO-Crate 1.0–1.3 authoring, OWL bridging, offline SHACL validation, ZIP/BagIt-ZIP packaging, and W3C RDFC-1.0 dataset identity. |
 | [Commercial platforms](commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
 | [Contributing](contributing.html) | Build from source, run the tests, project layout, and how to add a tool. |
 | [Performance tests](performance.html) | Versioned representative fixtures, regression budgets, and the opt-in benchmark command. |

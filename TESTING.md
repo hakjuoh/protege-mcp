@@ -137,10 +137,24 @@ Key runtime and contract boundaries are pinned by executable tests rather than r
 The tests added to complete this matrix were mutation-checked: removing required-stage scheduling or
 catalog containment makes its focused test fail.
 
-The RO-Crate surface is covered by `CrateDriftTest` (count/version/hash/digest/QC/annotation drift and
-bound extra ontologies), `ProjectCrateServiceTest` (generate/validate/write round-trip and symlink
-refusal), `ProjectCrateGeneratorTest` / `CrateMetadataMappingTest` (golden fixtures and annotation
-mapping), and `CrateCommandTest` (CLI `crate generate` preview/write/opt-out).
+The RO-Crate surface is covered by `GeneralRoCrateLifecycleTest` (standalone RO-Crate 1.0–1.3 CRUD,
+detached roots, nested directories, offline SHACL profile checks, OWL vocabulary binding, ABox/SPARQL
+`CONSTRUCT` projection, and active-ontology term validation), `RoCrateArchivePackagerTest` (deterministic
+`.zip` and RFC 8493 BagIt-ZIP packaging and inspection), `SessionQcCacheTest` (in-session QC reuse and
+`qc_mode` transitions), `CrateDriftTest` (count/version/hash/digest/QC/annotation drift and bound extra
+ontologies), `ProjectCrateServiceTest` (generate/validate/write round-trip and symlink refusal),
+`ProjectCrateGeneratorTest` / `CrateMetadataMappingTest` / `RoCrateExtensionValidationTest` (golden
+fixtures, SPDX license catalog, FAIR academic metadata, and `ontology-project/0.9` validation),
+`CrateToolsTest` (MCP `inspect_crate`, `manage_crate`, `validate_crate`), and `CrateCommandTest`
+(CLI `crate inspect|validate|manage|generate`).
+
+The SWRL authoring and OSGi plugin bridge surface is covered by `SwrlRuleTextParserAndBuilderTest`
+(SWRL text syntax, `data_range` atoms, all eight SWRLAPI built-in libraries without shadowing declared
+properties, built-in entity arguments, SQWRL ring syntax, default prefixes, and unambiguous
+`rdfs:label`/`skos:prefLabel` fallback), `SwrlEnhancementsAndPluginBridgeTest` (`update_rule`, `dry_run`
+validation and firing preview, `list_plugins`, `run_swrl_rules` with `draft_rules` and OWL 2 RL controls,
+`run_sqwrl_query` including `list_queries`, `list_swrl_builtins`, missing-plugin metadata, cache reuse and
+invalidation, and Drools warm-up idempotency), and `RuleValidationService` tests.
 
 After `mvn clean verify`, reproduce the release-layout check locally without writing or publishing a
 release:
@@ -179,7 +193,7 @@ signature-backed entity finder, and short-form rendering — and **throws
 `UnsupportedOperationException` for everything else** (expression-checker factory, reasoner manager,
 workspace). Tests that need a deliberate Protégé “None” selection opt into a purpose-built wrapper
 with a reasoner manager but no current factory. This lets the many `mm`-taking tool helpers be tested for their full-IRI / declared-entity
-operand paths (e.g. all ~38 `Axioms` axiom types), while any stray dependence on the live runtime
+operand paths (e.g. all 39 `Axioms` axiom types, including `swrl_rule`), while any stray dependence on the live runtime
 fails loudly instead of silently NPE-ing.
 
 ```java

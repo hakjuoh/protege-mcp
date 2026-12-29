@@ -24,7 +24,7 @@ licensing can change; an entry here is neither a compatibility certification nor
 | Capability | Portable today | Boundary or caveat |
 | --- | --- | --- |
 | OWL/RDF ontology documents | Yes | Use a serialization accepted by both products and verify an export round trip. Protégé MCP explicitly supports verified saves for its OWLAPI-backed formats; a target may support only a subset. |
-| Project discovery metadata | Yes | The project-v1 profile validates RO-Crate 1.0, 1.1, 1.2, or 1.3. Version 1.1 is the broad-compatibility default; 1.2/1.3 may be selected explicitly or inferred from an existing crate context. A vendor still needs RO-Crate import support or a small adapter to consume the metadata. |
+| Project discovery metadata | Yes | General-purpose RO-Crate 1.0–1.3 authoring, inspection, offline SHACL profile validation, and `.zip` / RFC 8493 BagIt-ZIP archiving (`inspect_crate`, `manage_crate`, `validate_crate`) work standalone or with the [`ontology-project/0.9`](profiles/ontology-project/0.9/) / [`ontology-release/0.9`](profiles/ontology-release/0.9/) profiles. Policy defaults to 1.1 for broad compatibility; general crates default to 1.2. A vendor still needs RO-Crate import support or a small adapter to consume the metadata. |
 | Cross-application dataset identity | Yes | W3C RDFC-1.0 + SHA-256 identifies the asserted root-ontology RDF dataset independently of serialization and blank-node labels. Imported content is outside this root digest. |
 | SHACL shapes | Usually | SHACL is a W3C standard, but engine versions, entailment, custom functions, severity handling, and dataset construction can change a result. |
 | SPARQL invariants and competency questions | Usually | The SPARQL query is portable; Protégé MCP's CQ headers, aggregate contract, bounds, and required-stage behavior are not automatically understood by another product. |
@@ -41,8 +41,8 @@ licensing can change; an entry here is neither a compatibility certification nor
 The absence of a vendor adapter was verified in the current source: no TopBraid, metaphactory,
 PoolParty, GraphDB, Stardog, or Semaphore client is present. The headless CLI supports policy/full-QC
 validation, reasoner/rule inspection, inference materialization, SSSOM mapping management, catalog-backed
-import resolution, release gate/preparation, asserted/manifest-backed diff, and 55 project tools over stdio;
-none is a remote-platform publishing command.
+import resolution, general RO-Crate inspection/management/validation/archiving, release gate/preparation,
+asserted/manifest-backed diff, and 57 project tools over stdio; none is a remote-platform publishing command.
 
 ## Recommended integration shape
 
@@ -159,7 +159,9 @@ A future adapter must keep the standards layer separate from Protégé MCP-speci
 
 **Standards layer**
 
-- RO-Crate project metadata (1.0–1.3) and the project-v1 profile; 1.1 is the compatibility default.
+- RO-Crate project metadata (1.0–1.3) and the [`ontology-project/0.9`](profiles/ontology-project/0.9/) /
+  [`ontology-release/0.9`](profiles/ontology-release/0.9/) profiles (policy compatibility default 1.1;
+  general `manage_crate` default 1.2).
 - W3C RDFC-1.0 + SHA-256 root-dataset identity.
 - OWL 2 and the target's documented RDF serializations.
 - SHACL shapes, with engine and entailment settings recorded.
@@ -186,14 +188,15 @@ The 2026-07-15 review did not find one drop-in Java 17 library that documents co
 | Library | Documented support at review | Consequence |
 | --- | --- | --- |
 | [KIT ro-crate-java](https://github.com/kit-data-manager/ro-crate-java) 2.1.1 | Complete 1.1; its README labels 1.2 support as work in progress and does not claim 1.3 | 1.1 is the strongest documented Java interoperability baseline, but the library is not used as a 1.0–1.3 validator. |
-| [ResearchObject ro-crate-py](https://github.com/ResearchObject/ro-crate-py) 0.15.1 | Library support: 1.0, 1.1, and 1.2; new crates default to 1.2 in the library; no documented 1.3 support | Useful external fixture/round-trip implementation for 1.0–1.2, not proof of 1.3 support. This is a library default only: protege-mcp generates 1.1 by default (see the row above). |
+| [ResearchObject ro-crate-py](https://github.com/ResearchObject/ro-crate-py) 0.15.1 | Library support: 1.0, 1.1, and 1.2; new crates default to 1.2 in the library; no documented 1.3 support | Useful external fixture/round-trip implementation for 1.0–1.2, not proof of 1.3 support. Policy-backed project crates default to 1.1 for broad compatibility, while general `manage_crate` crates default to 1.2. |
 
 There is no authoritative adoption survey proving 1.1 has the largest installed share. Protégé MCP uses
-1.1 as the broad-compatibility default because it is the newest complete version common to these reviewed
-Java/Python support matrices. The internal validator therefore lives in core's dependency-clean
-`ro_crate` package with no Protégé, OWLAPI, MCP, or policy imports (pinned by a seam test); it can be split into an independent Git
-project when its release lifecycle warrants that. It is a bounded project-profile validator, not a general
-RO-Crate authoring library.
+1.1 as the broad-compatibility default in `project.yaml` because it is the newest complete version common
+to these reviewed Java/Python support matrices, while general-purpose `manage_crate` defaults to 1.2 for
+new crates and preserves any declared 1.0–1.3 version on update. The dependency-clean `ro_crate` package
+in `core` (with no Protégé, OWLAPI, MCP, or policy imports, pinned by a seam test) handles document
+modeling and profile validation, while `core.crate` layers general authoring, offline JSON-LD → RDF
+SHACL validation, OWL bridging, HTML previews, and `.zip` / RFC 8493 BagIt-ZIP packaging on top.
 
 ## Required round-trip test
 

@@ -55,6 +55,10 @@ Only the operand keys below appear in the builder. Which ones a given `axiom_typ
 | `entity_type` | string | `declaration`: `class` \| `object_property` \| `data_property` \| `annotation_property` \| `individual` \| `datatype`. |
 | `domain` | string | `object_property_domain` / `data_property_domain`: domain class expression; `annotation_property_domain`: domain IRI. |
 | `range` | string | `object_property_range`: range class expression; `data_property_range` / `datatype_definition`: datatype IRI/name or a Manchester-syntax data range; `annotation_property_range`: range IRI. |
+| `rule` | string | `swrl_rule`: SWRL rule in text syntax (e.g. `Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)`), alternative to `body`/`head`. |
+| `body` | object[] | `swrl_rule`: structured SWRL body atoms (`class`, `object_property`, `data_property`, `data_range`, `same_as`, `different_from`, `builtin`). |
+| `head` | object[] | `swrl_rule`: structured SWRL head atoms (required unless `rule` is given). |
+| `variable_namespace` | string | `swrl_rule`: optional namespace for `?name` variables (defaults to `urn:swrl:var#`). |
 | `annotations` | object[] | Optional axiom annotations (reified `owl:Axiom` pattern); element shape documented below. |
 
 ## Axiom types
@@ -101,6 +105,7 @@ Required operands are shown in **bold**; optional/contextual operands (including
 | `annotation_property_range` | **`property`**, **`range`** | Range IRI of the annotation property `property`. |
 | `declaration` | **`entity`**, **`entity_type`** | Declares `entity` of kind `entity_type`. |
 | `datatype_definition` | **`datatype`**, **`range`** | Defines `datatype` as the data range `range`. |
+| `swrl_rule` | **`rule`** or (`body`, **`head`**), `variable_namespace` | Adds or removes a SWRL rule (`swrl:Imp`) from SWRL text syntax or structured atoms inside a transactional change set or batch. |
 
 Notes:
 - For `annotation_assertion`, `property` is optional and defaults to `rdfs:label`; supply exactly one of `value` (a literal, optionally with `datatype` or `lang`) or `value_iri` (an IRI-valued annotation). `value_iri` takes precedence when both are present.
@@ -167,5 +172,17 @@ A `declaration` of a data property, and a `data_property_assertion` with an expl
   "subject": "Rex",
   "value": "5",
   "datatype": "xsd:integer"
+}
+```
+
+A `swrl_rule` staged inside `preview_change_set` or `apply_changes`:
+
+```json
+{
+  "axiom_type": "swrl_rule",
+  "rule": "Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)",
+  "annotations": [
+    { "property": "rdfs:label", "value": "AdultRule" }
+  ]
 }
 ```

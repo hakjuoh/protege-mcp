@@ -11,7 +11,9 @@ nav_order: 7
 Discover, scaffold, validate, and update `.protege-mcp/project.yaml` policies, run strict reproducible
 multi-stage or ad-hoc QC gates (`run_project_qc`), verify release
 readiness (`run_release_gate`), assemble verified release bundles (`prepare_release`, with opt-in
-RO-Crate/RDFC interoperability when configured), and export redacted audit trails (`export_audit_log`).
+RO-Crate/RDFC interoperability when configured), inspect, author, bridge, validate, and archive any
+RO-Crate 1.0–1.3 (`inspect_crate`, `manage_crate`, `validate_crate` — with or without `project.yaml`),
+and export redacted audit trails (`export_audit_log`).
 
 Caller-selected filesystem paths require request-scoped project read/write capabilities and are confined
 by the effective policy; project and release gates automatically verify module namespace ownership,
@@ -361,6 +363,15 @@ persists metadata and universal `ro-crate-preview.html` (and optional archive) a
 | `project_abox` | object | no | — | Project OWL ABox individuals (`individuals`, `class_iri`, or `sparql_construct`) into `@graph` entities. |
 | `write` / `write_preview` | boolean | no | `false` / `true` | Persist metadata and universal `ro-crate-preview.html` after self-validation. |
 | `archive_path` / `archive_format` | string | no | — / `zip` | Optional crate-relative `.zip`/`.crate.zip` output (`zip` or `bagit-zip`). |
+
+**Execution precedence & bridging options**
+
+`manage_crate` applies operations in deterministic order — `@context`/`bind_ontology_vocabulary` → `profiles` → `ontology_overlay` → `project_abox` → `upsert_entities` → `attach_paths` → `root_properties`/`main_entity` — so explicit caller values always override derived ontology defaults.
+
+- `ontology_overlay` accepts `true` or `{enabled?, root_artifact?, profile?: "project"|"release"|"none", set_main_entity?, qc_mode?: "auto"|"run"|"skip", description?, module_descriptions?, override_descriptions?, metadata?: {title, description, version, license, creator, publisher, maintainer, keywords, url, contact_point, doi, citation, funder, is_based_on, same_as}}`. `metadata` supplies fallbacks only when the corresponding annotation is absent from the active OWL header; use `root_properties` or `upsert_entities` to override existing header values.
+- `bind_ontology_vocabulary` accepts `true` or `{prefixes?, include_imports?, include_terms?, term_limit?}`.
+- `project_abox` accepts `{individuals?, class_iri?, sparql_construct?, include_imports?, link_to_root?: "mentions"|"hasPart"|"none", limit?}`.
+- `attach_paths` accepts plain crate-relative path strings, remote URIs, or `{path, types?, name?, description?, encoding_format?, additional_type?, about?, conforms_to?, properties?, recursive?, include_in_has_part?, parent_dataset_id?}`. Local files automatically receive `contentSize` and `wfrun:sha256`.
 
 **Returns**
 

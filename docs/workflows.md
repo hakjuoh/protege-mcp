@@ -6,8 +6,8 @@ nav_order: 5
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 111 focused tools so every step stays deterministic, previewable, and auditable.
-This guide shows how those tools compose into five common ontology-engineering workflows — whether
+Protégé MCP exposes 118 focused tools so every step stays deterministic, previewable, and auditable.
+This guide shows how those tools compose into seven common ontology-engineering workflows — whether
 you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
 or the built-in [Prompts](prompts/).
 {: .fs-6 .fw-300 }
@@ -148,3 +148,64 @@ Use this pipeline to move from ad-hoc checks to a version-controlled, CI-enforce
    [`prepare_release`](tools/policy-release.html#prepare_release) with `dry_run=true` first and `dry_run=false`
    after approval to write the verified ontology serialization, `manifest.json`, multi-format QC
    reports (`json`, `md`, `xml`, `sarif`), and opt-in `ro-crate-metadata.json` (when configured).
+
+---
+
+## 6. Author, dry-run & execute SWRL rules and SQWRL queries
+
+Use this workflow to author SWRL rules or SQWRL queries safely across opaque-ID or readable-IRI
+ontologies, preview exact inferences without mutating the active ontology, and execute rules via an
+optional installed Protégé `swrltab-plugin` / Drools bridge.
+
+1. **Ground entities & inspect existing rules**: call
+   [`search_entities`](tools/exploration.html#search_entities) to resolve exact IRIs/CURIEs (or
+   unambiguous single-quoted `rdfs:label` / `skos:prefLabel` display names for OBO/BFO/EMMO
+   ontologies) and [`list_rules`](tools/reasoning.html#list_rules) (`kind="all"|"swrl"|"sqwrl"`) to
+   check existing rules, variable namespaces, and SWRLTab metadata (`name`, `comment`, `enabled`).
+2. **Verify bridge & built-ins**: call [`list_plugins`](tools/ui-assistant.html#list_plugins)
+   (`bridge_id="swrltab"`) and [`list_swrl_builtins`](tools/reasoning.html#list_swrl_builtins) (with
+   optional `prefix` across `swrlb`, `temporal`, `sqwrl`, `swrlm`, `swrlx`, `tbox`, `abox`, `rbox`,
+   and `include_owl2rl=true` when tuning OWL 2 RL rules) to confirm supported built-in predicates.
+3. **Dry-run before writing**: draft the rule in SWRL text syntax (`rule`) or structured `body`/`head`
+   atoms (including `data_range` and SQWRL ring syntax `°`) and call
+   [`add_rule`](tools/reasoning.html#add_rule) with `dry_run=true` and `strict=true` — or trial-run
+   multiple candidates at once via [`run_swrl_rules`](tools/reasoning.html#run_swrl_rules) with
+   `draft_rules=[...]` and optional `owl2rl_mode="none"|"default"|"tables"|"rules"`. Review static
+   DL-safety/variable checks and the isolated `draft_new_axioms` delta.
+4. **Commit or atomically revise**: after approval, call `add_rule` (`strict=true`) with `name`,
+   `comment`, and `enabled` — or stage `axiom_type="swrl_rule"` inside `preview_change_set` /
+   `commit_change_set` alongside other OWL axioms. Use [`update_rule`](tools/reasoning.html#update_rule)
+   (also supporting `dry_run=true`) to revise atoms or toggle `enabled` in one undoable transaction.
+5. **Run & query**: verify live inferences with [`run_swrl_rules`](tools/reasoning.html#run_swrl_rules)
+   (`apply=false` to preview, `apply=true` to commit through Protégé's undoable write path) or query
+   tabular results with [`run_sqwrl_query`](tools/reasoning.html#run_sqwrl_query) (`list_queries=true`
+   to discover stored queries, or pass an ad-hoc `query`). For DL reasoner compatibility without
+   SWRLTab, verify with [`validate_rules`](tools/reasoning.html#validate_rules) and `run_reasoner`.
+
+---
+
+## 7. Author, bridge, validate & package an RO-Crate
+
+Use this workflow to build either a standalone community RO-Crate (WorkflowHub/WRROC, DataPLANT
+ARC/ISA, Five Safes, OME-Zarr, detached crates) or an OWL-bridged ontology RO-Crate — with or
+without `.protege-mcp/project.yaml`.
+
+1. **Inspect any existing crate**: call [`inspect_crate`](tools/policy-release.html#inspect_crate) on
+   a directory, `ro-crate-metadata.json`, `.zip`, or RFC 8493 BagIt-ZIP archive to inspect `@context`,
+   declared profiles, Data Entities, ontology summaries, and drift.
+2. **Compose & preview with `manage_crate`**: call [`manage_crate`](tools/policy-release.html#manage_crate)
+   with `write=false` (the default preview):
+   * Add community `@context` entries, `profiles`, `main_entity`, detached `root_id`, open `@graph`
+     `upsert_entities`, and local files/recursive directories/remote URIs via `attach_paths`.
+   * Bridge the active OWL ontology when needed: `bind_ontology_vocabulary` (prefixes/terms into
+     `@context`), `ontology_overlay` (`pmcp:` metrics, imports DAG, scholarly/SPDX metadata, and
+     `qc_mode="auto"|"run"|"skip"` with session QC reuse), and `project_abox` (individuals,
+     `class_iri`, or offline `sparql_construct` → `@graph`).
+3. **Validate offline across layers**: call [`validate_crate`](tools/policy-release.html#validate_crate)
+   (or `protege-mcp-cli crate validate --path ./my-crate`) to verify base RO-Crate 1.0–1.3 rules,
+   local file existence & SHA-256 / BagIt manifests, optional offline SHACL profile shapes
+   (`shacl_shapes` / `shacl_shapes_path`), active OWL term declarations (`check_ontology_terms=true`),
+   and optional `ontology-project/0.9` conformance (`check_project_profile=true`).
+4. **Persist & archive**: re-run `manage_crate` with `write=true` (and optional `archive_path` +
+   `archive_format="zip"|"bagit-zip"`) to atomically write `ro-crate-metadata.json`, the universal
+   `ro-crate-preview.html`, and the deterministic archive after self-validation.

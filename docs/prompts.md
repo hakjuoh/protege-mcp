@@ -161,7 +161,7 @@ Turns a plain-language requirement into a stored, executable competency question
 
 ## `author_swrl_rule`
 
-Authors a SWRL rule from a plain-language description, with the two reasoner-compatibility footguns checked up front: ELK silently ignores SWRL rules, and `swrlb:` built-in atoms make some DL reasoners fail classification. Reach for it to add a rule that actually fires instead of a silent no-op.
+Authors a SWRL rule from a plain-language description with full multi-ecosystem entity resolution, built-in catalog verification, zero-mutation `dry_run` preflight & firing preview, atomic updates, and execution-engine compatibility checks (SWRLTab/Drools bridge vs. DL reasoners such as HermiT and ELK). Reach for it to add or refine a rule that is validated and verified to fire instead of failing or becoming a silent no-op.
 
 **Arguments**
 
@@ -171,12 +171,12 @@ Authors a SWRL rule from a plain-language description, with the two reasoner-com
 
 **Workflow**
 
-1. Resolve every class, property and individual the rule mentions with `search_entities` / `get_entity` and collect their exact IRIs — used as the atoms' `predicate` values so a typo cannot mint a new entity.
-2. Call `list_rules` to match the existing rules' style and avoid duplicating one.
-3. Build the structured body/head atoms for `add_rule` (atom types: `class {predicate, arg1}`, `object_property {predicate, arg1, arg2}`, `data_property {predicate, arg1, arg2|value}`, `same_as`/`different_from {arg1, arg2}`, `builtin {builtin, args[]}`; an argument starting with `?` is a variable), show them with a readable body → head rendering, and include an `rdfs:label` via `annotations`.
-4. Check reasoner compatibility BEFORE applying (`list_reasoners` and `get_reasoner_capabilities`): ELK silently ignores SWRL rules (`run_reasoner` attaches a warning), and `swrlb:` built-in atoms make some DL reasoners (e.g. HermiT) fail classification — surfaced as an error. If the current reasoner cannot honour the rule, a `set_reasoner` switch is proposed for your approval.
-5. After you approve the rule and the reasoner choice, call `add_rule` with the body/head (and annotations, `strict=true`), then call `validate_rules` to verify atom and body-variable safety without executing the rule.
-6. Verify the rule fires: `run_reasoner` (heed any warning/error), then confirm one expected inference with `get_inferred_relations` or `sparql_query` with `include_inferred=true`; if nothing is inferred, the reason is explained instead of reporting success.
+1. Resolve every class, property, datatype, and individual the rule mentions with `search_entities` / `get_entity` and collect their exact IRIs or registered CURIEs (opaque-ID ontologies such as OBO/BFO/EMMO also accept unambiguous single-quoted `rdfs:label` or `skos:prefLabel` names in SWRL text syntax, e.g. `'material entity'(?x)`, while `strict=true` prevents unintended entity minting).
+2. Call `list_rules` to match the existing rules' style, variable namespace, and SWRLTab metadata conventions (`name`/`rdfs:label`, `comment`/`rdfs:comment`, `enabled`/`swrla:isRuleEnabled`), and avoid duplicating an existing rule.
+3. If the rule needs built-ins (`swrlb:`, `temporal:`, `swrlm:`, `swrlx:`, `sqwrl:`, `tbox:`, `abox:`, `rbox:`), call `list_swrl_builtins` (with optional `prefix`/`query` filter) to verify exact built-in names supported by the installed rule-engine bridge.
+4. Draft the rule in SWRL text syntax (`rule`, e.g. `Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)`) or structured `body`/`head` atoms (`class`, `object_property`, `data_property`, `data_range`, `same_as`, `different_from`, `builtin`) with `name`, `comment`, and `enabled` (or `annotations`). Call `add_rule` with `dry_run=true` and `strict=true` (or `run_swrl_rules` with `draft_rules=[...]`) to validate syntax, strict entity resolution, DL-safety, built-in arity, and preview the pure inferred axiom delta on an isolated snapshot without mutating the ontology.
+5. Check execution compatibility: if the rule uses built-ins, verify SWRLTab bridge availability via the `dry_run` `execution_preview` (or `list_plugins`); for DL reasoners check `list_reasoners` and `get_reasoner_capabilities` (ELK ignores SWRL rules and HermiT rejects `swrlb:` built-ins — propose `set_reasoner` if switching DL reasoners helps). Show the validated rule, any warnings/errors, and the dry-run inference preview before writing.
+6. After you approve, call `add_rule` (`strict=true`) — or `update_rule` when revising an existing rule atomically — then confirm live inference via `run_swrl_rules` (preview `apply=false`, or `apply=true` if requested) or `run_reasoner` + `get_inferred_relations` / `sparql_query(include_inferred=true)`. If nothing fires, explain why (no matching ABox individuals, rule disabled, built-in/reasoner gap, or mismatched predicates) instead of reporting success.
 
 ---
 

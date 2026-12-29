@@ -51,8 +51,8 @@ class MainTest {
         String content = Files.readString(workflows, StandardCharsets.UTF_8);
         assertFalse(content.contains("protege-mcp-cli qc"),
                 "docs/workflows.md must not prescribe the nonexistent qc subcommand");
-        Set<String> supported = Set.of("validate-policy", "validate", "imports", "release",
-                "diff", "template", "export-grounding-signals", "serve", "--version", "--help");
+        Set<String> supported = Set.of("validate-policy", "validate", "release",
+                "diff", "crate", "template", "serve", "--version", "--help");
         var matcher = java.util.regex.Pattern.compile("protege-mcp-cli\\s+([a-z0-9-]+)")
                 .matcher(content);
         int matches = 0;

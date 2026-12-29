@@ -140,11 +140,23 @@ The policy separates the portable layer from the execution overlay:
 - `.protege-mcp/project.yaml` remains the Protégé MCP execution/QC overlay; another product does not
   need to parse it to discover or identify the ontology artifact.
 
-The normative profile is [Ontology project RO-Crate profile v1](profiles/project-v1/). RO-Crate 1.0
-uses `ro-crate-metadata.jsonld`; versions 1.1–1.3 use `ro-crate-metadata.json`. Formal `Profile`
-contextual entities are required for 1.2/1.3, while 1.0/1.1 use `CreativeWork` with the same root
-`conformsTo` link. The loader validates the crate offline, rejects duplicate JSON keys, caps metadata at
-4 MiB/20,000 entities, and never dereferences contexts, profiles, imports, or arbitrary IRIs.
+The normative profile is [Ontology Project RO-Crate Profile 0.9](profiles/ontology-project/0.9/) (with
+companion [Ontology Release RO-Crate Profile 0.9](profiles/ontology-release/0.9/) and version-free
+[`pmcp:` extension vocabulary](terms/ontology/)). RO-Crate 1.0 uses `ro-crate-metadata.jsonld`;
+versions 1.1–1.3 use `ro-crate-metadata.json`. Formal `Profile` contextual entities are required for
+1.2/1.3, while 1.0/1.1 use `CreativeWork` with the same root `conformsTo` link. The loader validates
+the crate offline, rejects duplicate JSON keys, caps metadata at 4 MiB/20,000 entities, and never
+dereferences contexts, profiles, imports, or arbitrary IRIs.
+
+Optional policy fields under `interoperability` control crate emission and scholarly fallbacks:
+`ro_crate: true` opts into generating `ro-crate-metadata.json` and `ro-crate-preview.html` (and
+release-bundle crates); `attached_files` lists additional non-ontology project files to bundle with
+streaming SHA-256 digests; `additional_profiles` declares extra profile URIs; and
+`interoperability.metadata` accepts optional fallback metadata (`title`, `description`, `version`,
+`license`, `creator`, `publisher`, `maintainer`, `keywords`, `url`, `contact_point`, `doi`,
+`citation`, `funder`, `is_based_on`, `same_as`) used only when the corresponding annotation is absent
+from the ontology header. General-purpose RO-Crate tools (`inspect_crate`, `manage_crate`,
+`validate_crate`) also work standalone without `.protege-mcp/project.yaml`.
 
 The RO-Crate version and filename may be omitted together. The loader first checks an existing
 `ro-crate-metadata.json` for exactly one supported normative `@context`; a recognized 1.2 or 1.3 crate
@@ -456,7 +468,7 @@ not exposed, and a strict release manifest must reject that token.
 
 ## Compatibility baseline
 
-The `0.9.0` public surface (**111 live tools, 15 prompts, 4 on-demand guide resources, and 55 headless
+The `0.9.0` public surface (**118 live tools, 15 prompts, 4 on-demand guide resources, and 57 headless
 stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
 `v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
 the result fields documented in the manual; prompt snapshots include argument contracts and deterministic
