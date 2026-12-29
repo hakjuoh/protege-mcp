@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.core.crate;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -7,6 +9,8 @@ import java.util.Set;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.ImportedOntologyRow;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateDocument;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateOntologyExtension;
 
 /** Self-contained {@code ro-crate-preview.html} rendered from the same snapshot as the metadata. */
 public final class RoCratePreview {
@@ -349,6 +353,183 @@ public final class RoCratePreview {
         }
         String normalized = text.replaceAll("\\s+", " ").trim();
         return normalized.length() <= 160 ? normalized : normalized.substring(0, 157) + "...";
+    }
+
+    /**
+     * Universal, self-contained HTML preview renderer for any {@link RoCrateDocument}, regardless
+     * of domain or profile (workflows, ISA/ARC, TRE/Five Safes, imaging, archives, or ontologies).
+     */
+    public static String renderDocument(RoCrateDocument document) {
+        if (document == null) {
+            throw new IllegalArgumentException("document must not be null");
+        }
+        Map<String, Object> root = document.root() != null ? document.root() : Map.of();
+        String title = root.get("name") instanceof String s && !s.isBlank()
+                ? s : document.rootId();
+        String description = root.get("description") instanceof String s ? s : null;
+
+        StringBuilder html = new StringBuilder();
+        html.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\">\n<title>")
+                .append(esc(title)).append(" — RO-Crate preview</title>\n<style>")
+                .append("body{font-family:system-ui,sans-serif;margin:2em;color:#111;max-width:1200px}"
+                        + "table{border-collapse:collapse;margin-bottom:1.2em;width:100%}"
+                        + "th,td{border:1px solid #ccc;padding:.35em .6em;text-align:left;vertical-align:top}"
+                        + "th{background:#f6f6f6;white-space:nowrap}"
+                        + "code{word-break:break-all}"
+                        + ".badge{display:inline-block;padding:.15em .45em;border-radius:4px;font-size:.82em;background:#e7f1ff;color:#084298;margin-right:.25em}")
+                .append("</style>\n</head>\n<body>\n<h1>").append(esc(title)).append("</h1>\n");
+        if (description != null && !description.isBlank()) {
+            html.append("<p>").append(esc(description)).append("</p>\n");
+        }
+
+        // Root metadata table
+        html.append("<h2>Root Dataset</h2>\n<table>\n");
+        html.append("<tr><th>Root @id</th><td><code>").append(esc(document.rootId())).append("</code></td></tr>\n");
+        html.append("<tr><th>@type</th><td>").append(esc(String.join(", ", RoCrateDocument.typesOf(root)))).append("</td></tr>\n");
+        html.append("<tr><th>RO-Crate version</th><td>").append(esc(document.version().version())).append("</td></tr>\n");
+        appendOptionalRow(html, "Date published", root.get("datePublished"), document);
+        appendOptionalRow(html, "Version", root.get("version"), document);
+        appendOptionalRow(html, "License", root.get("license"), document);
+        appendOptionalRow(html, "Author / Creator", root.get("author") != null ? root.get("author") : root.get("creator"), document);
+        appendOptionalRow(html, "Publisher", root.get("publisher"), document);
+        appendOptionalRow(html, "Keywords", root.get("keywords"), document);
+        appendOptionalRow(html, "Main entity", root.get("mainEntity"), document);
+        List<String> profiles = document.declaredProfiles();
+        if (!profiles.isEmpty()) {
+            html.append("<tr><th>Profiles (conformsTo)</th><td>");
+            for (String p : profiles) {
+                Map<String, Object> pe = document.entity(p);
+                String label = pe != null && pe.get("name") instanceof String n && !n.isBlank() ? n : p;
+                html.append("<span class=\"badge\">").append(esc(label)).append("</span> <code>")
+                        .append(esc(p)).append("</code><br>");
+            }
+            html.append("</td></tr>\n");
+        }
+        html.append("</table>\n");
+
+        // Categorize remaining @graph entities
+        List<Map<String, Object>> dataEntities = new ArrayList<>();
+        List<Map<String, Object>> actions = new ArrayList<>();
+        List<Map<String, Object>> ontologies = new ArrayList<>();
+        List<Map<String, Object>> contextual = new ArrayList<>();
+
+        for (Map.Entry<String, Map<String, Object>> entry : document.entities().entrySet()) {
+            String id = entry.getKey();
+            if (id.equals(document.descriptorId()) || id.equals(document.rootId())) {
+                continue;
+            }
+            Map<String, Object> entity = entry.getValue();
+            List<String> types = RoCrateDocument.typesOf(entity);
+            if (entity.containsKey(RoCrateOntologyExtension.AXIOM_COUNT_KEY)
+                    || RoCrateDocument.refIds(entity.get("conformsTo")).stream()
+                            .anyMatch(c -> c.contains("owl2"))) {
+                ontologies.add(entity);
+            } else if (types.stream().anyMatch(t -> t.endsWith("Action"))) {
+                actions.add(entity);
+            } else if (types.contains("File") || types.contains("Dataset")
+                    || types.contains("ComputationalWorkflow") || types.contains("SoftwareSourceCode")) {
+                dataEntities.add(entity);
+            } else {
+                contextual.add(entity);
+            }
+        }
+
+        if (!dataEntities.isEmpty()) {
+            html.append("<h2>Data Entities (").append(dataEntities.size()).append(")</h2>\n")
+                    .append("<table><tr><th>@id</th><th>@type</th><th>Format</th><th>Size</th><th>Description</th></tr>\n");
+            int limit = Math.min(dataEntities.size(), 250);
+            for (int i = 0; i < limit; i++) {
+                Map<String, Object> e = dataEntities.get(i);
+                html.append("<tr><td><code>").append(esc(e.get("@id"))).append("</code></td><td>")
+                        .append(esc(String.join(", ", RoCrateDocument.typesOf(e)))).append("</td><td>")
+                        .append(esc(e.get("encodingFormat"))).append("</td><td>")
+                        .append(esc(e.get("contentSize"))).append("</td><td>")
+                        .append(esc(excerpt(e.get("description") instanceof String d ? d
+                                : (e.get("name") instanceof String n ? n : ""))))
+                        .append("</td></tr>\n");
+            }
+            html.append("</table>\n");
+        }
+
+        if (!ontologies.isEmpty()) {
+            html.append("<h2>Ontologies (").append(ontologies.size()).append(")</h2>\n")
+                    .append("<table><tr><th>@id</th><th>Name</th><th>Axioms</th><th>Logical</th><th>QC Status</th></tr>\n");
+            for (Map<String, Object> o : ontologies) {
+                html.append("<tr><td><code>").append(esc(o.get("@id"))).append("</code></td><td>")
+                        .append(esc(o.get("name"))).append("</td><td>")
+                        .append(esc(o.get(RoCrateOntologyExtension.AXIOM_COUNT_KEY))).append("</td><td>")
+                        .append(esc(o.get(RoCrateOntologyExtension.LOGICAL_AXIOM_COUNT_KEY))).append("</td><td>")
+                        .append(esc(o.get(RoCrateOntologyExtension.QC_STATUS_KEY))).append("</td></tr>\n");
+            }
+            html.append("</table>\n");
+        }
+
+        if (!actions.isEmpty()) {
+            html.append("<h2>Actions &amp; Provenance (").append(actions.size()).append(")</h2>\n")
+                    .append("<table><tr><th>@id</th><th>@type</th><th>Name</th><th>Status</th><th>End Time</th></tr>\n");
+            int limit = Math.min(actions.size(), 100);
+            for (int i = 0; i < limit; i++) {
+                Map<String, Object> a = actions.get(i);
+                html.append("<tr><td><code>").append(esc(a.get("@id"))).append("</code></td><td>")
+                        .append(esc(String.join(", ", RoCrateDocument.typesOf(a)))).append("</td><td>")
+                        .append(esc(a.get("name"))).append("</td><td>")
+                        .append(esc(a.get("actionStatus"))).append("</td><td>")
+                        .append(esc(a.get("endTime"))).append("</td></tr>\n");
+            }
+            html.append("</table>\n");
+        }
+
+        if (!contextual.isEmpty()) {
+            html.append("<h2>Contextual Entities (").append(contextual.size()).append(")</h2>\n")
+                    .append("<table><tr><th>@id</th><th>@type</th><th>Name</th></tr>\n");
+            int limit = Math.min(contextual.size(), 250);
+            for (int i = 0; i < limit; i++) {
+                Map<String, Object> c = contextual.get(i);
+                html.append("<tr><td><code>").append(esc(c.get("@id"))).append("</code></td><td>")
+                        .append(esc(String.join(", ", RoCrateDocument.typesOf(c)))).append("</td><td>")
+                        .append(esc(c.get("name"))).append("</td></tr>\n");
+            }
+            html.append("</table>\n");
+        }
+
+        html.append("</body>\n</html>\n");
+        return html.toString();
+    }
+
+    private static void appendOptionalRow(StringBuilder html, String label, Object value,
+            RoCrateDocument doc) {
+        if (value == null) {
+            return;
+        }
+        String rendered = formatDisplayValue(value, doc);
+        if (!rendered.isBlank()) {
+            html.append("<tr><th>").append(esc(label)).append("</th><td>")
+                    .append(esc(rendered)).append("</td></tr>\n");
+        }
+    }
+
+    private static String formatDisplayValue(Object value, RoCrateDocument doc) {
+        if (value instanceof String s) {
+            return s;
+        }
+        if (value instanceof Map<?, ?> map && map.get("@id") instanceof String id) {
+            Map<String, Object> target = doc.entity(id);
+            if (target != null && target.get("name") instanceof String n && !n.isBlank()) {
+                return n + " (" + id + ")";
+            }
+            return id;
+        }
+        if (value instanceof List<?> list) {
+            List<String> parts = new ArrayList<>();
+            for (Object item : list) {
+                String formatted = formatDisplayValue(item, doc);
+                if (!formatted.isBlank()) {
+                    parts.add(formatted);
+                }
+            }
+            return summarizeList(parts, 12);
+        }
+        return String.valueOf(value);
     }
 
     static String esc(Object value) {

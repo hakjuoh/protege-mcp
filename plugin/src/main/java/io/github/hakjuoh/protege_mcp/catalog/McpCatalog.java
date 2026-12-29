@@ -26,6 +26,7 @@ import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.JobToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
@@ -164,6 +165,8 @@ public final class McpCatalog {
                 description = CoverageAuditToolSchemas.description(name);
             } else if (TestSuiteAuthoringToolSchemas.NAMES.contains(name)) {
                 description = TestSuiteAuthoringToolSchemas.description(name);
+            } else if (CrateToolSchemas.NAMES.contains(name)) {
+                description = CrateToolSchemas.description(name);
             }
             JsonNode schemaNode = required(node, "input_schema", path);
             requireObject(schemaNode, path + ".input_schema");
@@ -196,6 +199,8 @@ public final class McpCatalog {
                 schema = CoverageAuditToolSchemas.input(name);
             } else if (TestSuiteAuthoringToolSchemas.NAMES.contains(name)) {
                 schema = TestSuiteAuthoringToolSchemas.input(name);
+            } else if (CrateToolSchemas.NAMES.contains(name)) {
+                schema = CrateToolSchemas.input(name);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.openSuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -254,6 +259,10 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (TestSuiteAuthoringToolSchemas.NAMES.contains(name)) {
                 outputSchema = TestSuiteAuthoringToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (CrateToolSchemas.NAMES.contains(name)) {
+                outputSchema = CrateToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!UntypedOutputTools.liveTools().contains(name)) {

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,12 +13,17 @@ import java.util.Map;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
+import io.github.hakjuoh.protege_mcp.core.crate.CrateDrift;
 import io.github.hakjuoh.protege_mcp.core.crate.FileDigest;
 import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator;
-import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateInspector;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateManager;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateToolArgs;
 import io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
@@ -26,26 +32,20 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
- * On-demand RO-Crate generation from live ontology state: {@code generate_project_crate}
- * previews by default (no writes, no release gate) and reports drift against any on-disk
- * crate; {@code write=true} persists {@code ro-crate-metadata.json} and
- * {@code ro-crate-preview.html} after self-validation. Emission honors the explicit
- * {@code interoperability.ro_crate} opt-in; when it is off, generation is refused.
+ * General-purpose RO-Crate inspection, authoring/packaging, and validation tools:
+ * {@code inspect_crate}, {@code manage_crate}, and {@code validate_crate}.
  *
- * <p>Description authoring via {@code description}/{@code module_descriptions} applies strictly
- * to the RO-Crate layer and never modifies ontology or policy files. QC handling is controlled
- * by {@code qc_mode}: {@code auto} (default) reuses a fresh session QC result matching the
- * current semantic, closure, and policy fingerprints, or pauses with
- * {@code qc_decision_required=true} (without writing) when no fresh QC exists; {@code run}
- * executes strict project QC and caches it; {@code skip} explicitly emits a Pre-QC
- * ({@code pmcp:qcStatus: "not_run"}) crate.
+ * <p>Works independently of {@code .protege-mcp/project.yaml} for arbitrary RO-Crate profiles
+ * (workflows, ISA/ARC, TRE/Five Safes, imaging, archives, etc.) while seamlessly integrating
+ * with the live active OWL ontology (vocabulary binding, ontology packaging overlay, ABox/SPARQL
+ * projection, and ontology term validation) and optional project policies.
  */
 public final class CrateTools {
 
     private CrateTools() {
     }
 
-    /** Immutable coordinates captured on the EDT; everything else runs off-thread. */
+    /** Immutable coordinates captured on the EDT; all I/O runs off-thread. */
     private record Live(
             OWLOntology active,
             Path document,
@@ -56,6 +56,9 @@ public final class CrateTools {
 
     private static Live capture(OWLModelManager mm) {
         OWLOntology active = mm.getActiveOntology();
+        if (active == null) {
+            return new Live(null, null, null, null, null);
+        }
         File documentFile = SidecarPaths.toFile(
                 mm.getOWLOntologyManager().getOntologyDocumentIRI(active));
         OntologySnapshot snapshot = null;
@@ -64,255 +67,267 @@ public final class CrateTools {
         try {
             snapshot = OntologySnapshotFactory.snapshot(active);
         } catch (RuntimeException unavailable) {
-            // Generation falls back to deriving the snapshot from the ontology reference.
+            // Fall back to deriving snapshot lazily if needed.
         }
         try {
             semanticFingerprint = OntologyFingerprints.compute(active).semanticFingerprint();
             closureFingerprint = WorkspaceFingerprints.closure(active.getImportsClosure());
         } catch (RuntimeException unavailable) {
-            // Freshness check fails closed to absent/stale when fingerprints are unavailable.
+            // Freshness check fails closed when fingerprints are unavailable.
         }
         return new Live(active, documentFile == null ? null : documentFile.toPath(),
                 snapshot, semanticFingerprint, closureFingerprint);
     }
 
-    private static CallToolResult generate(ToolContext ctx, McpSyncServerExchange ex,
-            String policyPathArg, String rootArtifactArg, String createdArg, boolean write,
-            String descriptionArg, Map<String, String> moduleDescriptions,
-            boolean overrideDescriptions, String qcMode, List<String> attachedFiles,
-            Map<String, Object> metadataOverridesMap, String archivePathArg,
-            String archiveFormatArg) {
+    private static CallToolResult inspect(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> args) {
         try {
-            if (!"auto".equals(qcMode) && !"run".equals(qcMode) && !"skip".equals(qcMode)) {
-                return Tools.error("qc_mode must be one of 'auto', 'run', or 'skip' (got '"
-                        + qcMode + "').");
-            }
-            String archiveFormat = archivePathArg != null
-                    ? io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                            .normalizeFormat(archiveFormatArg)
-                    : null;
-            DirectAccessPolicy.Rules rules = policyPathArg != null
-                    ? DirectAccessPolicy.resolve(ctx, ex, policyPathArg)
-                    : DirectAccessPolicy.resolve(ctx, ex);
+            String cratePathArg = RoCrateToolArgs.optString(args, "crate_path");
+            String policyPathArg = RoCrateToolArgs.optString(args, "policy_path");
+            DirectAccessPolicy.Rules rules = resolveRules(ctx, ex, policyPathArg);
+            Live live = ctx.access().compute(CrateTools::capture);
+            ProjectPolicy policy = loadOptionalPolicy(rules, policyPathArg, live.document());
+            Path target = resolveCratePath(rules, cratePathArg, policy, live.document(), false);
+            RoCrateInspector.InspectOptions opts = RoCrateToolArgs.parseInspectOptions(args);
+            return Tools.ok(RoCrateInspector.inspect(target, opts, live.active()));
+        } catch (IOException | RuntimeException e) {
+            return Tools.error("crate inspection failed: " + e.getMessage());
+        }
+    }
+
+    private static CallToolResult validate(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> args) {
+        try {
+            String cratePathArg = RoCrateToolArgs.optString(args, "crate_path");
+            String policyPathArg = RoCrateToolArgs.optString(args, "policy_path");
+            String shaclPathArg = RoCrateToolArgs.optString(args, "shacl_shapes_path");
+            DirectAccessPolicy.Rules rules = resolveRules(ctx, ex, policyPathArg);
+            Live live = ctx.access().compute(CrateTools::capture);
+            ProjectPolicy policy = loadOptionalPolicy(rules, policyPathArg, live.document());
+            Path target = resolveCratePath(rules, cratePathArg, policy, live.document(), false);
+            String resolvedShacl = shaclPathArg != null
+                    ? rules.readPath(shaclPathArg).toString() : null;
+            RoCrateInspector.ValidateOptions opts =
+                    RoCrateToolArgs.parseValidateOptions(args, resolvedShacl);
+            return Tools.ok(RoCrateInspector.validate(target, opts, live.active(), policy));
+        } catch (IOException | RuntimeException e) {
+            return Tools.error("crate validation failed: " + e.getMessage());
+        }
+    }
+
+    private static CallToolResult manage(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> args) {
+        try {
+            String cratePathArg = RoCrateToolArgs.optString(args, "crate_path");
+            String policyPathArg = RoCrateToolArgs.optString(args, "policy_path");
+            boolean write = RoCrateToolArgs.optBool(args, "write", false);
+            DirectAccessPolicy.Rules rules = resolveRules(ctx, ex, policyPathArg);
+
             if (write) {
-                // Headless/test contexts have no controller; only gate when one exists.
                 if (ctx.controller() != null) {
                     CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex,
-                            "write project RO-Crate metadata");
+                            "write RO-Crate metadata and preview");
                     if (denied != null) {
                         return denied;
                     }
                 }
                 DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_WRITE);
             }
+
             Live live = ctx.access().compute(CrateTools::capture);
-            Path policyPath = null;
-            if (policyPathArg != null) {
-                Object authorized = rules.authorizedPolicyArguments(
-                        Map.of("policy_path", policyPathArg)).get("policy_path");
-                policyPath = authorized instanceof String text ? Path.of(text)
-                        : rules.readPath(policyPathArg);
-            }
-            ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
-                    policyPath, live.document(), null, null, true);
-            if (!policy.loaded() || policy.projectRoot() == null) {
-                return Tools.error("RO-Crate generation requires a loaded project policy "
-                        + "with a project root; load a project policy first.");
-            }
-            if (!ProjectCrateService.crateOptIn(policy)) {
-                return Tools.error("RO-Crate generation is not opted in: set "
-                        + "interoperability.ro_crate: true in the project policy first.");
-            }
-            if (write) {
-                if (ctx.controller() != null && ctx.controller().isReadOnly()) {
-                    return WriteTools.readOnlyDenied();
-                }
-                DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_WRITE);
+            ProjectPolicy policy = loadOptionalPolicy(rules, policyPathArg, live.document());
+            Path target = resolveCratePath(rules, cratePathArg, policy, live.document(), write);
+            Path crateRoot = Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                    ? target.getParent() : target;
+
+            if (write && ctx.controller() != null && ctx.controller().isReadOnly()) {
+                return WriteTools.readOnlyDenied();
             }
 
-            OntologySnapshot baseSnapshot = live.snapshot() != null
-                    ? live.snapshot() : OntologySnapshotFactory.snapshot(live.active());
-            SessionQcCache.Lookup cacheLookup = ctx.sessionQcCache().lookup(
-                    policy.projectRoot(), baseSnapshot.ontologyIri(),
-                    live.semanticFingerprint(), live.closureFingerprint(), policy.digest());
-
-            OntologySnapshot.QcEvidence qcEvidence = null;
-            String qcSource;
+            RoCrateToolArgs.ParsedOverlay overlay = RoCrateToolArgs.parseOverlay(args);
+            OntologySnapshot effectiveSnapshot = null;
+            String qcSource = null;
             boolean qcDecisionRequired = false;
-            switch (qcMode) {
-                case "auto" -> {
-                    if (cacheLookup.status() == SessionQcCache.Status.FRESH) {
-                        qcEvidence = cacheLookup.record().qc();
-                        qcSource = "session_cache";
-                    } else {
-                        qcSource = cacheLookup.status() == SessionQcCache.Status.STALE
-                                ? "stale_session_cache" : "none";
-                        qcDecisionRequired = true;
+            SessionQcCache.Lookup cacheLookup = null;
+            List<ProjectCrateGenerator.BoundOntology> boundOntologies = List.of();
+
+            if (overlay.enabled()) {
+                if (live.active() == null) {
+                    return Tools.error("manage_crate with ontology_overlay requires an active ontology.");
+                }
+                OntologySnapshot baseSnapshot = live.snapshot() != null
+                        ? live.snapshot() : OntologySnapshotFactory.snapshot(live.active());
+                String qcMode = overlay.qcMode() != null
+                        ? overlay.qcMode()
+                        : (policy != null && policy.loaded() ? "auto" : "skip");
+
+                OntologySnapshot.QcEvidence qcEvidence = null;
+                if (policy != null && policy.loaded() && policy.projectRoot() != null) {
+                    cacheLookup = ctx.sessionQcCache().lookup(
+                            policy.projectRoot(), baseSnapshot.ontologyIri(),
+                            live.semanticFingerprint(), live.closureFingerprint(), policy.digest());
+                }
+                switch (qcMode) {
+                    case "auto" -> {
+                        if (cacheLookup != null
+                                && cacheLookup.status() == SessionQcCache.Status.FRESH) {
+                            qcEvidence = cacheLookup.record().qc();
+                            qcSource = "session_cache";
+                        } else if (policy != null && policy.loaded()) {
+                            qcSource = cacheLookup != null
+                                    && cacheLookup.status() == SessionQcCache.Status.STALE
+                                    ? "stale_session_cache" : "none";
+                            qcDecisionRequired = true;
+                        } else {
+                            qcSource = "skipped";
+                        }
                     }
-                }
-                case "run" -> {
-                    SessionQcCache.CachedQcRecord executed =
-                            ProjectQcTools.runForCrate(ctx, policy);
-                    qcEvidence = executed.qc();
-                    qcSource = "executed";
-                }
-                case "skip" -> qcSource = "skipped";
-                default -> throw new IllegalStateException("unexpected qc_mode: " + qcMode);
-            }
-
-            OntologySnapshot effectiveSnapshot = qcEvidence != null
-                    ? SessionQcCache.withQc(baseSnapshot, qcEvidence) : baseSnapshot;
-
-            String projectId = String.valueOf(policy.effective().get("project_id"));
-            Map<String, FileDigest> artifactDigests = new LinkedHashMap<>();
-            Path document = live.document();
-            if (document != null && Files.isRegularFile(document, LinkOption.NOFOLLOW_LINKS)) {
-                try {
-                    FileDigest digest = FileDigest.compute(document);
-                    String key = rootArtifactArg != null ? rootArtifactArg
-                            : document.toAbsolutePath().normalize()
-                                    .startsWith(policy.projectRoot().toAbsolutePath().normalize())
-                                    ? policy.projectRoot().toAbsolutePath().normalize()
-                                            .relativize(document.toAbsolutePath().normalize())
-                                            .toString().replace('\\', '/') : null;
-                    if (key != null && !key.isBlank()) {
-                        artifactDigests.put(key, digest);
+                    case "run" -> {
+                        if (policy == null || !policy.loaded()) {
+                            return Tools.error(
+                                    "ontology_overlay.qc_mode='run' requires a loaded project policy.");
+                        }
+                        SessionQcCache.CachedQcRecord executed =
+                                ProjectQcTools.runForCrate(ctx, policy);
+                        qcEvidence = executed.qc();
+                        qcSource = "executed";
                     }
-                } catch (IOException unreadable) {
-                    // Drift falls back to presence-only when the digest cannot be computed.
+                    case "skip" -> qcSource = "skipped";
+                    default -> throw new IllegalArgumentException("unsupported qc_mode: " + qcMode);
+                }
+                effectiveSnapshot = qcEvidence != null
+                        ? SessionQcCache.withQc(baseSnapshot, qcEvidence) : baseSnapshot;
+
+                String effectiveRootArtifact = overlay.rootArtifact();
+                if ((effectiveRootArtifact == null || effectiveRootArtifact.isBlank())
+                        && live.document() != null
+                        && live.document().toAbsolutePath().normalize().startsWith(crateRoot)) {
+                    effectiveRootArtifact = crateRoot.relativize(
+                            live.document().toAbsolutePath().normalize())
+                            .toString().replace('\\', '/');
+                    overlay = new RoCrateToolArgs.ParsedOverlay(
+                            overlay.enabled(), effectiveRootArtifact, overlay.profileMode(),
+                            overlay.setMainEntity(), overlay.qcMode(), overlay.description(),
+                            overlay.moduleDescriptions(), overlay.overrideDescriptions(),
+                            overlay.metadataOverrides());
+                }
+                if (policy != null && policy.loaded() && policy.projectRoot() != null) {
+                    boundOntologies = loadBoundOntologies(policy, effectiveRootArtifact);
                 }
             }
 
-            ProjectCrateGenerator.DescriptionOverrides overrides =
-                    new ProjectCrateGenerator.DescriptionOverrides(
-                            descriptionArg, moduleDescriptions, overrideDescriptions, Map.of());
-            ProjectCrateService.GenerationOptions genOptions =
-                    new ProjectCrateService.GenerationOptions(
-                            overrides,
-                            attachedFiles,
-                            io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping
-                                    .PolicyFallback.fromMetadataMap(metadataOverridesMap));
-            ProjectCrateService.Generation generation =
-                    ProjectCrateService.generateWithOptions(
-                            effectiveSnapshot, policy, projectId, rootArtifactArg, null,
-                            createdArg, null, artifactDigests, List.of(), genOptions);
+            Path existingMeta = crateRoot.resolve("ro-crate-metadata.json");
+            Map<String, String> preserved = Files.isRegularFile(existingMeta, LinkOption.NOFOLLOW_LINKS)
+                    ? CrateDrift.readStoredDescriptions(existingMeta) : Map.of();
+            RoCrateManager.Request request = RoCrateToolArgs.parseManageRequest(
+                    crateRoot, args, overlay, boundOntologies, preserved);
+            RoCrateManager.Outcome outcome = RoCrateManager.execute(
+                    request, live.active(), effectiveSnapshot, policy, qcDecisionRequired);
 
-            Map<String, Object> out = generation.toMap();
-            out.put("qc_source", qcSource);
-            out.put("qc_decision_required", qcDecisionRequired);
-            if (qcDecisionRequired) {
-                out.put("review_required", true);
-                out.put("qc_cache_state", cacheLookup.toStateMap());
-                out.put("available_qc_modes", List.of("run", "skip"));
-            }
-            out.put("wrote", false);
-            if (archivePathArg != null) {
-                Path archiveTarget = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                        .resolveArchivePath(policy.projectRoot(), archivePathArg);
-                if (write && !qcDecisionRequired) {
-                    Path target = policy.projectRoot().resolve(
-                            generation.crate().version().metadataFile());
-                    List<Path> written = ProjectCrateService.write(generation, target);
-                    var archive = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                            .writeArchive(generation, policy.projectRoot(), archiveTarget,
-                                    archiveFormat);
-                    out.put("wrote", true);
-                    out.put("written", written.stream().map(Path::toString).toList());
-                    out.put("archive", archive.toMap());
-                } else {
-                    out.put("archive_preview", Map.of("path", archiveTarget.toString(),
-                            "format", archiveFormat));
+            Map<String, Object> out = outcome.toMap(crateRoot);
+            if (qcSource != null) {
+                out.put("qc_source", qcSource);
+                out.put("qc_decision_required", qcDecisionRequired);
+                if (qcDecisionRequired) {
+                    out.put("review_required", true);
+                    if (cacheLookup != null) {
+                        out.put("qc_cache_state", cacheLookup.toStateMap());
+                    }
+                    out.put("available_qc_modes", List.of("run", "skip"));
                 }
-            } else if (write && !qcDecisionRequired) {
-                Path target = policy.projectRoot().resolve(
-                        generation.crate().version().metadataFile());
-                List<Path> written = ProjectCrateService.write(generation, target);
-                out.put("wrote", true);
-                out.put("written", written.stream().map(Path::toString).toList());
             }
             return Tools.ok(out);
         } catch (IOException | RuntimeException e) {
-            return Tools.error("crate generation failed: " + e.getMessage());
+            return Tools.error("crate management failed: " + e.getMessage());
         }
     }
 
-    private static Map<String, String> parseStringMap(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (raw == null) {
-            return Map.of();
-        }
-        if (!(raw instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException(key + " must be an object mapping ontology IRI to description string.");
-        }
-        Map<String, String> out = new LinkedHashMap<>();
-        for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (!(entry.getKey() instanceof String k) || k.isBlank()
-                    || !(entry.getValue() instanceof String v)) {
-                throw new IllegalArgumentException(key + " entries must map non-blank ontology IRI strings to strings.");
+    private static DirectAccessPolicy.Rules resolveRules(ToolContext ctx,
+            McpSyncServerExchange ex, String policyPathArg) {
+        return policyPathArg != null
+                ? DirectAccessPolicy.resolve(ctx, ex, policyPathArg)
+                : DirectAccessPolicy.resolve(ctx, ex);
+    }
+
+    private static ProjectPolicy loadOptionalPolicy(DirectAccessPolicy.Rules rules,
+            String policyPathArg, Path activeDocument) {
+        try {
+            Path explicitPolicy = null;
+            if (policyPathArg != null) {
+                Object authorized = rules.authorizedPolicyArguments(
+                        Map.of("policy_path", policyPathArg)).get("policy_path");
+                explicitPolicy = authorized instanceof String text ? Path.of(text)
+                        : rules.readPath(policyPathArg);
             }
-            out.put(k, v);
+            ProjectPolicy loaded = ProjectPolicyLoader.loadForCrateBootstrap(
+                    explicitPolicy, activeDocument, null, null, true);
+            return loaded != null && loaded.loaded() ? loaded : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static Path resolveCratePath(DirectAccessPolicy.Rules rules, String cratePathArg,
+            ProjectPolicy policy, Path activeDocument, boolean forWrite) {
+        if (cratePathArg != null && !cratePathArg.isBlank()) {
+            return forWrite ? rules.writePath(cratePathArg) : rules.readPath(cratePathArg);
+        }
+        if (policy != null && policy.loaded() && policy.projectRoot() != null) {
+            return policy.projectRoot().toAbsolutePath().normalize();
+        }
+        if (activeDocument != null && activeDocument.toAbsolutePath().normalize().getParent() != null) {
+            return activeDocument.toAbsolutePath().normalize().getParent();
+        }
+        throw new IllegalArgumentException(
+                "crate_path is required when no project policy or saved active ontology document is available.");
+    }
+
+    private static List<ProjectCrateGenerator.BoundOntology> loadBoundOntologies(
+            ProjectPolicy policy, String rootArtifact) throws IOException {
+        List<ProjectCrateGenerator.BoundOntology> out = new ArrayList<>();
+        if (!(policy.effective().get("workspace") instanceof Map<?, ?> ws)
+                || !(ws.get("ontologies") instanceof List<?> rows)) {
+            return out;
+        }
+        Path projectRoot = policy.projectRoot().toAbsolutePath().normalize();
+        List<String> seen = new ArrayList<>();
+        for (Object row : rows) {
+            if (row instanceof Map<?, ?> binding && binding.get("documents") instanceof List<?> docs
+                    && !docs.isEmpty() && docs.get(0) instanceof String docPath
+                    && !docPath.isBlank() && !docPath.equals(rootArtifact)
+                    && !seen.contains(docPath)) {
+                seen.add(docPath);
+                Path file = projectRoot.resolve(docPath).normalize();
+                if (!file.startsWith(projectRoot)
+                        || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                try {
+                    var manager = OwlManagers.createWithoutImportResolution();
+                    OWLOntology loaded = manager.loadOntologyFromOntologyDocument(
+                            new org.semanticweb.owlapi.io.FileDocumentSource(file.toFile()));
+                    FileDigest digest = FileDigest.compute(file);
+                    out.add(new ProjectCrateGenerator.BoundOntology(
+                            OntologySnapshotFactory.snapshot(loaded),
+                            docPath,
+                            ProjectCrateGenerator.defaultMediaType(docPath),
+                            digest.bytes(),
+                            digest.sha256()));
+                } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException e) {
+                    throw new IOException("failed to load bound ontology " + docPath + ": "
+                            + e.getMessage(), e);
+                }
+            }
         }
         return out;
     }
 
-    private static List<String> parseStringList(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (raw == null) {
-            return List.of();
-        }
-        if (!(raw instanceof List<?> list)) {
-            throw new IllegalArgumentException(key + " must be an array of project-relative path strings.");
-        }
-        List<String> out = new java.util.ArrayList<>();
-        for (Object item : list) {
-            if (!(item instanceof String s) || s.isBlank()) {
-                throw new IllegalArgumentException(key + " entries must be non-blank path strings.");
-            }
-            out.add(s.trim());
-        }
-        return List.copyOf(out);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> parseObjectMap(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (raw == null) {
-            return Map.of();
-        }
-        if (!(raw instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException(key + " must be a JSON object.");
-        }
-        return (Map<String, Object>) map;
-    }
-
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("generate_project_crate", (ex, req) -> {
-            Map<String, Object> a = Tools.args(req);
-            boolean write = Tools.optBool(a, "write", false);
-            String policyPathArg = Tools.optString(a, "policy_path");
-            String rootArtifactArg = Tools.optString(a, "root_artifact");
-            String createdArg = Tools.optString(a, "created_at");
-            String descriptionArg = Tools.optString(a, "description");
-            boolean overrideDescriptions = Tools.optBool(a, "override_descriptions", false);
-            String qcMode = Tools.optString(a, "qc_mode");
-            if (qcMode == null) {
-                qcMode = "auto";
-            }
-            String archivePathArg = Tools.optString(a, "archive_path");
-            String archiveFormatArg = Tools.optString(a, "archive_format");
-            final Map<String, String> moduleDescriptions;
-            final List<String> attachedFiles;
-            final Map<String, Object> metadataOverrides;
-            try {
-                moduleDescriptions = parseStringMap(a, "module_descriptions");
-                attachedFiles = parseStringList(a, "attached_files");
-                metadataOverrides = parseObjectMap(a, "metadata");
-            } catch (IllegalArgumentException invalid) {
-                return Tools.error(invalid.getMessage());
-            }
-            return generate(ctx, ex, policyPathArg, rootArtifactArg, createdArg, write,
-                    descriptionArg, moduleDescriptions, overrideDescriptions, qcMode,
-                    attachedFiles, metadataOverrides, archivePathArg, archiveFormatArg);
-        });
+        tools.tool(CrateToolSchemas.TOOL_INSPECT_CRATE,
+                (ex, req) -> inspect(ctx, ex, Tools.args(req)));
+        tools.tool(CrateToolSchemas.TOOL_MANAGE_CRATE,
+                (ex, req) -> manage(ctx, ex, Tools.args(req)));
+        tools.tool(CrateToolSchemas.TOOL_VALIDATE_CRATE,
+                (ex, req) -> validate(ctx, ex, Tools.args(req)));
     }
 }

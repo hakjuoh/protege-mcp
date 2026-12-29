@@ -121,7 +121,9 @@ only the project-confined headless operations that share completed core services
 - `run_release_gate`
 - `prepare_release`
 - `export_audit_log`
-- `generate_project_crate` (project-confined; requires `interoperability.ro_crate` opt-in; `write=true` persists under the project root)
+- `inspect_crate` (read-only RO-Crate inspection from directory, metadata file, `.zip`, or BagIt-ZIP)
+- `manage_crate` (general-purpose RO-Crate creation, iterative CRUD, OWL bridge, preview, persistence, and `.zip`/`bagit-zip` archiving)
+- `validate_crate` (offline RO-Crate base spec, file/SHA-256 integrity, optional SHACL profile, and optional OWL ontology term validation)
 - `load_ontology` (project-confined session workspace; offline only; supports `reload`, `force`, `missing_imports`)
 - `summarize_ontology`
 - `get_ontology_context`

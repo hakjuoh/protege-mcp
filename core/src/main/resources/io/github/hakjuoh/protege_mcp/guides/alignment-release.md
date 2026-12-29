@@ -140,9 +140,17 @@ Use these tools to reuse external terms, manage SSSOM mappings and bridge module
 - **When to Use:** Use when finalizing and publishing a verified release bundle (manifests, reports, and an RO-Crate when `interoperability.ro_crate` is opted in) to the release folder.
 - **Related Tools:** `run_release_gate`, `run_project_qc`, `save_ontology`.
 
-#### `generate_project_crate`
-- **When to Use:** Use to preview or refresh a content-describing project RO-Crate (`ro-crate-metadata.json` + `ro-crate-preview.html`) from live ontology state without a release gate, with drift detection against any on-disk crate. Requires `interoperability.ro_crate: true`.
-- **Related Tools:** `prepare_release`, `run_project_qc`, `write_project_policy`.
+#### `inspect_crate`
+- **When to Use:** Use to inspect any RO-Crate (directory, metadata JSON/JSONLD, `.zip`, or BagIt-ZIP) for `@context`, declared profiles, root metadata, Data Entities, provenance Actions, ontology summaries, and optional drift against the active ontology.
+- **Related Tools:** `manage_crate`, `validate_crate`, `prepare_release`.
+
+#### `manage_crate`
+- **When to Use:** Use to create, iteratively update, enrich from OWL ontologies (`bind_ontology_vocabulary`, `ontology_overlay`, `project_abox`), preview, persist, and optionally package any RO-Crate (`.zip` or RFC 8493 `bagit-zip`) with or without `.protege-mcp/project.yaml`.
+- **Related Tools:** `inspect_crate`, `validate_crate`, `prepare_release`, `run_project_qc`.
+
+#### `validate_crate`
+- **When to Use:** Use to validate any RO-Crate offline across base 1.0–1.3 rules, local file/SHA-256 integrity, optional SHACL profile shapes, optional active OWL ontology term checks, and optional Ontology Project profile conformance.
+- **Related Tools:** `inspect_crate`, `manage_crate`, `run_project_qc`.
 
 ---
 

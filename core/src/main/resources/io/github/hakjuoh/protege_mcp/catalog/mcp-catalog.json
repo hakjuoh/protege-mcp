@@ -4813,83 +4813,50 @@
       }
     },
     {
-      "name": "generate_project_crate",
-      "description": "Generate a content-describing ontology-project RO-Crate (ro-crate-metadata.json plus ro-crate-preview.html) from the live active ontology, without a release gate. Builds the crate from a typed ontology snapshot: ontology identity and counts, bound module File entities and inter-module import DAG, optional non-ontology attached project files, annotation-derived and academic FAIR metadata (including optional RO-Crate-layer descriptions and metadata overrides without modifying ontology or policy files), explicit Pre-QC/Post-QC status (reusing fresh session QC under qc_mode='auto' or pausing with qc_decision_required=true when absent/stale), self-validation, and optional ZIP or BagIt-ZIP packaging. Preview by default (write=false) and reports drift against any on-disk crate. write=true persists both files (and optional archive) after self-validation unless qc_decision_required=true. Requires interoperability.ro_crate: true in the project policy.",
+      "name": "inspect_crate",
+      "description": "Inspect an existing RO-Crate (rocrate) from a directory, metadata file, .zip, or BagIt-ZIP archive.",
       "annotations": {
-        "title": "Generate Project Crate",
-        "readOnlyHint": false,
+        "title": "Inspect RO-Crate",
+        "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "manage_crate",
+      "description": "Create, iteratively update, enrich from OWL ontologies, preview, persist, and optionally package any RO-Crate (rocrate).",
+      "annotations": {
+        "title": "Manage RO-Crate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
         "openWorldHint": true
       },
       "input_schema": {
         "type": "object",
-        "properties": {
-          "policy_path": {
-            "type": "string",
-            "description": "Optional explicit local project policy; otherwise discover it."
-          },
-          "root_artifact": {
-            "type": "string",
-            "description": "Optional override for the root artifact path (default the policy interoperability.root_artifact)."
-          },
-          "created_at": {
-            "type": "string",
-            "description": "ISO-8601 UTC timestamp stamped as datePublished. Defaults to today (UTC)."
-          },
-          "description": {
-            "type": "string",
-            "description": "Optional RO-Crate root description. Applies only to the generated RO-Crate and never edits ontology or policy files."
-          },
-          "module_descriptions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Optional map of bound ontology IRI to RO-Crate description. Applies only to the generated RO-Crate."
-          },
-          "override_descriptions": {
-            "type": "boolean",
-            "description": "When true, caller-supplied description and module_descriptions override ontology/policy header descriptions. Defaults to false."
-          },
-          "qc_mode": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "run",
-              "skip"
-            ],
-            "description": "QC handling mode: 'auto' (default) reuses a fresh session QC verdict matching semantic, closure, and policy fingerprints, or pauses with qc_decision_required=true (without writing) when absent or stale; 'run' executes project QC and embeds verified evidence plus #qc-action; 'skip' emits pmcp:qcStatus='not_run' without running QC."
-          },
-          "attached_files": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Optional non-ontology project-relative file paths (e.g., README.md, SHACL shapes, CQ files, SSSOM mappings, docs) to include as File Data Entities in the generated RO-Crate."
-          },
-          "metadata": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Optional RO-Crate-layer metadata overrides (license, version, keywords, url, contact_point, doi, publisher, maintainer, citation, funder, is_based_on, same_as). Applies only to the generated RO-Crate and never edits ontology or policy files."
-          },
-          "archive_path": {
-            "type": "string",
-            "description": "Optional project-relative output .zip path for packaging the generated RO-Crate when write=true."
-          },
-          "archive_format": {
-            "type": "string",
-            "enum": [
-              "zip",
-              "bagit-zip"
-            ],
-            "description": "Archive layout when archive_path is set: 'zip' (default, standard RO-Crate ZIP) or 'bagit-zip' (RFC 8493 BagIt RO-Crate ZIP)."
-          },
-          "write": {
-            "type": "boolean",
-            "description": "When false (default) preview only and write nothing. Pass true to persist ro-crate-metadata.json and ro-crate-preview.html (and optional archive) after self-validation (paused when qc_decision_required=true)."
-          }
-        },
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "validate_crate",
+      "description": "Validate a RO-Crate (rocrate) offline across base spec, file and BagIt integrity, optional SHACL profile shapes, and optional OWL ontology term checks.",
+      "annotations": {
+        "title": "Validate RO-Crate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
         "additionalProperties": false
       }
     },

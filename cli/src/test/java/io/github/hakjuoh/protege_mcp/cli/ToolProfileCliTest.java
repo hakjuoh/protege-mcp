@@ -217,7 +217,10 @@ class ToolProfileCliTest {
                         () -> "outputSchema should be omitted under OutputSchemaProfile.OFF: "
                                 + tool.path("name").asText());
             }
-            assertEquals(55, advertised.size());
+            assertEquals(57, advertised.size());
+            assertTrue(advertised.contains("inspect_crate"));
+            assertTrue(advertised.contains("manage_crate"));
+            assertTrue(advertised.contains("validate_crate"));
             assertTrue(advertised.contains("get_headless_capabilities"));
             assertTrue(advertised.contains("run_release_gate"));
             assertFalse(advertised.contains("discover_tools"));

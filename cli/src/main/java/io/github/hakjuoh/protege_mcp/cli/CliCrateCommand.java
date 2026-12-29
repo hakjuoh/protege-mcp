@@ -19,36 +19,183 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import io.github.hakjuoh.protege_mcp.core.crate.FileDigest;
 import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator;
 import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateInspector;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateManager;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateOntologyBridge;
+import io.github.hakjuoh.protege_mcp.core.crate.RoCrateToolArgs;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory;
 import io.github.hakjuoh.protege_mcp.core.qc.HeadlessProjectQcService;
 import io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceSnapshot;
+import io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
+import io.github.hakjuoh.protege_mcp.ro_crate.RoCrateVersion;
 
-/** On-demand project RO-Crate generation command: {@code crate generate}. */
+/**
+ * RO-Crate CLI commands: {@code crate inspect}, {@code crate validate}, {@code crate manage},
+ * and {@code crate generate} (ontology project shortcut).
+ */
 final class CliCrateCommand {
 
     private CliCrateCommand() {
     }
 
+    static int crate(String[] args, PrintStream out) throws Exception {
+        if (args.length < 2) {
+            throw usage();
+        }
+        return switch (args[1]) {
+            case "inspect" -> inspect(args, out);
+            case "validate" -> validate(args, out);
+            case "manage" -> manage(args, out);
+            case "generate" -> generate(args, out);
+            default -> throw usage();
+        };
+    }
+
+    private static IllegalArgumentException usage() {
+        return new IllegalArgumentException(
+                "usage: crate <inspect|validate|manage|generate> [options]");
+    }
+
+    private static int inspect(String[] args, PrintStream out) throws Exception {
+        CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
+                Set.of("--path", "--ontology", "--entity-type", "--limit"),
+                Set.of("--entity-id"),
+                Set.of("--include-graph"));
+        Path cratePath = Path.of(CliSupport.required(opts, "--path"));
+        OWLOntology ontology = loadOptionalOntology(opts.values.get("--ontology"));
+        int limit = opts.values.containsKey("--limit")
+                ? Integer.parseInt(opts.values.get("--limit")) : 100;
+        RoCrateInspector.InspectOptions inspectOpts = new RoCrateInspector.InspectOptions(
+                opts.flags.contains("--include-graph"),
+                opts.multiValues.getOrDefault("--entity-id", List.of()),
+                opts.values.get("--entity-type"),
+                limit);
+        Map<String, Object> result = RoCrateInspector.inspect(cratePath, inspectOpts, ontology);
+        result.put("scope", "crate");
+        CliSupport.JSON.writeValue(out, result);
+        out.println();
+        return Boolean.TRUE.equals(result.get("found")) ? 0 : 1;
+    }
+
+    private static int validate(String[] args, PrintStream out) throws Exception {
+        CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
+                Set.of("--path", "--version", "--shacl", "--ontology", "--project", "--limit"),
+                Set.of(),
+                Set.of("--no-strict-files", "--check-ontology-terms", "--check-project-profile"));
+        Path cratePath = Path.of(CliSupport.required(opts, "--path"));
+        RoCrateVersion version = RoCrateToolArgs.parseVersion(opts.values.get("--version"));
+        OWLOntology ontology = loadOptionalOntology(opts.values.get("--ontology"));
+        ProjectPolicy policy = opts.values.containsKey("--project")
+                ? ProjectPolicyLoader.loadForCrateBootstrap(
+                        Path.of(opts.values.get("--project")), null, null, null, true)
+                : null;
+        int limit = opts.values.containsKey("--limit")
+                ? Integer.parseInt(opts.values.get("--limit")) : 50;
+        RoCrateInspector.ValidateOptions valOpts = new RoCrateInspector.ValidateOptions(
+                version,
+                !opts.flags.contains("--no-strict-files"),
+                null,
+                opts.values.get("--shacl"),
+                opts.flags.contains("--check-ontology-terms"),
+                true,
+                opts.flags.contains("--check-project-profile"),
+                limit);
+        Map<String, Object> result = RoCrateInspector.validate(cratePath, valOpts, ontology, policy);
+        result.put("scope", "crate");
+        CliSupport.JSON.writeValue(out, result);
+        out.println();
+        return Boolean.TRUE.equals(result.get("valid")) ? 0 : 1;
+    }
+
+    private static int manage(String[] args, PrintStream out) throws Exception {
+        CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
+                Set.of("--path", "--mode", "--version", "--root-id", "--name", "--description",
+                        "--license", "--main-entity", "--created-at", "--ontology", "--project",
+                        "--overlay-profile", "--root-artifact", "--archive", "--archive-format"),
+                Set.of("--attach", "--attach-recursive", "--profile", "--context"),
+                Set.of("--bind-vocab", "--overlay", "--write", "--no-preview"));
+        Path crateRoot = Path.of(CliSupport.required(opts, "--path")).toAbsolutePath().normalize();
+        OWLOntology ontology = loadOptionalOntology(opts.values.get("--ontology"));
+        ProjectPolicy policy = opts.values.containsKey("--project")
+                ? ProjectPolicyLoader.loadForCrateBootstrap(
+                        Path.of(opts.values.get("--project")), null, null, null, true)
+                : null;
+
+        Map<String, Object> rootProps = new LinkedHashMap<>();
+        if (opts.values.containsKey("--name")) rootProps.put("name", opts.values.get("--name"));
+        if (opts.values.containsKey("--description")) rootProps.put("description", opts.values.get("--description"));
+        if (opts.values.containsKey("--license")) rootProps.put("license", opts.values.get("--license"));
+
+        List<RoCrateManager.ProfileSpec> profiles = new ArrayList<>();
+        for (String profId : opts.multiValues.getOrDefault("--profile", List.of())) {
+            profiles.add(new RoCrateManager.ProfileSpec(profId, null, null, null, List.of()));
+        }
+        List<Object> contexts = new ArrayList<>(opts.multiValues.getOrDefault("--context", List.of()));
+        List<RoCrateManager.AttachPathSpec> attachments = new ArrayList<>();
+        for (String p : opts.multiValues.getOrDefault("--attach", List.of())) {
+            attachments.add(new RoCrateManager.AttachPathSpec(
+                    p, List.of(), null, null, null, null, null, null, Map.of(), false, true, null));
+        }
+        for (String p : opts.multiValues.getOrDefault("--attach-recursive", List.of())) {
+            attachments.add(new RoCrateManager.AttachPathSpec(
+                    p, List.of(), null, null, null, null, null, null, Map.of(), true, true, null));
+        }
+
+        RoCrateManager.Request request = new RoCrateManager.Request(
+                crateRoot,
+                opts.values.getOrDefault("--mode", "upsert"),
+                RoCrateToolArgs.parseVersion(opts.values.get("--version")),
+                opts.values.get("--root-id"),
+                List.of(),
+                opts.values.get("--created-at"),
+                contexts,
+                List.of(),
+                profiles,
+                false,
+                opts.values.containsKey("--main-entity"),
+                opts.values.get("--main-entity"),
+                rootProps,
+                List.of(),
+                true,
+                List.of(),
+                true,
+                attachments,
+                opts.flags.contains("--bind-vocab")
+                        ? RoCrateOntologyBridge.VocabularyBindingOptions.defaults() : null,
+                opts.flags.contains("--overlay"),
+                opts.values.getOrDefault("--overlay-profile", "project"),
+                opts.values.get("--root-artifact"),
+                true,
+                ProjectCrateGenerator.DescriptionOverrides.none(),
+                CrateMetadataMapping.PolicyFallback.none(),
+                List.of(),
+                null,
+                opts.flags.contains("--write"),
+                !opts.flags.contains("--no-preview"),
+                opts.values.get("--archive"),
+                opts.values.get("--archive-format"));
+
+        RoCrateManager.Outcome outcome = RoCrateManager.execute(
+                request, ontology, null, policy, false);
+        Map<String, Object> result = outcome.toMap(crateRoot);
+        result.put("scope", "crate");
+        CliSupport.JSON.writeValue(out, result);
+        out.println();
+        return outcome.validation().valid() ? 0 : 1;
+    }
+
     /**
      * {@code crate generate --project FILE --ontology FILE [--created-at UTC]
-     * [--description TEXT] [--qc skip|run] [--write] [--no-network] [--no-external]} —
-     * on-demand project RO-Crate generation from a loaded ontology, preview by default with
-     * drift detection; {@code --write} persists {@code ro-crate-metadata.json} and
-     * {@code ro-crate-preview.html} after self-validation. Honors the explicit
-     * {@code interoperability.ro_crate} opt-in.
+     * [--description TEXT] [--attach FILE]... [--archive FILE] [--archive-format zip|bagit-zip]
+     * [--qc skip|run] [--write]} — ontology-project RO-Crate shortcut.
      */
-    static int crate(String[] args, PrintStream out) throws Exception {
-        if (args.length < 2 || !"generate".equals(args[1])) {
-            throw new IllegalArgumentException(
-                    "usage: crate generate --project FILE --ontology FILE [--created-at UTC] "
-                            + "[--description TEXT] [--attach FILE]... [--archive FILE] "
-                            + "[--archive-format zip|bagit-zip] [--qc skip|run] [--write]");
-        }
+    private static int generate(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
                 Set.of("--project", "--ontology", "--created-at", "--description", "--qc",
                         "--archive", "--archive-format"),
@@ -62,11 +209,9 @@ final class CliCrateCommand {
         }
         String archiveArg = opts.values.get("--archive");
         String archiveFormat = archiveArg != null
-                ? io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                        .normalizeFormat(opts.values.get("--archive-format"))
+                ? RoCrateArchivePackager.normalizeFormat(opts.values.get("--archive-format"))
                 : null;
         List<String> attachedFiles = opts.multiValues.getOrDefault("--attach", List.of());
-        // Bootstrap-tolerant: the manifest this command creates may not exist yet.
         ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
                 policyPath, null, null, null, true);
         if (!policy.valid()) {
@@ -122,7 +267,7 @@ final class CliCrateCommand {
                 }
                 artifactDigests.put(key, digest);
             } catch (IOException unreadable) {
-                // Drift falls back to presence-only when the digest cannot be computed.
+                // Drift falls back to presence-only when digest cannot be computed.
             }
         }
         ProjectCrateGenerator.DescriptionOverrides overrides =
@@ -130,9 +275,7 @@ final class CliCrateCommand {
                         opts.values.get("--description"), Map.of(), false, Map.of());
         ProjectCrateService.GenerationOptions genOptions =
                 new ProjectCrateService.GenerationOptions(
-                        overrides, attachedFiles,
-                        io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping
-                                .PolicyFallback.none());
+                        overrides, attachedFiles, CrateMetadataMapping.PolicyFallback.none());
         ProjectCrateService.Generation generation = ProjectCrateService.generateWithOptions(
                 snapshot, policy, null, null, null, opts.values.get("--created-at"),
                 null, artifactDigests, List.of(), genOptions);
@@ -144,13 +287,13 @@ final class CliCrateCommand {
             if (policy.projectRoot() == null) {
                 throw new IllegalStateException("cannot archive crate: policy has no project root");
             }
-            Path archiveTarget = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                    .resolveArchivePath(policy.projectRoot(), archiveArg);
+            Path archiveTarget = RoCrateArchivePackager.resolveArchivePath(
+                    policy.projectRoot(), archiveArg);
             if (opts.flags.contains("--write")) {
                 Path target = policy.projectRoot().resolve(generation.crate().version().metadataFile());
                 List<Path> written = ProjectCrateService.write(generation, target);
-                var archive = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                        .writeArchive(generation, policy.projectRoot(), archiveTarget, archiveFormat);
+                var archive = RoCrateArchivePackager.writeArchive(
+                        generation, policy.projectRoot(), archiveTarget, archiveFormat);
                 result.put("wrote", true);
                 result.put("written", written.stream().map(Path::toString).toList());
                 result.put("archive", archive.toMap());
@@ -170,5 +313,15 @@ final class CliCrateCommand {
         CliSupport.JSON.writeValue(out, result);
         out.println();
         return generation.validation().valid() ? 0 : 1;
+    }
+
+    private static OWLOntology loadOptionalOntology(String rawPath) throws Exception {
+        if (rawPath == null || rawPath.isBlank()) {
+            return null;
+        }
+        List<String> unresolved = new ArrayList<>();
+        return CliDiffCommands.loadDocument(
+                new CliDiffCommands.ResolvedOperand(Path.of(rawPath), null, null),
+                unresolved, true);
     }
 }

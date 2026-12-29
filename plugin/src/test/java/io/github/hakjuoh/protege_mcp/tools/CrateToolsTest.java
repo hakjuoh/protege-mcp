@@ -15,11 +15,14 @@ import org.junit.jupiter.api.io.TempDir;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
+import io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
 import io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
@@ -31,45 +34,99 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
-/** Opt-in refusal, unloaded-policy refusal, description separation, and session QC lifecycle. */
+/** Live tool tests for inspect_crate, manage_crate, and validate_crate. */
 class CrateToolsTest {
 
     private static final String ONTOLOGY_IRI = "https://example.org/crate-project";
 
     @Test
-    void previewIsValidAndWritesNothing(@TempDir Path temp) throws Exception {
-        Path policy = writePolicy(temp, true);
+    void manageCrateWorksStandaloneWithoutProjectYamlAndSupportsInspectAndValidate(@TempDir Path temp)
+            throws Exception {
+        Files.writeString(temp.resolve("workflow.cwl"), "cwlVersion: v1.2\nclass: Workflow\n");
         ToolContext ctx = ctx(temp);
-        CallToolResult result = call(ctx, Map.of("policy_path", policy.toString()));
-        Map<String, Object> out = structured(result);
-        assertEquals(true, out.get("valid"), () -> out.toString());
-        assertEquals(false, out.get("wrote"));
-        assertEquals("not_run", out.get("qc_status"));
-        assertEquals(true, out.get("qc_decision_required"));
-        assertEquals(true, out.get("review_required"));
-        assertEquals(List.of("run", "skip"), out.get("available_qc_modes"));
+
+        // Preview first (writes nothing)
+        Map<String, Object> manageArgs = Map.of(
+                "crate_path", temp.toString(),
+                "ro_crate_version", "1.2",
+                "main_entity", "workflow.cwl",
+                "root_properties", Map.of(
+                        "name", "Standalone Workflow Crate",
+                        "description", "Created without project.yaml.",
+                        "license", "https://spdx.org/licenses/MIT.html"),
+                "profiles", List.of(Map.of(
+                        "id", "https://w3id.org/workflowhub/workflow-ro-crate/1.0",
+                        "name", "Workflow RO-Crate",
+                        "version", "1.0")),
+                "attach_paths", List.of(Map.of(
+                        "path", "workflow.cwl",
+                        "types", List.of("File", "ComputationalWorkflow"),
+                        "encoding_format", "text/yaml")),
+                "bind_ontology_vocabulary", true,
+                "project_abox", Map.of("class_iri", ONTOLOGY_IRI + "#Sample"),
+                "write", false);
+        Map<String, Object> preview = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE, manageArgs));
+        assertEquals(true, preview.get("valid"), () -> preview.toString());
+        assertEquals(false, preview.get("wrote"));
+        assertEquals(1, preview.get("projected_entity_count"));
         assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
+
+        // Persist + archive as BagIt-ZIP
+        Map<String, Object> writeArgs = new java.util.LinkedHashMap<>(manageArgs);
+        writeArgs.put("write", true);
+        writeArgs.put("archive_path", "dist/workflow.bagit.zip");
+        writeArgs.put("archive_format", "bagit-zip");
+        Map<String, Object> written = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE, writeArgs));
+        assertEquals(true, written.get("wrote"), () -> written.toString());
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
+        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-preview.html")));
+        assertTrue(Files.isRegularFile(temp.resolve("dist/workflow.bagit.zip")));
+
+        // Inspect directory and BagIt archive
+        Map<String, Object> inspected = structured(call(ctx, CrateToolSchemas.TOOL_INSPECT_CRATE,
+                Map.of("crate_path", temp.toString(), "include_graph", true)));
+        assertEquals(true, inspected.get("found"));
+        assertEquals("directory", inspected.get("source_type"));
+        assertEquals(List.of("workflow.cwl"), inspected.get("main_entities"));
+
+        Map<String, Object> zipInspected = structured(call(ctx, CrateToolSchemas.TOOL_INSPECT_CRATE,
+                Map.of("crate_path", temp.resolve("dist/workflow.bagit.zip").toString())));
+        assertEquals(true, zipInspected.get("found"));
+        assertEquals("bagit_zip", zipInspected.get("source_type"));
+
+        // Validate with ontology term check + offline SHACL
+        String shacl = """
+                @prefix sh: <http://www.w3.org/ns/shacl#> .
+                @prefix schema: <http://schema.org/> .
+                <#RootShape> a sh:NodeShape ;
+                  sh:targetClass schema:Dataset ;
+                  sh:property [ sh:path schema:name ; sh:minCount 1 ] .
+                """;
+        Map<String, Object> validated = structured(call(ctx, CrateToolSchemas.TOOL_VALIDATE_CRATE,
+                Map.of("crate_path", temp.toString(),
+                        "check_ontology_terms", true,
+                        "shacl_shapes", shacl)));
+        assertEquals(true, validated.get("valid"), () -> validated.toString());
     }
 
     @Test
-    void autoModePausesWriteWhenNoSessionQcExists(@TempDir Path temp) throws Exception {
-        Path policy = writePolicy(temp, true);
-        CallToolResult result = call(ctx(temp), Map.of("policy_path", policy.toString(),
-                "write", true));
-        Map<String, Object> out = structured(result);
-        assertEquals(false, out.get("wrote"), () -> out.toString());
-        assertEquals(true, out.get("qc_decision_required"));
-        assertEquals("none", out.get("qc_source"));
-        assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
-    }
-
-    @Test
-    void autoModeReusesFreshSessionQcWithoutRerunning(@TempDir Path temp) throws Exception {
+    void ontologyOverlayReusesFreshSessionQcAndDetectsStaleQc(@TempDir Path temp) throws Exception {
         Path policyPath = writePolicy(temp, true);
         ToolContext ctx = ctx(temp);
         OWLOntology active = ctx.access().compute(mm -> mm.getActiveOntology());
         ProjectPolicy loaded = ProjectPolicyLoader.loadForCrateBootstrap(
                 policyPath, temp.resolve("ontology.ttl"), null, null, true);
+
+        // No QC yet -> auto pauses write
+        Map<String, Object> paused = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+                Map.of("policy_path", policyPath.toString(),
+                        "ontology_overlay", Map.of("qc_mode", "auto"),
+                        "write", true)));
+        assertEquals(false, paused.get("wrote"), () -> paused.toString());
+        assertEquals(true, paused.get("qc_decision_required"));
+        assertEquals("none", paused.get("qc_source"));
+
+        // Populate fresh session QC -> auto reuses and writes
         String semanticFp = OntologyFingerprints.compute(active).semanticFingerprint();
         String closureFp = WorkspaceFingerprints.closure(active.getImportsClosure());
         OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
@@ -79,122 +136,48 @@ class CrateToolsTest {
                 new SessionQcCache.CachedQcRecord(qc, semanticFp, closureFp, loaded.digest(),
                         Instant.now()));
 
-        CallToolResult result = call(ctx, Map.of("policy_path", policyPath.toString(),
-                "write", true));
-        Map<String, Object> out = structured(result);
-        assertEquals(true, out.get("wrote"), () -> out.toString());
-        assertEquals("verified", out.get("qc_status"));
-        assertEquals("session_cache", out.get("qc_source"));
-        assertEquals(false, out.get("qc_decision_required"));
+        Map<String, Object> verified = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+                Map.of("policy_path", policyPath.toString(),
+                        "ontology_overlay", Map.of("qc_mode", "auto"),
+                        "write", true)));
+        assertEquals(true, verified.get("wrote"), () -> verified.toString());
+        assertEquals("verified", verified.get("qc_status"));
+        assertEquals("session_cache", verified.get("qc_source"));
         String json = Files.readString(temp.resolve("ro-crate-metadata.json"));
         assertTrue(json.contains("\"pmcp:qcStatus\" : \"verified\""), json);
         assertTrue(json.contains("\"@id\" : \"#qc-action\""), json);
-        assertTrue(json.contains("\"@type\" : \"AssessAction\""), json);
-    }
 
-    @Test
-    void autoModeDetectsStaleSessionQcAfterOntologyChange(@TempDir Path temp) throws Exception {
-        Path policyPath = writePolicy(temp, true);
-        ToolContext ctx = ctx(temp);
-        OWLOntology active = ctx.access().compute(mm -> mm.getActiveOntology());
-        ProjectPolicy loaded = ProjectPolicyLoader.loadForCrateBootstrap(
-                policyPath, temp.resolve("ontology.ttl"), null, null, true);
-        String oldSemanticFp = OntologyFingerprints.compute(active).semanticFingerprint();
-        String oldClosureFp = WorkspaceFingerprints.closure(active.getImportsClosure());
-        OntologySnapshot.QcEvidence qc = new OntologySnapshot.QcEvidence("pass",
-                List.of(new OntologySnapshot.QcEvidence.StageEvidence("profile", "pass", 0)),
-                1, 0, 0, oldSemanticFp, null, loaded.digest(), "HermiT", true);
-        ctx.sessionQcCache().put(loaded.projectRoot(), ONTOLOGY_IRI,
-                new SessionQcCache.CachedQcRecord(qc, oldSemanticFp, oldClosureFp,
-                        loaded.digest(), Instant.now()));
-
-        // Mutate the ontology so the cached QC record becomes stale.
+        // Mutate ontology -> cached QC becomes stale and pauses write
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         active.getOWLOntologyManager().addAxiom(active, df.getOWLDeclarationAxiom(
                 df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#AddedClass"))));
-
-        CallToolResult result = call(ctx, Map.of("policy_path", policyPath.toString(),
-                "write", true));
-        Map<String, Object> out = structured(result);
-        assertEquals(false, out.get("wrote"), () -> out.toString());
-        assertEquals(true, out.get("qc_decision_required"));
-        assertEquals("stale_session_cache", out.get("qc_source"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> cacheState = (Map<String, Object>) out.get("qc_cache_state");
-        assertEquals("stale", cacheState.get("status"));
-        assertTrue(String.valueOf(cacheState.get("stale_reasons"))
-                .contains("semantic_fingerprint_changed"), () -> cacheState.toString());
+        Map<String, Object> stale = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+                Map.of("policy_path", policyPath.toString(),
+                        "ontology_overlay", Map.of("qc_mode", "auto"),
+                        "write", true)));
+        assertEquals(false, stale.get("wrote"));
+        assertEquals(true, stale.get("qc_decision_required"));
+        assertEquals("stale_session_cache", stale.get("qc_source"));
     }
 
     @Test
-    void writeStoresRootArtifactDigestWithSkipMode(@TempDir Path temp) throws Exception {
-        Path policy = writePolicy(temp, true);
-        CallToolResult result = call(ctx(temp), Map.of("policy_path", policy.toString(),
-                "qc_mode", "skip", "write", true));
-        Map<String, Object> out = structured(result);
-        assertEquals(true, out.get("wrote"), () -> out.toString());
-        assertEquals("not_run", out.get("qc_status"));
-        assertEquals("skipped", out.get("qc_source"));
-        String json = Files.readString(temp.resolve("ro-crate-metadata.json"));
-        assertTrue(json.contains("\"contentSize\""), json);
-        assertTrue(json.contains("\"wfrun:sha256\""), json);
-        assertTrue(json.contains("\"pmcp:qcStatus\" : \"not_run\""), json);
-    }
-
-    @Test
-    void writePersistsUnderProjectRootWithSkipMode(@TempDir Path temp) throws Exception {
-        Path policy = writePolicy(temp, true);
-        ToolContext ctx = ctx(temp);
-        CallToolResult result = call(ctx, Map.of("policy_path", policy.toString(),
-                "qc_mode", "skip", "write", true));
-        Map<String, Object> out = structured(result);
-        assertEquals(true, out.get("wrote"), () -> out.toString());
-        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
-        assertTrue(Files.isRegularFile(temp.resolve("ro-crate-preview.html")));
-    }
-
-    @Test
-    void descriptionAuthoringDoesNotModifyOntologyOrPolicyAndPreservesOnRefresh(@TempDir Path temp)
-            throws Exception {
+    void overlayDescriptionAuthoringDoesNotModifyOntologyOrPolicy(@TempDir Path temp) throws Exception {
         Path policy = writePolicy(temp, true);
         byte[] ontologyBefore = Files.readAllBytes(temp.resolve("ontology.ttl"));
         byte[] policyBefore = Files.readAllBytes(policy);
         ToolContext ctx = ctx(temp);
 
         String authored = "Curated RO-Crate description for the example project.";
-        CallToolResult first = call(ctx, Map.of("policy_path", policy.toString(),
-                "description", authored, "qc_mode", "skip", "write", true));
-        Map<String, Object> firstOut = structured(first);
-        assertEquals(true, firstOut.get("wrote"), () -> firstOut.toString());
+        Map<String, Object> out = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+                Map.of("policy_path", policy.toString(),
+                        "ontology_overlay", Map.of(
+                                "qc_mode", "skip",
+                                "description", authored),
+                        "write", true)));
+        assertEquals(true, out.get("wrote"), () -> out.toString());
         assertTrue(Files.readString(temp.resolve("ro-crate-metadata.json")).contains(authored));
-        // Role separation: neither ontology.ttl nor project.yaml may be touched.
         assertEquals(new String(ontologyBefore), Files.readString(temp.resolve("ontology.ttl")));
         assertEquals(new String(policyBefore), Files.readString(policy));
-
-        // Refreshing without re-passing description must preserve the authored RO-Crate description
-        // and report drift=clean.
-        CallToolResult second = call(ctx, Map.of("policy_path", policy.toString(),
-                "qc_mode", "skip", "write", false));
-        Map<String, Object> secondOut = structured(second);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> drift = (Map<String, Object>) secondOut.get("drift");
-        assertEquals("clean", drift.get("status"), () -> drift.toString());
-    }
-
-    @Test
-    void unoptedInPolicyIsRefused(@TempDir Path temp) throws Exception {
-        Path policy = writePolicy(temp, false);
-        CallToolResult result = call(ctx(temp), Map.of("policy_path", policy.toString()));
-        assertTrue(result.isError(), () -> result.toString());
-        assertTrue(String.valueOf(result).contains("not opted in"), () -> result.toString());
-    }
-
-    @Test
-    void unloadedPolicyIsRefused(@TempDir Path temp) throws Exception {
-        ToolContext ctx = ctx(temp);
-        CallToolResult result = call(ctx, Map.of());
-        assertTrue(result.isError(), () -> result.toString());
-        assertTrue(String.valueOf(result).contains("loaded project policy"), () -> result.toString());
     }
 
     private Path writePolicy(Path temp, boolean optedIn) throws Exception {
@@ -223,28 +206,35 @@ class CrateToolsTest {
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         OWLOntology active = manager.createOntology(new OWLOntologyID(
                 IRI.create(ONTOLOGY_IRI), IRI.create(ONTOLOGY_IRI + "/1.0.0")));
-        manager.setOntologyFormat(active, new TurtleDocumentFormat());
+        TurtleDocumentFormat fmt = new TurtleDocumentFormat();
+        fmt.setPrefix("ex:", ONTOLOGY_IRI + "#");
+        manager.setOntologyFormat(active, fmt);
         manager.setOntologyDocumentIRI(active, IRI.create(temp.resolve("ontology.ttl").toUri()));
         OWLDataFactory df = manager.getOWLDataFactory();
-        manager.addAxiom(active, df.getOWLDeclarationAxiom(
-                df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#Thing"))));
+        OWLClass sample = df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#Sample"));
+        OWLNamedIndividual s1 = df.getOWLNamedIndividual(IRI.create(ONTOLOGY_IRI + "#s1"));
+        manager.addAxiom(active, df.getOWLDeclarationAxiom(sample));
+        manager.addAxiom(active, df.getOWLClassAssertionAxiom(sample, s1));
+        manager.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), s1.getIRI(), df.getOWLLiteral("Sample 1")));
         return new ToolContext(HeadlessAccess.over(FakeModelManager.over(active)), null);
     }
 
-    private static CallToolResult call(ToolContext ctx, Map<String, Object> args) {
+    private static CallToolResult call(ToolContext ctx, String toolName, Map<String, Object> args) {
         ToolRegistry registry = new ToolRegistry();
         CrateTools.register(registry, ctx);
         for (SyncToolSpecification spec : registry.build()) {
-            if (spec.tool().name().equals("generate_project_crate")) {
+            if (spec.tool().name().equals(toolName)) {
                 return spec.callHandler().apply(ToolTestExchange.localAdmin(),
-                        new CallToolRequest("generate_project_crate", args));
+                        new CallToolRequest(toolName, args));
             }
         }
-        throw new AssertionError("no tool named generate_project_crate");
+        throw new AssertionError("no tool named " + toolName);
     }
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> structured(CallToolResult result) {
+        assertFalse(Boolean.TRUE.equals(result.isError()), () -> "Tool error: " + result);
         Object content = result.structuredContent();
         assertTrue(content instanceof Map, () -> result.toString());
         return (Map<String, Object>) content;

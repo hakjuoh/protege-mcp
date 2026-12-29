@@ -187,7 +187,9 @@ public final class HeadlessToolService {
                 case "run_release_gate" -> release(args, true);
                 case "prepare_release" -> release(args, bool(args, "dry_run", true));
                 case "export_audit_log" -> exportAudit(args);
-                case "generate_project_crate" -> generateProjectCrate(args);
+                case "inspect_crate" -> inspectCrate(args);
+                case "manage_crate" -> manageCrate(args);
+                case "validate_crate" -> validateCrate(args);
                 case "summarize_ontology", "get_ontology_context",
                         "search_entities", "get_entity", "get_entity_context",
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
@@ -1206,142 +1208,159 @@ public final class HeadlessToolService {
         return ProjectPolicyLoader.load(policyPath, null, null, null, true);
     }
 
-    private Map<String, Object> generateProjectCrate(Map<String, Object> args) throws IOException {
-        // Bootstrap-tolerant: first-run generation creates the manifest.
-        ProjectPolicy policy = ProjectPolicyLoader.loadForCrateBootstrap(
-                policyPath, null, null, null, true);
-        if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-            throw new IllegalArgumentException("generate_project_crate requires a valid loaded "
-                    + "project policy with a project root.");
+    private Path resolveHeadlessCratePath(Map<String, Object> args, Path projectRoot) {
+        String raw = string(args, "crate_path");
+        if (raw == null || raw.isBlank()) {
+            return projectRoot;
         }
-        if (!io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.crateOptIn(policy)) {
-            throw new IllegalArgumentException(
-                    "interoperability.ro_crate is not true in the project policy");
+        Path p = Path.of(raw);
+        Path resolved = p.isAbsolute() ? p.normalize() : projectRoot.resolve(p).normalize();
+        if (!resolved.startsWith(projectRoot)) {
+            throw new IllegalArgumentException("crate_path escapes project root: " + raw);
         }
+        return resolved;
+    }
+
+    private ProjectPolicy loadOptionalPolicy() {
+        try {
+            return ProjectPolicyLoader.loadForCrateBootstrap(policyPath, null, null, null, true);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private Map<String, Object> inspectCrate(Map<String, Object> args) throws IOException {
+        ProjectPolicy policy = loadOptionalPolicy();
+        Path projectRoot = policy != null && policy.projectRoot() != null
+                ? policy.projectRoot().toAbsolutePath().normalize()
+                : policyPath.toAbsolutePath().normalize().getParent();
+        Path target = resolveHeadlessCratePath(args, projectRoot);
+        var opts = io.github.hakjuoh.protege_mcp.core.crate.RoCrateToolArgs.parseInspectOptions(args);
+        return io.github.hakjuoh.protege_mcp.core.crate.RoCrateInspector.inspect(
+                target, opts, sessionWorkspace.activeOntologyOrNull());
+    }
+
+    private Map<String, Object> validateCrate(Map<String, Object> args) throws IOException {
+        ProjectPolicy policy = loadOptionalPolicy();
+        Path projectRoot = policy != null && policy.projectRoot() != null
+                ? policy.projectRoot().toAbsolutePath().normalize()
+                : policyPath.toAbsolutePath().normalize().getParent();
+        Path target = resolveHeadlessCratePath(args, projectRoot);
+        String rawShacl = string(args, "shacl_shapes_path");
+        String resolvedShacl = null;
+        if (rawShacl != null && !rawShacl.isBlank()) {
+            Path sp = Path.of(rawShacl);
+            Path resolved = sp.isAbsolute() ? sp.normalize() : projectRoot.resolve(sp).normalize();
+            if (!resolved.startsWith(projectRoot)) {
+                throw new IllegalArgumentException("shacl_shapes_path escapes project root: " + rawShacl);
+            }
+            resolvedShacl = resolved.toString();
+        }
+        var opts = io.github.hakjuoh.protege_mcp.core.crate.RoCrateToolArgs
+                .parseValidateOptions(args, resolvedShacl);
+        return io.github.hakjuoh.protege_mcp.core.crate.RoCrateInspector.validate(
+                target, opts, sessionWorkspace.activeOntologyOrNull(), policy);
+    }
+
+    private Map<String, Object> manageCrate(Map<String, Object> args) throws IOException {
+        ProjectPolicy policy = loadOptionalPolicy();
+        Path projectRoot = policy != null && policy.projectRoot() != null
+                ? policy.projectRoot().toAbsolutePath().normalize()
+                : policyPath.toAbsolutePath().normalize().getParent();
+        Path target = resolveHeadlessCratePath(args, projectRoot);
+        Path crateRoot = Files.isRegularFile(target) ? target.getParent() : target;
+
         org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
-        if (active == null) {
-            throw new IllegalArgumentException("generate_project_crate requires an active ontology");
-        }
-        boolean write = bool(args, "write", false);
-        String description = string(args, "description");
-        boolean overrideDescriptions = bool(args, "override_descriptions", false);
-        String qcMode = string(args, "qc_mode");
-        if (qcMode == null) {
-            qcMode = "auto";
-        }
-        if (!"auto".equals(qcMode) && !"run".equals(qcMode) && !"skip".equals(qcMode)) {
-            throw new IllegalArgumentException("qc_mode must be one of 'auto', 'run', or 'skip'");
-        }
-        Map<String, String> moduleDescriptions = parseStringMap(args, "module_descriptions");
-        List<String> attachedFiles = parseStringList(args, "attached_files");
-        Map<String, Object> metadataOverrides = parseObjectMap(args, "metadata");
-        String archivePathArg = string(args, "archive_path");
-        String archiveFormatArg = archivePathArg != null
-                ? io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                        .normalizeFormat(string(args, "archive_format"))
-                : null;
+        var overlay = io.github.hakjuoh.protege_mcp.core.crate.RoCrateToolArgs.parseOverlay(args);
 
-        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot baseSnapshot =
-                io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory.snapshot(active);
-        String semanticFingerprint = io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints
-                .compute(active).semanticFingerprint();
-        String closureFingerprint = io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints
-                .closure(active.getImportsClosure());
-        io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Lookup cacheLookup =
-                sessionQcCache.lookup(policy.projectRoot(), baseSnapshot.ontologyIri(),
-                        semanticFingerprint, closureFingerprint, policy.digest());
-
-        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot.QcEvidence qcEvidence = null;
-        String qcSource;
+        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot effectiveSnapshot = null;
+        String qcSource = null;
         boolean qcDecisionRequired = false;
-        switch (qcMode) {
-            case "auto" -> {
-                if (cacheLookup.status()
-                        == io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Status.FRESH) {
-                    qcEvidence = cacheLookup.record().qc();
-                    qcSource = "session_cache";
-                } else {
-                    qcSource = cacheLookup.status()
-                            == io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Status.STALE
-                            ? "stale_session_cache" : "none";
-                    qcDecisionRequired = true;
-                }
+        io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Lookup cacheLookup = null;
+
+        if (overlay.enabled()) {
+            if (active == null) {
+                throw new IllegalArgumentException(
+                        "manage_crate with ontology_overlay requires an active ontology");
             }
-            case "run" -> {
-                FilesystemProjectWorkspace ws = workspace();
-                HeadlessProjectQcService.Result qcResult;
-                try (WorkspaceSnapshot snap = ws.captureForCrateBootstrap()) {
-                    qcResult = HeadlessProjectQcService.runCaptured(
-                            ws, snap, reasonerFactory, 25, LocalDate.now(clock),
-                            HeadlessProjectQcService.Options.defaults());
-                }
-                io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.CachedQcRecord record =
-                        io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
-                                .fromReport(qcResult.report(), clock.instant());
-                if (baseSnapshot.ontologyIri() != null) {
-                    sessionQcCache.put(policy.projectRoot(), baseSnapshot.ontologyIri(), record);
-                }
-                qcEvidence = record.qc();
-                qcSource = "executed";
+            String qcMode = overlay.qcMode() != null
+                    ? overlay.qcMode()
+                    : (policy != null && policy.loaded() ? "auto" : "skip");
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot baseSnapshot =
+                    io.github.hakjuoh.protege_mcp.core.owl.OntologySnapshotFactory.snapshot(active);
+            io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot.QcEvidence qcEvidence = null;
+            if (policy != null && policy.loaded() && policy.projectRoot() != null) {
+                String semFp = io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints
+                        .compute(active).semanticFingerprint();
+                String cloFp = io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints
+                        .closure(active.getImportsClosure());
+                cacheLookup = sessionQcCache.lookup(policy.projectRoot(), baseSnapshot.ontologyIri(),
+                        semFp, cloFp, policy.digest());
             }
-            case "skip" -> qcSource = "skipped";
-            default -> throw new IllegalStateException("unexpected qc_mode: " + qcMode);
+            switch (qcMode) {
+                case "auto" -> {
+                    if (cacheLookup != null && cacheLookup.status()
+                            == io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Status.FRESH) {
+                        qcEvidence = cacheLookup.record().qc();
+                        qcSource = "session_cache";
+                    } else if (policy != null && policy.loaded()) {
+                        qcSource = cacheLookup != null && cacheLookup.status()
+                                == io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.Status.STALE
+                                ? "stale_session_cache" : "none";
+                        qcDecisionRequired = true;
+                    } else {
+                        qcSource = "skipped";
+                    }
+                }
+                case "run" -> {
+                    if (policy == null || !policy.loaded()) {
+                        throw new IllegalArgumentException(
+                                "ontology_overlay.qc_mode='run' requires a loaded project policy");
+                    }
+                    FilesystemProjectWorkspace ws = workspace();
+                    HeadlessProjectQcService.Result qcResult;
+                    try (WorkspaceSnapshot snap = ws.captureForCrateBootstrap()) {
+                        qcResult = HeadlessProjectQcService.runCaptured(
+                                ws, snap, reasonerFactory, 25, LocalDate.now(clock),
+                                HeadlessProjectQcService.Options.defaults());
+                    }
+                    var record = io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
+                            .fromReport(qcResult.report(), clock.instant());
+                    if (baseSnapshot.ontologyIri() != null) {
+                        sessionQcCache.put(policy.projectRoot(), baseSnapshot.ontologyIri(), record);
+                    }
+                    qcEvidence = record.qc();
+                    qcSource = "executed";
+                }
+                case "skip" -> qcSource = "skipped";
+                default -> throw new IllegalArgumentException("unsupported qc_mode: " + qcMode);
+            }
+            effectiveSnapshot = qcEvidence != null
+                    ? io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
+                            .withQc(baseSnapshot, qcEvidence)
+                    : baseSnapshot;
         }
 
-        io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot effectiveSnapshot =
-                qcEvidence != null
-                        ? io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache
-                                .withQc(baseSnapshot, qcEvidence)
-                        : baseSnapshot;
-        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.DescriptionOverrides overrides =
-                new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator.DescriptionOverrides(
-                        description, moduleDescriptions, overrideDescriptions, Map.of());
-        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.GenerationOptions genOptions =
-                new io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.GenerationOptions(
-                        overrides, attachedFiles,
-                        io.github.hakjuoh.protege_mcp.ontology_snapshot.CrateMetadataMapping
-                                .PolicyFallback.fromMetadataMap(metadataOverrides));
-        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.Generation generation =
-                io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.generateWithOptions(
-                        effectiveSnapshot, policy, null, string(args, "root_artifact"),
-                        null, string(args, "created_at"), null, Map.of(), List.of(), genOptions);
-        Map<String, Object> result = generation.toMap();
-        result.put("qc_source", qcSource);
-        result.put("qc_decision_required", qcDecisionRequired);
-        if (qcDecisionRequired) {
-            result.put("review_required", true);
-            result.put("qc_cache_state", cacheLookup.toStateMap());
-            result.put("available_qc_modes", List.of("run", "skip"));
-        }
-        result.put("wrote", false);
-        if (archivePathArg != null) {
-            java.nio.file.Path archiveTarget =
-                    io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                            .resolveArchivePath(policy.projectRoot(), archivePathArg);
-            if (write && !qcDecisionRequired) {
-                java.nio.file.Path target = policy.projectRoot().resolve(
-                        generation.crate().version().metadataFile());
-                java.util.List<java.nio.file.Path> written =
-                        io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.write(
-                                generation, target);
-                var archive = io.github.hakjuoh.protege_mcp.core.crate.RoCrateArchivePackager
-                        .writeArchive(generation, policy.projectRoot(), archiveTarget,
-                                archiveFormatArg);
-                result.put("wrote", true);
-                result.put("written", written.stream().map(java.nio.file.Path::toString).toList());
-                result.put("archive", archive.toMap());
-            } else {
-                result.put("archive_preview", Map.of("path", archiveTarget.toString(),
-                        "format", archiveFormatArg));
+        Path existingMeta = crateRoot.resolve("ro-crate-metadata.json");
+        Map<String, String> preserved = Files.isRegularFile(existingMeta)
+                ? io.github.hakjuoh.protege_mcp.core.crate.CrateDrift
+                        .readStoredDescriptions(existingMeta)
+                : Map.of();
+        var request = io.github.hakjuoh.protege_mcp.core.crate.RoCrateToolArgs.parseManageRequest(
+                crateRoot, args, overlay, List.of(), preserved);
+        var outcome = io.github.hakjuoh.protege_mcp.core.crate.RoCrateManager.execute(
+                request, active, effectiveSnapshot, policy, qcDecisionRequired);
+        Map<String, Object> result = outcome.toMap(crateRoot);
+        if (qcSource != null) {
+            result.put("qc_source", qcSource);
+            result.put("qc_decision_required", qcDecisionRequired);
+            if (qcDecisionRequired) {
+                result.put("review_required", true);
+                if (cacheLookup != null) {
+                    result.put("qc_cache_state", cacheLookup.toStateMap());
+                }
+                result.put("available_qc_modes", List.of("run", "skip"));
             }
-        } else if (write && !qcDecisionRequired) {
-            java.nio.file.Path target = policy.projectRoot().resolve(
-                    generation.crate().version().metadataFile());
-            java.util.List<java.nio.file.Path> written =
-                    io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateService.write(
-                            generation, target);
-            result.put("wrote", true);
-            result.put("written", written.stream().map(java.nio.file.Path::toString).toList());
         }
         return result;
     }

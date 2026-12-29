@@ -182,27 +182,37 @@ A successful project-QC result includes:
 An invalid/missing crate, a canonicalization timeout, or a dataset that cannot be rendered losslessly
 makes the required stage an execution `error`; it cannot become a false pass.
 
-## Generating a crate on demand
+## General-purpose RO-Crate management and ontology bridging
 
-With `interoperability.ro_crate: true`, a content-describing crate is generated from live
-ontology state — no release gate required:
+Protégé MCP provides three orthogonal RO-Crate tools — **`inspect_crate`**, **`manage_crate`**,
+and **`validate_crate`** — that work both **standalone** (no `.protege-mcp/project.yaml` required)
+for arbitrary community profiles (WorkflowHub/WRROC, DataPLANT ARC/ISA, Five Safes, OME-Zarr,
+LDaCA/OCFL, M@TE, FAIRSCAPE, etc.) and with **OWL ontology bridging**:
+
+- **Ontology packaging overlay (`ontology_overlay`)**: builds a content-describing ontology crate
+  (identity, counts, imports closure, annotation-derived scholarly metadata, QC evidence, and
+  optional `project.yaml` defaults) without requiring a release gate.
+- **OWL vocabulary binding (`bind_ontology_vocabulary`)**: binds declared ontology prefixes and
+  optional class/property terms into `@context`, paired with `validate_crate(check_ontology_terms=true)`.
+- **OWL ABox & SPARQL `CONSTRUCT` projection (`project_abox`)**: projects named individuals or
+  constructed subgraphs from the active ontology into flattened RO-Crate `@graph` entities.
+- **Offline SHACL profile validation (`validate_crate(shacl_shapes=...)`)**: expands the crate's
+  JSON-LD offline into RDF and validates against any community or custom SHACL profile shapes.
+
+CLI equivalents:
 
 ```bash
+protege-mcp-cli crate inspect --path ./my-crate
+protege-mcp-cli crate manage --path ./my-crate --ontology ontology.ttl --overlay --write
+protege-mcp-cli crate validate --path ./my-crate --shacl profile-shapes.ttl --ontology ontology.ttl --check-ontology-terms
 protege-mcp-cli crate generate --project .protege-mcp/project.yaml --ontology ontology.ttl --write
 ```
 
-The MCP equivalent is `generate_project_crate` (preview by default; `write=true` persists).
-Generation builds a typed snapshot (identity, counts, imports closure, annotations), maps
-`dcterms:`/`rdfs:`/`owl:versionInfo` annotations to crate metadata, embeds QC evidence when a
-QC report is available, self-validates, and reports drift against any on-disk crate
-(`missing`, `clean`, `drifted`, or `unreadable`). License is SHOULD-level: when no license is
-known, the crate omits the property. Every crate-producing path (`generate_project_crate`,
-`crate generate`, `prepare_release` including dry runs, `run_release_gate`, and
-`write_project_policy` bootstrap) surfaces a non-blocking structured `license_missing`
-warning (`code`, `severity`, `message`) in that case,
-because the CRS4 `rocrate-validator` treats root license as MUST for 1.1 as well as
-1.2/1.3 — stricter than the specifications, which say SHOULD for every version. Release bundles embed the same evidence under the
-separate release-crate profile.
+License is SHOULD-level: when no license is known, the crate omits the property and surfaces a
+non-blocking structured `license_missing` warning (`code`, `severity`, `message`), because the
+CRS4 `rocrate-validator` treats root license as MUST for 1.1 as well as 1.2/1.3 — stricter than
+the specifications, which say SHOULD for every version. Release bundles embed the same evidence
+under the separate release-crate profile.
 
 See the [project-v1 profile](profiles/project-v1.md) for the additive ontology-content
 extension terms and the detached-vs-attached payload model.

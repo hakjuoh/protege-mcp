@@ -295,45 +295,110 @@ performed.**
 
 ---
 
-## `generate_project_crate`
+## `inspect_crate`
 
-Generate a content-describing project-v1 RO-Crate from the live active ontology — no release gate
-required. The crate is built from a typed ontology snapshot (identity, axiom/entity counts,
-bound module `File` entities and inter-module `pmcp:imports` DAG, annotation-derived
-title/description/license/creator, optional RO-Crate-layer descriptions, and explicit Pre-QC /
-Post-QC status) and self-validated before return. Preview by default; `write=true` persists
-`ro-crate-metadata.json` and `ro-crate-preview.html` into the project root (paused without
-writing when `qc_mode="auto"` finds no fresh session QC result). Requires
-`interoperability.ro_crate: true` in the project policy. The response reports drift against any
-on-disk crate (`missing`, `clean`, `drifted`, or `unreadable`). The CLI equivalent is
-`crate generate --project FILE --ontology FILE [--description TEXT] [--qc skip|run] [--write]`.
+Inspect an existing RO-Crate from a local directory, metadata JSON/JSONLD file, `.zip`/`.crate.zip`
+archive, or RFC 8493 BagIt-ZIP archive. Returns version, root Dataset metadata, detached/non-`./`
+root status, `@context` entries, declared profiles, entity type counts, local/directory/remote Data
+Entities with existence checks, provenance `Action` summaries, ontology summaries, optional filtered
+`@graph` entities, and optional drift against the active ontology. Works with or without
+`.protege-mcp/project.yaml`. *Read-only.*
 
 **Arguments**
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `policy_path` | string | no | discovered | Explicit local policy path. |
-| `root_artifact` | string | no | policy `interoperability.root_artifact` | Root artifact path override. |
-| `created_at` | string | no | today (UTC) | ISO-8601 date stamped as `datePublished`. |
-| `description` | string | no | omitted | RO-Crate root description (written only to the crate; never edits ontology or policy files). |
-| `module_descriptions` | object | no | `{}` | Map of bound ontology IRI to RO-Crate description. |
-| `override_descriptions` | boolean | no | `false` | When `true`, caller descriptions override ontology/policy header descriptions. |
-| `qc_mode` | string | no | `auto` | `auto` reuses fresh session QC or pauses with `qc_decision_required=true`; `run` executes QC; `skip` emits `pmcp:qcStatus="not_run"`. |
-| `write` | boolean | no | `false` | When `true`, persist the crate and preview after self-validation (paused when `qc_decision_required=true`). |
+| `crate_path` | string | no | project root / active ontology dir | Path to a crate root directory, metadata file, `.zip`, or BagIt-ZIP archive. |
+| `policy_path` | string | no | discovered | Optional local `project.yaml` used only for default crate root resolution. |
+| `include_graph` | boolean | no | `false` | Include matching `@graph` entities under `entities` (bounded by `limit`). |
+| `entity_ids` | array | no | — | Specific `@id` values to return in full under `entities`. |
+| `entity_type` | string | no | — | Optional `@type` filter for returned `entities`. |
+| `limit` | integer | no | `100` | Maximum data entities and `@graph` entities returned (1–1000). |
 
 **Returns**
 
-- `valid`: self-validation result; `validation_issues` when invalid.
-- `opt_in`: whether `interoperability.ro_crate` is enabled.
-- `qc_status`: `"not_run"` or `"verified"`.
-- `qc_source`: `"session_cache"`, `"executed"`, `"skipped"`, `"stale_session_cache"`, or `"none"`.
-- `qc_decision_required`: `true` when `qc_mode="auto"` found no fresh session QC result; accompanied by `review_required`, `qc_cache_state`, and `available_qc_modes`.
-- `snapshot_hash`: ontology snapshot hash embedded in the crate.
-- `metadata`: the generated `ro-crate-metadata.json` graph.
-- `drift`: `{status, drifted, stored_snapshot_hash, current_snapshot_hash, differences}`.
-- `metadata_gaps`: structured missing/fallback metadata entries when present.
-- `warnings`: non-blocking structured warnings (e.g. `license_missing`) when present.
-- `wrote`, `written`: write outcome and persisted paths.
+- `found`, `source_type` (`directory`, `metadata_file`, `zip`, `bagit_zip`, or `missing`), `crate_path`, `crate_root`, `metadata_path`.
+- `ro_crate_version`, `root_id`, `detached`, `context`, `profiles`, `root`, `main_entities`.
+- `entity_count`, `duplicate_id_count`, `missing_id_count`, `entity_type_counts`, `data_entities`, `actions`, `ontologies`.
+- `entities`, `entities_truncated` (when requested via `include_graph`, `entity_ids`, or `entity_type`).
+- `drift` (emitted only when the crate tracks an ontology snapshot/profile), `warnings`.
+
+---
+
+## `manage_crate`
+
+Create, iteratively update, enrich from OWL ontologies, preview, persist, and optionally package any
+RO-Crate 1.0–1.3 archive (plain `.zip` or RFC 8493 `bagit-zip`) independently of `project.yaml`.
+Supports arbitrary `@context` extensions (external URLs, prefix maps, inline terms), multiple
+declared profiles, arbitrary `mainEntity` and root `@id`/types (including detached/OCFL/ARK crates),
+open `@graph` entity upsert/remove CRUD, local files and recursive nested directory `Dataset` trees
+with per-path role metadata and SHA-256 digests, remote Data Entities, OWL vocabulary → `@context`
+binding (`bind_ontology_vocabulary`), optional Ontology Project/Release packaging overlay
+(`ontology_overlay`, with `qc_mode` session QC reuse/run/skip), and OWL ABox or SPARQL `CONSTRUCT`
+→ `@graph` projection (`project_abox`). Preview by default (`write=false`); `write=true` atomically
+persists metadata and universal `ro-crate-preview.html` (and optional archive) after self-validation.
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `crate_path` | string | no | project root / active ontology dir | Crate root directory (or metadata file path). Works without `project.yaml`. |
+| `policy_path` | string | no | discovered | Optional local `project.yaml` overlay for defaults and QC when `ontology_overlay` is used. |
+| `mode` | string | no | `upsert` | `upsert` updates an existing crate in place (or creates a new one); `replace` starts fresh. |
+| `ro_crate_version` | string | no | existing / `1.2` | RO-Crate version: `1.0`, `1.1`, `1.2`, or `1.3`. |
+| `root_id` | string | no | `./` | Root Dataset `@id` (supports detached `arcp://`, `ark:`, `https://` roots). |
+| `root_types` | array | no | `["Dataset"]` | Root Dataset `@type` list (always retains `Dataset`). |
+| `created_at` | string | no | today (UTC) | ISO-8601 date/timestamp stamped as `datePublished`. |
+| `add_contexts` / `remove_contexts` | array | no | — | External context URLs or inline JSON-LD prefix/term mapping objects to add or remove. |
+| `profiles` / `replace_profiles` | array / boolean | no | — | Profile specs (`{id, name?, version?, description?, types?}`) for root `conformsTo`. |
+| `main_entity` | string \| null | no | omitted | Root `mainEntity` `@id`, or `null` to clear. |
+| `root_properties` | object | no | — | Arbitrary JSON-LD properties merged onto root `Dataset` (`null` removes a key). |
+| `upsert_entities` / `merge_entities` | array / boolean | no | `[]` / `true` | Open `@graph` entities to insert/update (`merge_entities=false` replaces by `@id`). |
+| `remove_entities` / `prune_references` | array / boolean | no | `[]` / `true` | Entity `@id`s to remove (optionally pruning references in `hasPart`/`mentions`/`mainEntity`). |
+| `attach_paths` | array | no | `[]` | Local files, nested directories (`recursive: true`), or remote URI Data Entities with optional per-path metadata. |
+| `bind_ontology_vocabulary` | boolean \| object | no | — | Bind declared prefixes (and optionally local class/property terms) from the active OWL ontology into `@context`. |
+| `ontology_overlay` | boolean \| object | no | — | Apply the Ontology Project/Release overlay (`pmcp:` metrics, header metadata, bound modules, QC `AssessAction`). |
+| `project_abox` | object | no | — | Project OWL ABox individuals (`individuals`, `class_iri`, or `sparql_construct`) into `@graph` entities. |
+| `write` / `write_preview` | boolean | no | `false` / `true` | Persist metadata and universal `ro-crate-preview.html` after self-validation. |
+| `archive_path` / `archive_format` | string | no | — / `zip` | Optional crate-relative `.zip`/`.crate.zip` output (`zip` or `bagit-zip`). |
+
+**Returns**
+
+- `valid`, `ro_crate_version`, `root_id`, `detached`, `crate_root`, `metadata_path`, `profiles`.
+- `entity_count`, `attached_count`, `metadata`, `file_integrity`.
+- `bound_prefixes`, `bound_terms`, `projected_entity_count`, `projected_entity_ids`, `projection_truncated`.
+- `snapshot_hash`, `qc_status`, `qc_source`, `qc_decision_required`, `review_required`, `qc_cache_state`, `available_qc_modes`.
+- `metadata_gaps`, `validation_issues`, `warnings`.
+- `wrote`, `written`, `archive`, `archive_preview`.
+
+---
+
+## `validate_crate`
+
+Validate a RO-Crate (directory, metadata JSON/JSONLD file, `.zip`, or BagIt-ZIP archive) offline
+across composable layers: base RO-Crate 1.0–1.3 rules, local file/directory existence and SHA-256
+digest verification (skipping remote URI entities), optional SHACL profile validation over the
+offline-expanded RDF graph for any community or custom profile, optional active OWL ontology term
+declaration checks, and optional Ontology Project profile validation. *Read-only.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `crate_path` | string | no | project root / active ontology dir | Path to a crate directory, metadata file, `.zip`, or BagIt-ZIP archive. |
+| `policy_path` | string | no | discovered | Optional local `project.yaml` for default resolution or project profile check. |
+| `ro_crate_version` | string | no | auto-detected | Optional expected RO-Crate version override (`1.0`, `1.1`, `1.2`, or `1.3`). |
+| `strict_files` | boolean | no | `true` | Check local File/Dataset existence and SHA-256 checksums. |
+| `shacl_shapes` / `shacl_shapes_path` | string | no | — | Inline or local SHACL shapes for offline profile validation over expanded RDF. |
+| `check_ontology_terms` / `include_ontology_imports` | boolean | no | `false` / `true` | Verify `@graph` types/properties in active OWL ontology namespaces are declared. |
+| `check_project_profile` | boolean | no | `false` | Also run strict Ontology Project RO-Crate Profile validation against `project.yaml`. |
+| `limit` | integer | no | `50` | Maximum SHACL findings to return (1–1000). |
+
+**Returns**
+
+- `valid`, `source_type`, `crate_path`, `ro_crate_version`, `root_id`, `detached`, `profiles`.
+- `base_validation`, `file_integrity`, `shacl_validation`, `ontology_validation`, `project_profile_validation`.
+- `warnings`, `review_required`.
 
 ---
 

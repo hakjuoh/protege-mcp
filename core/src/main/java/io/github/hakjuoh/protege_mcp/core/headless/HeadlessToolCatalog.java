@@ -180,45 +180,16 @@ public final class HeadlessToolCatalog {
                 objectSchema(Map.of(
                         "dry_run", bool("When true (default), report the target without writing."),
                         "output", path("Optional project-relative output file.")), List.of())));
-        Map<String, Object> crateProps = new LinkedHashMap<>();
-        crateProps.put("write", bool("When true, write ro-crate-metadata.json and preview HTML "
-                + "under the project root (default false)."));
-        crateProps.put("root_artifact", path("Optional root artifact override."));
-        crateProps.put("created_at", Map.of("type", "string", "maxLength", 128,
-                "description", "Optional ISO-8601 UTC creation timestamp."));
-        crateProps.put("description", Map.of("type", "string", "maxLength", 16384,
-                "description", "Optional RO-Crate root description (written only to the crate, "
-                        + "never modifies ontology or policy files)."));
-        crateProps.put("module_descriptions", Map.of("type", "object",
-                "additionalProperties", Map.of("type", "string", "maxLength", 16384),
-                "description", "Optional map of bound ontology IRI to RO-Crate description."));
-        crateProps.put("override_descriptions", bool("When true, caller description and "
-                + "module_descriptions take precedence over ontology/policy header descriptions "
-                + "(default false)."));
-        crateProps.put("qc_mode", Map.of("type", "string", "enum", List.of("auto", "run", "skip"),
-                "description", "QC handling mode: 'auto' (default) reuses fresh session QC or "
-                        + "pauses with qc_decision_required=true when absent/stale; 'run' runs "
-                        + "project QC and embeds verified evidence; 'skip' emits pmcp:qcStatus='not_run'."));
-        crateProps.put("attached_files", Map.of("type", "array", "items", Map.of("type", "string"),
-                "description", "Optional non-ontology project-relative file paths (e.g., README.md, "
-                        + "SHACL shapes, CQ files, SSSOM mappings, docs) to include as File Data Entities."));
-        crateProps.put("metadata", Map.of("type", "object", "additionalProperties", true,
-                "description", "Optional RO-Crate-layer metadata overrides (license, version, keywords, "
-                        + "url, contact_point, doi, publisher, maintainer, citation, funder, is_based_on, "
-                        + "same_as) without modifying ontology or policy files."));
-        crateProps.put("archive_path", path("Optional project-relative output .zip path for packaging "
-                + "the generated RO-Crate when write=true."));
-        crateProps.put("archive_format", Map.of("type", "string", "enum", List.of("zip", "bagit-zip"),
-                "description", "Archive layout when archive_path is set: 'zip' (default) or "
-                        + "'bagit-zip' (RFC 8493 BagIt RO-Crate)."));
-        definitions.add(definition("generate_project_crate",
-                "Generate a project RO-Crate preview from the active ontology and fixed policy. "
-                        + "Preview by default; write=true persists the crate under the project root "
-                        + "after self-validation (and optionally writes a ZIP or BagIt-ZIP archive). "
-                        + "Supports RO-Crate-layer descriptions, attached non-ontology files, academic "
-                        + "metadata overrides, multi-ontology bound files and import DAG, and session "
-                        + "QC reuse via qc_mode. Requires interoperability.ro_crate opt-in.",
-                objectSchema(crateProps, List.of())));
+        for (String crateTool : List.of(
+                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_INSPECT_CRATE,
+                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_MANAGE_CRATE,
+                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_VALIDATE_CRATE)) {
+            definitions.add(typedDefinition(crateTool,
+                    io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.description(crateTool),
+                    io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.input(crateTool),
+                    io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.output(crateTool),
+                    false, false));
+        }
         for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
             definitions.add(parityDefinition(parityTool));
         }

@@ -222,12 +222,20 @@ public final class ProjectCrateGenerator {
         if (lower.endsWith(".nq")) return "application/n-quads";
         if (lower.endsWith(".md") || lower.endsWith(".markdown")) return "text/markdown";
         if (lower.endsWith(".txt") || lower.endsWith(".kif")) return "text/plain";
-        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".json") || lower.endsWith("/.zattrs") || ".zattrs".equals(lower)
+                || lower.endsWith("/.zgroup") || ".zgroup".equals(lower)
+                || lower.endsWith("/.zarray") || ".zarray".equals(lower)
+                || lower.endsWith("/.zmetadata") || ".zmetadata".equals(lower)) {
+            return "application/json";
+        }
         if (lower.endsWith(".yaml") || lower.endsWith(".yml")) return "application/yaml";
         if (lower.endsWith(".csv")) return "text/csv";
         if (lower.endsWith(".tsv")) return "text/tab-separated-values";
         if (lower.endsWith(".rq") || lower.endsWith(".sparql")) return "application/sparql-query";
         if (lower.endsWith(".xml")) return "application/xml";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        if (lower.endsWith(".parquet")) return "application/vnd.apache.parquet";
+        if (lower.endsWith(".nc")) return "application/x-netcdf";
         if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
         if (lower.endsWith(".pdf")) return "application/pdf";
         if (lower.endsWith(".png")) return "image/png";
