@@ -15,12 +15,39 @@ public record BridgeProbeResult(
         String bundleSymbolicName,
         String bundleVersion,
         String bundleState,
-        String detail) {
+        String detail,
+        String targetPlugin,
+        String pluginRegistryUrl,
+        String pluginsDirectory,
+        String userPluginsDirectory) {
+
+    public BridgeProbeResult(
+            String bridgeId,
+            String displayName,
+            String description,
+            BridgeAvailability status,
+            List<String> capabilities,
+            List<String> mcpTools,
+            String bundleSymbolicName,
+            String bundleVersion,
+            String bundleState,
+            String detail) {
+        this(bridgeId, displayName, description, status, capabilities, mcpTools,
+                bundleSymbolicName, bundleVersion, bundleState, detail, null, null, null, null);
+    }
 
     public BridgeProbeResult {
         capabilities = capabilities == null ? List.of() : List.copyOf(capabilities);
         mcpTools = mcpTools == null ? List.of() : List.copyOf(mcpTools);
         detail = detail == null ? "" : detail;
+    }
+
+    public BridgeProbeResult withPluginEnvironment(String targetPlugin, String pluginRegistryUrl,
+            String pluginsDirectory, String userPluginsDirectory) {
+        return new BridgeProbeResult(
+                bridgeId, displayName, description, status, capabilities, mcpTools,
+                bundleSymbolicName, bundleVersion, bundleState, detail,
+                targetPlugin, pluginRegistryUrl, pluginsDirectory, userPluginsDirectory);
     }
 
     public boolean available() {
@@ -38,6 +65,10 @@ public record BridgeProbeResult(
         m.put("bundle_symbolic_name", bundleSymbolicName);
         m.put("bundle_version", bundleVersion);
         m.put("bundle_state", bundleState);
+        m.put("target_plugin", targetPlugin);
+        m.put("plugin_registry_url", pluginRegistryUrl);
+        m.put("plugins_directory", pluginsDirectory);
+        m.put("user_plugins_directory", userPluginsDirectory);
         m.put("detail", detail);
         return m;
     }
@@ -49,6 +80,10 @@ public record BridgeProbeResult(
         m.put("bundle_symbolic_name", bundleSymbolicName);
         m.put("bundle_version", bundleVersion);
         m.put("bundle_state", bundleState);
+        m.put("target_plugin", targetPlugin);
+        m.put("plugin_registry_url", pluginRegistryUrl);
+        m.put("plugins_directory", pluginsDirectory);
+        m.put("user_plugins_directory", userPluginsDirectory);
         m.put("engine_name", engineName);
         m.put("api_calls", apiCalls == null ? List.of() : List.copyOf(apiCalls));
         m.put("detail", detail);

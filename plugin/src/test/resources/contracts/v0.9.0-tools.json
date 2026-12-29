@@ -71469,9 +71469,45 @@
                   "maxItems" : 64,
                   "type" : "array"
                 },
+                "plugin_registry_url" : {
+                  "anyOf" : [ {
+                    "maxLength" : 1024,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "plugins_directory" : {
+                  "anyOf" : [ {
+                    "maxLength" : 2048,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "status" : {
                   "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
                   "type" : "string"
+                },
+                "target_plugin" : {
+                  "anyOf" : [ {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "user_plugins_directory" : {
+                  "anyOf" : [ {
+                    "maxLength" : 2048,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
                 }
               },
               "required" : [ "bridge_id", "display_name", "description", "status", "capabilities", "mcp_tools", "detail" ],
@@ -71635,9 +71671,45 @@
                   "maxItems" : 64,
                   "type" : "array"
                 },
+                "plugin_registry_url" : {
+                  "anyOf" : [ {
+                    "maxLength" : 1024,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "plugins_directory" : {
+                  "anyOf" : [ {
+                    "maxLength" : 2048,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "status" : {
                   "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
                   "type" : "string"
+                },
+                "target_plugin" : {
+                  "anyOf" : [ {
+                    "maxLength" : 256,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "user_plugins_directory" : {
+                  "anyOf" : [ {
+                    "maxLength" : 2048,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
                 }
               },
               "required" : [ "bridge_id", "display_name", "description", "status", "capabilities", "mcp_tools", "detail" ],
@@ -71783,7 +71855,7 @@
           "type" : "integer"
         },
         "timeout_ms" : {
-          "description" : "Execution timeout in milliseconds for the isolated rule engine run (default 60000).",
+          "description" : "Execution timeout in milliseconds for the isolated rule engine run (default 120000).",
           "maximum" : 300000,
           "minimum" : 100,
           "type" : "integer"
@@ -71897,9 +71969,45 @@
                   "type" : "null"
                 } ]
               },
+              "plugin_registry_url" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
               "status" : {
                 "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
                 "type" : "string"
+              },
+              "target_plugin" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "user_plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
               }
             },
             "required" : [ "bridge_id", "status", "api_calls", "detail" ],
@@ -72053,9 +72161,45 @@
                   "type" : "null"
                 } ]
               },
+              "plugin_registry_url" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
               "status" : {
                 "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
                 "type" : "string"
+              },
+              "target_plugin" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "user_plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
               }
             },
             "required" : [ "bridge_id", "status", "api_calls", "detail" ],
@@ -72202,7 +72346,7 @@
           "type" : "string"
         },
         "timeout_ms" : {
-          "description" : "Execution timeout in milliseconds for the isolated SQWRL query (default 60000).",
+          "description" : "Execution timeout in milliseconds for the isolated SQWRL query (default 120000).",
           "maximum" : 300000,
           "minimum" : 100,
           "type" : "integer"
@@ -72303,9 +72447,45 @@
                   "type" : "null"
                 } ]
               },
+              "plugin_registry_url" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
               "status" : {
                 "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
                 "type" : "string"
+              },
+              "target_plugin" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "user_plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
               }
             },
             "required" : [ "bridge_id", "status", "api_calls", "detail" ],
@@ -72490,9 +72670,45 @@
                   "type" : "null"
                 } ]
               },
+              "plugin_registry_url" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
               "status" : {
                 "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
                 "type" : "string"
+              },
+              "target_plugin" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "user_plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
               }
             },
             "required" : [ "bridge_id", "status", "api_calls", "detail" ],

@@ -95,7 +95,7 @@ public final class PluginBridgeToolSchemas {
         p.put("limit", integerWithDesc(1, 1000,
                 "Maximum inferred axioms to return in the response lists (default 200)."));
         p.put("timeout_ms", integerWithDesc(100, 300_000,
-                "Execution timeout in milliseconds for the isolated rule engine run (default 60000)."));
+                "Execution timeout in milliseconds for the isolated rule engine run (default 120000)."));
         return object(p, List.of());
     }
 
@@ -112,7 +112,7 @@ public final class PluginBridgeToolSchemas {
         p.put("limit", integerWithDesc(1, 1000,
                 "Maximum result rows to return (default 100)."));
         p.put("timeout_ms", integerWithDesc(100, 300_000,
-                "Execution timeout in milliseconds for the isolated SQWRL query (default 60000)."));
+                "Execution timeout in milliseconds for the isolated SQWRL query (default 120000)."));
         return object(p, List.of());
     }
 
@@ -216,6 +216,10 @@ public final class PluginBridgeToolSchemas {
         b.put("bundle_symbolic_name", nullableString(1, 512));
         b.put("bundle_version", nullableString(0, 128));
         b.put("bundle_state", nullableString(1, 32));
+        b.put("target_plugin", nullableString(1, 256));
+        b.put("plugin_registry_url", nullableString(1, 1024));
+        b.put("plugins_directory", nullableString(1, 2048));
+        b.put("user_plugins_directory", nullableString(1, 2048));
         b.put("detail", string(0, 2048));
         return object(b, List.of(
                 "bridge_id", "display_name", "description", "status",
@@ -229,6 +233,10 @@ public final class PluginBridgeToolSchemas {
         b.put("bundle_symbolic_name", nullableString(1, 512));
         b.put("bundle_version", nullableString(0, 128));
         b.put("bundle_state", nullableString(1, 32));
+        b.put("target_plugin", nullableString(1, 256));
+        b.put("plugin_registry_url", nullableString(1, 1024));
+        b.put("plugins_directory", nullableString(1, 2048));
+        b.put("user_plugins_directory", nullableString(1, 2048));
         b.put("engine_name", nullableString(1, 256));
         b.put("api_calls", array(string(1, 512), 64));
         b.put("detail", string(0, 2048));

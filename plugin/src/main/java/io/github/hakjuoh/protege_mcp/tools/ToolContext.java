@@ -65,6 +65,8 @@ public final class ToolContext {
     private volatile UiContextGateway uiContextGateway;
     private volatile io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService pluginDiscovery =
             new io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService();
+    private final PluginBridgeTools.SwrlExecutionCache swrlExecutionCache =
+            new PluginBridgeTools.SwrlExecutionCache();
     private final CopyOnWriteArrayList<InteractivePromptGateway> registeredGateways =
             new CopyOnWriteArrayList<>();
     private final InteractivePromptGateway dispatchingGateway = new DispatchingPromptGateway();
@@ -89,6 +91,9 @@ public final class ToolContext {
         this.jobRuntime = new WindowJobRuntime(audit);
         this.uiContextGateway = UiContextGateway.protegeDefault(access);
         scheduleUiContextAttach();
+        if (access != null && access.getEditorKit() != null && !java.awt.GraphicsEnvironment.isHeadless()) {
+            this.pluginDiscovery.warmUpAvailableBridgesAsync();
+        }
     }
 
     private void scheduleUiContextAttach() {
@@ -123,6 +128,11 @@ public final class ToolContext {
         this.pluginDiscovery = discovery == null
                 ? new io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService()
                 : discovery;
+        this.swrlExecutionCache.clear();
+    }
+
+    PluginBridgeTools.SwrlExecutionCache swrlExecutionCache() {
+        return swrlExecutionCache;
     }
 
     void setUiContextGateway(UiContextGateway gateway) {

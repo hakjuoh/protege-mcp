@@ -156,8 +156,13 @@ class SwrlEnhancementsAndPluginBridgeTest {
                 Bundle.ACTIVE, null);
         Bundle cellfieBundle = fakeBundle(12L, "org.protege.editor.owl.cellfie", "Cellfie", "2.1.0",
                 Bundle.ACTIVE, null);
+        PluginDiscoveryService.PluginEnvironment stubEnv = new PluginDiscoveryService.PluginEnvironment(
+                "https://protege.example.org/plugins.repository",
+                "/opt/protege/plugins",
+                "/home/tester/.Protege/plugins");
         PluginDiscoveryService withoutSwrlTab = new PluginDiscoveryService(
-                () -> fakeBundleContext(felixSystem, cellfieBundle), registry, new OsgiBridgeInvoker());
+                () -> fakeBundleContext(felixSystem, cellfieBundle), registry, new OsgiBridgeInvoker(),
+                osgi -> osgi ? stubEnv : PluginDiscoveryService.PluginEnvironment.EMPTY);
 
         JsonNode filteredPlugins = parse(PluginBridgeTools.listPlugins(withoutSwrlTab, false, null));
         assertTrue(filteredPlugins.get("osgi_available").asBoolean());
@@ -182,12 +187,28 @@ class SwrlEnhancementsAndPluginBridgeTest {
         assertFalse(swrlUnavailable.get("bridge_available").asBoolean());
         assertFalse(swrlUnavailable.get("executed").asBoolean());
         assertEquals("not_installed", swrlUnavailable.get("bridge").get("status").asText());
+        assertEquals("SWRLTab Plugin (swrltab-plugin)",
+                swrlUnavailable.get("bridge").get("target_plugin").asText());
+        assertEquals("https://protege.example.org/plugins.repository",
+                swrlUnavailable.get("bridge").get("plugin_registry_url").asText());
+        assertEquals("/opt/protege/plugins",
+                swrlUnavailable.get("bridge").get("plugins_directory").asText());
+        assertEquals("/home/tester/.Protege/plugins",
+                swrlUnavailable.get("bridge").get("user_plugins_directory").asText());
+        String swrlMsg = swrlUnavailable.get("message").asText();
+        assertTrue(swrlMsg.contains("SWRLTab Plugin (swrltab-plugin)"), swrlMsg);
+        assertTrue(swrlMsg.contains("SWRL rule execution"), swrlMsg);
+        assertTrue(swrlMsg.contains("https://protege.example.org/plugins.repository"), swrlMsg);
+        assertTrue(swrlMsg.contains("/opt/protege/plugins"), swrlMsg);
+        assertFalse(swrlMsg.contains("Target plugin bundle"), swrlMsg);
+        assertFalse(swrlMsg.contains("github.com/protegeproject/swrltab-plugin"), swrlMsg);
 
         JsonNode sqwrlUnavailable = parse(PluginBridgeTools.runSqwrlQuery(
                 ctx, "q1", "Person(?p) -> sqwrl:select(?p)", true, 50, 5_000));
         assertFalse(sqwrlUnavailable.get("bridge_available").asBoolean());
         assertFalse(sqwrlUnavailable.get("executed").asBoolean());
         assertEquals("not_installed", sqwrlUnavailable.get("bridge").get("status").asText());
+        assertTrue(sqwrlUnavailable.get("message").asText().contains("SWRLTab Plugin (swrltab-plugin)"));
     }
 
     @Test
@@ -221,9 +242,12 @@ class SwrlEnhancementsAndPluginBridgeTest {
         ctx.setPluginDiscovery(discovery);
 
         // 1. list_plugins reports swrltab available
+        StubSwrlApiFactory.SWRL_RUNS.set(0);
         JsonNode listed = parse(PluginBridgeTools.listPlugins(discovery, false, null));
         assertEquals("available", listed.get("bridges").get(0).get("status").asText());
         assertEquals("2.1.4", listed.get("bridges").get(0).get("bundle_version").asText());
+        assertEquals("SWRLTab Plugin (swrltab-plugin)",
+                listed.get("bridges").get(0).get("target_plugin").asText());
 
         // 2. run_swrl_rules preview (apply=false) does NOT mutate active ontology
         JsonNode preview = parse(PluginBridgeTools.runSwrlRules(ctx, null, true, false, 50, 5_000));
@@ -235,15 +259,40 @@ class SwrlEnhancementsAndPluginBridgeTest {
         assertEquals(1, preview.get("new_inferred_count").asInt());
         assertEquals(1, preview.get("already_asserted_count").asInt());
         assertEquals("StubDrools", preview.get("bridge").get("engine_name").asText());
+        assertEquals(1, StubSwrlApiFactory.SWRL_RUNS.get());
         assertFalse(ont.containsAxiom(df.getOWLClassAssertionAxiom(adult, alice)),
                 "preview must never mutate active ontology");
 
-        // 3. run_swrl_rules apply=true commits only the newly inferred axiom through OWLModelManager
+        // 2b. Repeated preview on unchanged ontology hits revision-keyed cache (no second engine run)
+        JsonNode previewCached = parse(PluginBridgeTools.runSwrlRules(ctx, null, true, false, 100, 5_000));
+        assertEquals(2, previewCached.get("total_inferred_count").asInt());
+        assertEquals(1, StubSwrlApiFactory.SWRL_RUNS.get(),
+                "unchanged ontology preview should hit revision-keyed SWRL cache");
+
+        // 3. run_swrl_rules apply=true right after preview reuses cached outcome and commits only new axiom
         JsonNode applied = parse(PluginBridgeTools.runSwrlRules(ctx, null, true, true, 50, 5_000));
         assertTrue(applied.get("applied").asBoolean());
         assertEquals(1, applied.get("applied_count").asInt());
+        assertEquals(1, StubSwrlApiFactory.SWRL_RUNS.get(),
+                "apply=true on unchanged ontology should reuse preview outcome before mutating");
         assertTrue(ont.containsAxiom(df.getOWLClassAssertionAxiom(adult, alice)),
                 "apply=true must commit newly inferred axiom to active ontology");
+
+        // 3b. Preview AFTER apply=true sees mutated revision -> cache miss -> runs engine again
+        JsonNode postApplyPreview = parse(PluginBridgeTools.runSwrlRules(ctx, null, true, false, 50, 5_000));
+        assertEquals(0, postApplyPreview.get("new_inferred_count").asInt());
+        assertEquals(2, postApplyPreview.get("already_asserted_count").asInt());
+        assertEquals(2, StubSwrlApiFactory.SWRL_RUNS.get(),
+                "mutating ontology must invalidate revision-keyed SWRL cache");
+
+        // 3c. warmUp is idempotent (runs at most once per bridge instance)
+        SwrlTabPluginBridge bridgeInstance = discovery.registry().findByType(SwrlTabPluginBridge.class).orElseThrow();
+        PluginBridgeContext warmCtx = new PluginBridgeContext(true, swrlTabBundle, discovery.invoker());
+        int beforeWarm = StubSwrlApiFactory.SWRL_RUNS.get();
+        bridgeInstance.warmUp(warmCtx);
+        bridgeInstance.warmUp(warmCtx);
+        assertEquals(beforeWarm + 1, StubSwrlApiFactory.SWRL_RUNS.get(),
+                "warmUp must execute engine at most once");
 
         // 4. run_sqwrl_query executes ad-hoc SQWRL query and extracts typed entity & literal cells
         JsonNode sqwrl = parse(PluginBridgeTools.runSqwrlQuery(
@@ -264,6 +313,9 @@ class SwrlEnhancementsAndPluginBridgeTest {
     // ---- Stub SWRLAPI reflection targets for unit testing ----
 
     public static final class StubSwrlApiFactory {
+        static final java.util.concurrent.atomic.AtomicInteger SWRL_RUNS =
+                new java.util.concurrent.atomic.AtomicInteger();
+
         public static StubSwrlRuleEngine createSWRLRuleEngine(OWLOntology ontology) {
             return new StubSwrlRuleEngine(ontology);
         }
@@ -290,6 +342,7 @@ class SwrlEnhancementsAndPluginBridgeTest {
         }
 
         public void run() {
+            StubSwrlApiFactory.SWRL_RUNS.incrementAndGet();
             OWLDataFactory df = snapshot.getOWLOntologyManager().getOWLDataFactory();
             var person = df.getOWLClass(IRI.create(NS + "Person"));
             var adult = df.getOWLClass(IRI.create(NS + "Adult"));

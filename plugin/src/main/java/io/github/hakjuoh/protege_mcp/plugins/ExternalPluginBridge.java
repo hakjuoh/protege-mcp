@@ -21,8 +21,23 @@ public interface ExternalPluginBridge {
     /** Human-readable plugin bridge name (e.g. {@code "SWRLTab Plugin Bridge"}). */
     String displayName();
 
+    /** Human-readable name of the external Protégé plugin required by this bridge (e.g. {@code "SWRLTab Plugin (swrltab-plugin)"}). */
+    default String targetPluginName() {
+        return displayName();
+    }
+
+    /** Expected OSGi symbolic name of the target Protégé plugin bundle (e.g. {@code "swrltab-plugin"}). */
+    default String expectedBundleSymbolicName() {
+        return id();
+    }
+
     /** Concise summary of what capabilities this bridge unlocks when the target plugin is installed. */
     String description();
+
+    /** Plain-language summary of what features require this external plugin. */
+    default String requiredFor() {
+        return description();
+    }
 
     /** Capability tags unlocked by this bridge (e.g. {@code "swrl:execute"}, {@code "sqwrl:query"}). */
     List<String> capabilities();
@@ -38,4 +53,14 @@ public interface ExternalPluginBridge {
      * Never throws on missing or incompatible bundles; returns a structured {@link BridgeProbeResult}.
      */
     BridgeProbeResult probe(PluginBridgeContext context);
+
+    /**
+     * Optional one-time asynchronous warm-up hook invoked on a low-priority background daemon
+     * thread after Protégé attaches so heavy embedded engines (such as Drools/ECJ/MVEL) pay
+     * classloading and rule-compiler initialization before the first interactive user request.
+     * Implementations must be idempotent and never throw.
+     */
+    default void warmUp(PluginBridgeContext context) {
+        // No-op by default.
+    }
 }

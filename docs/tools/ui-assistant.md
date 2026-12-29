@@ -98,5 +98,5 @@ Discover Protégé plugins and OSGi bundles installed in the running framework t
 - `plugin_count`: integer — number of returned plugin bundles.
 - `plugins`: array of bundle objects `{bundle_id, symbolic_name, name, version, state, vendor, protege_plugin, matched_bridges}`.
 - `bridge_count`: integer — number of probed external plugin bridges.
-- `bridges`: array of probe objects `{bridge_id, display_name, description, status, capabilities, mcp_tools, bundle_symbolic_name, bundle_version, bundle_state, detail}`.
+- `bridges`: array of probe objects `{bridge_id, display_name, description, status, capabilities, mcp_tools, bundle_symbolic_name, bundle_version, bundle_state, target_plugin, plugin_registry_url, plugins_directory, user_plugins_directory, detail}`.
 - `message`: string — status summary.

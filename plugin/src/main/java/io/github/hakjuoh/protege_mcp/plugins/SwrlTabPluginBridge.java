@@ -10,12 +10,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.osgi.framework.Bundle;
+import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 /**
  * Optional OSGi bridge to Protégé's {@code swrltab-plugin} ({@code org.swrlapi.*} + Drools engine).
@@ -30,6 +33,8 @@ public final class SwrlTabPluginBridge implements ExternalPluginBridge {
 
     public static final String ID = "swrltab";
     static final String FACTORY_CLASS = "org.swrlapi.factory.SWRLAPIFactory";
+
+    private final AtomicBoolean warmedUp = new AtomicBoolean();
 
     /** Structured result of one isolated SWRL rule engine execution. */
     public record SwrlExecutionOutcome(
@@ -82,9 +87,39 @@ public final class SwrlTabPluginBridge implements ExternalPluginBridge {
     }
 
     @Override
+    public String targetPluginName() {
+        return "SWRLTab Plugin (swrltab-plugin)";
+    }
+
+    @Override
+    public String expectedBundleSymbolicName() {
+        return "swrltab-plugin";
+    }
+
+    @Override
     public String description() {
         return "Delegates SWRL rule execution (including swrlb: built-ins) and SQWRL queries to "
                 + "Protégé's installed swrltab-plugin (SWRLAPI + Drools) over isolated snapshots.";
+    }
+
+    @Override
+    public String requiredFor() {
+        return "SWRL rule execution (including swrlb: built-ins) and SQWRL queries";
+    }
+
+    @Override
+    public void warmUp(PluginBridgeContext context) {
+        if (!warmedUp.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+            OWLOntology empty = manager.createOntology(IRI.create("urn:protege-mcp:swrl-warmup"));
+            executeSwrlRules(context, empty, 90_000L);
+        } catch (Exception ignored) {
+            // Best-effort warm-up: allow a retry on the next real call if initialization failed.
+            warmedUp.set(false);
+        }
     }
 
     @Override

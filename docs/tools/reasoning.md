@@ -790,12 +790,12 @@ Executes SWRL rules (including `swrlb:` built-ins) through an installed rule-eng
 | `include_imports` | boolean | no | `true` | Include imported ontologies in the isolated execution snapshot. |
 | `apply` | boolean | no | `false` | When `false`, preview inferred axioms only; when `true`, commit newly inferred axioms into the active ontology. |
 | `limit` | integer | no | `200` | Maximum inferred axioms to return (`1`–`1000`). |
-| `timeout_ms` | integer | no | `60000` | Execution timeout in milliseconds (`100`–`300000`). |
+| `timeout_ms` | integer | no | `120000` | Execution timeout in milliseconds (`100`–`300000`). |
 
 **Returns**
 
 - `bridge_available`: boolean — whether the SWRLTab plugin bridge is installed and usable.
-- `bridge`: object — `{bridge_id, status, bundle_symbolic_name, bundle_version, bundle_state, engine_name, api_calls, detail}`.
+- `bridge`: object — `{bridge_id, status, bundle_symbolic_name, bundle_version, bundle_state, target_plugin, plugin_registry_url, plugins_directory, user_plugins_directory, engine_name, api_calls, detail}`.
 - `executed`: boolean — whether the rule engine executed.
 - `preview_only`: boolean — `true` when `apply=false`.
 - `applied`: boolean — `true` when new inferred axioms were committed to the active ontology.
@@ -826,12 +826,12 @@ Executes a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin
 | `query_name` | string | no | — | Existing SQWRL query name or label assigned to an ad-hoc `query`. |
 | `include_imports` | boolean | no | `true` | Include imported ontologies in the isolated query snapshot. |
 | `limit` | integer | no | `100` | Maximum result rows to return (`1`–`1000`). |
-| `timeout_ms` | integer | no | `60000` | Execution timeout in milliseconds (`100`–`300000`). |
+| `timeout_ms` | integer | no | `120000` | Execution timeout in milliseconds (`100`–`300000`). |
 
 **Returns**
 
 - `bridge_available`: boolean — whether the SWRLTab plugin bridge is installed and usable.
-- `bridge`: object — `{bridge_id, status, bundle_symbolic_name, bundle_version, bundle_state, engine_name, api_calls, detail}`.
+- `bridge`: object — `{bridge_id, status, bundle_symbolic_name, bundle_version, bundle_state, target_plugin, plugin_registry_url, plugins_directory, user_plugins_directory, engine_name, api_calls, detail}`.
 - `executed`: boolean — whether the SQWRL query executed.
 - `query_name`: string or null — effective query name.
 - `columns`: array of strings — result column names.

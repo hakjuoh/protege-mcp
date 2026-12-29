@@ -29,6 +29,39 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  */
 public final class PluginBridgeTools {
 
+    private static final int DEFAULT_TIMEOUT_MS = 120_000;
+
+    /** Revision-keyed single-entry cache for read-only SWRL rule execution results. */
+    static final class SwrlExecutionCache {
+        private record Entry(CacheKey key, SwrlTabPluginBridge.SwrlExecutionOutcome outcome) {
+        }
+
+        private volatile Entry last;
+
+        SwrlTabPluginBridge.SwrlExecutionOutcome get(CacheKey key) {
+            Entry cur = this.last;
+            return cur != null && cur.key().equals(key) ? cur.outcome() : null;
+        }
+
+        void put(CacheKey key, SwrlTabPluginBridge.SwrlExecutionOutcome outcome) {
+            this.last = new Entry(key, outcome);
+        }
+
+        void clear() {
+            this.last = null;
+        }
+    }
+
+    private record CacheKey(
+            String ontologyId,
+            String semanticFingerprint,
+            String documentFingerprint,
+            boolean includeImports,
+            int closureAxiomCount,
+            String bundleSymbolicName,
+            String bundleVersion) {
+    }
+
     private PluginBridgeTools() {
     }
 
@@ -45,7 +78,7 @@ public final class PluginBridgeTools {
             boolean includeImports = Tools.optBool(a, "include_imports", true);
             boolean apply = Tools.optBool(a, "apply", false);
             int limit = Math.max(1, Math.min(1000, Tools.optInt(a, "limit", 200)));
-            long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", 60_000)));
+            long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", DEFAULT_TIMEOUT_MS)));
             if (apply) {
                 DirectAccessPolicy.requireCapability(ex, Capability.ONTOLOGY_CURATE.value());
                 CallToolResult denied = WriteTools.checkWriteAllowed(
@@ -67,7 +100,7 @@ public final class PluginBridgeTools {
             }
             boolean includeImports = Tools.optBool(a, "include_imports", true);
             int limit = Math.max(1, Math.min(1000, Tools.optInt(a, "limit", 100)));
-            long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", 60_000)));
+            long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", DEFAULT_TIMEOUT_MS)));
             return runSqwrlQuery(ctx, queryName, query, includeImports, limit, timeoutMs);
         });
     }
@@ -108,25 +141,54 @@ public final class PluginBridgeTools {
             return unavailableSwrlResult(probe, apply);
         }
 
-        // Capture detached ontology snapshot and rule count on the Protégé model thread.
-        record SnapshotCapture(OWLOntology snapshot, int ruleCount, Set<OWLAxiom> activeAsserted) {
+        // Capture ontology fingerprint, rule count, and (on cache miss) detached snapshot on the Protégé model thread.
+        record SnapshotCapture(
+                CacheKey cacheKey,
+                SwrlTabPluginBridge.SwrlExecutionOutcome cachedOutcome,
+                OWLOntology snapshot,
+                int ruleCount,
+                Set<OWLAxiom> activeAsserted) {
         }
         SnapshotCapture capture = ctx.access().compute(mm -> {
             OWLOntology active = mm.getActiveOntology();
+            var rev = ctx.revisions().current(mm, null);
             int rules = includeImports
                     ? active.getImportsClosure().stream()
                             .mapToInt(o -> o.getAxiomCount(AxiomType.SWRL_RULE)).sum()
                     : active.getAxiomCount(AxiomType.SWRL_RULE);
-            OWLOntology snap = discovery.invoker().cloneOntologySnapshot(active, includeImports);
+            int closureAxioms = includeImports
+                    ? active.getImportsClosure().stream().mapToInt(OWLOntology::getAxiomCount).sum()
+                    : active.getAxiomCount();
+            CacheKey key = new CacheKey(
+                    String.valueOf(active.getOntologyID()),
+                    rev.revision().semanticFingerprint(),
+                    rev.revision().documentFingerprint(),
+                    includeImports,
+                    closureAxioms,
+                    probe.bundleSymbolicName(),
+                    probe.bundleVersion());
+            SwrlTabPluginBridge.SwrlExecutionOutcome cached = ctx.swrlExecutionCache().get(key);
+            OWLOntology snap = cached != null
+                    ? null
+                    : discovery.invoker().cloneOntologySnapshot(active, includeImports);
             Set<OWLAxiom> asserted = Set.copyOf(active.getAxioms());
-            return new SnapshotCapture(snap, rules, asserted);
+            return new SnapshotCapture(key, cached, snap, rules, asserted);
         });
 
         final SwrlTabPluginBridge.SwrlExecutionOutcome outcome;
-        try {
-            outcome = resolved.bridge().executeSwrlRules(resolved.context(), capture.snapshot(), timeoutMs);
-        } catch (OsgiBridgeInvoker.BridgeInvocationException failure) {
-            return Tools.error("SWRLTab rule execution failed: " + failure.getMessage());
+        final long reportedElapsedMs;
+        if (capture.cachedOutcome() != null) {
+            outcome = capture.cachedOutcome();
+            reportedElapsedMs = 0L;
+        } else {
+            try {
+                outcome = resolved.bridge().executeSwrlRules(
+                        resolved.context(), capture.snapshot(), timeoutMs);
+                ctx.swrlExecutionCache().put(capture.cacheKey(), outcome);
+                reportedElapsedMs = outcome.elapsedMs();
+            } catch (OsgiBridgeInvoker.BridgeInvocationException failure) {
+                return Tools.error("SWRLTab rule execution failed: " + failure.getMessage());
+            }
         }
 
         List<OWLAxiom> newAxioms = new ArrayList<>();
@@ -186,7 +248,7 @@ public final class PluginBridgeTools {
         out.put("returned_count", renderedRows.size());
         out.put("truncated", truncated);
         out.put("inferred_axioms", renderedRows);
-        out.put("elapsed_ms", outcome.elapsedMs());
+        out.put("elapsed_ms", reportedElapsedMs);
         out.put("message", message);
         return Tools.ok(out);
     }
@@ -269,8 +331,7 @@ public final class PluginBridgeTools {
         out.put("truncated", false);
         out.put("inferred_axioms", List.of());
         out.put("elapsed_ms", 0);
-        out.put("message", "SWRLTab plugin bridge is unavailable (" + probe.status().wireValue()
-                + "): " + probe.detail());
+        out.put("message", "Cannot execute SWRL rules: " + probe.detail());
         return Tools.ok(out);
     }
 
@@ -286,8 +347,7 @@ public final class PluginBridgeTools {
         out.put("truncated", false);
         out.put("rows", List.of());
         out.put("elapsed_ms", 0);
-        out.put("message", "SWRLTab plugin bridge is unavailable (" + probe.status().wireValue()
-                + "): " + probe.detail());
+        out.put("message", "Cannot execute SQWRL query: " + probe.detail());
         return Tools.ok(out);
     }
 }
