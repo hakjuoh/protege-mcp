@@ -500,20 +500,14 @@ public final class HeadlessAxiomBuilder {
         if (trimmed.startsWith("<") && trimmed.endsWith(">") && trimmed.length() > 2) {
             trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
         }
-        String lower = trimmed.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("swrlb:")) {
-            return IRI.create(SwrlRuleBuilder.SWRLB_NS + trimmed.substring("swrlb:".length()));
-        }
-        if (lower.startsWith("swrl:")) {
-            return IRI.create(SwrlRuleBuilder.SWRL_NS + trimmed.substring("swrl:".length()));
-        }
-        if (lower.startsWith("sqwrl:")) {
-            return IRI.create(SwrlRuleBuilder.SQWRL_NS + trimmed.substring("sqwrl:".length()));
-        }
         IRI expanded = HeadlessEntitySupport.expandIriOrCurie(trimmed,
                 HeadlessEntitySupport.prefixes(active));
         if (expanded != null) {
             return expanded;
+        }
+        IRI swrlKnown = SwrlVocabulary.expandWellKnownCurie(trimmed);
+        if (swrlKnown != null) {
+            return swrlKnown;
         }
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")
                 || trimmed.startsWith("urn:") || trimmed.startsWith("file:")) {

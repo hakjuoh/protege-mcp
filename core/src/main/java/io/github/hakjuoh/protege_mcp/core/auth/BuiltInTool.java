@@ -109,10 +109,12 @@ public enum BuiltInTool {
     // ---- RULES ----
     LIST_RULES("list_rules", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
     ADD_RULE("add_rule", ToolFamily.RULES, true, Capability.ONTOLOGY_CURATE),
+    UPDATE_RULE("update_rule", ToolFamily.RULES, true, Capability.ONTOLOGY_CURATE),
     REMOVE_RULE("remove_rule", ToolFamily.RULES, true, Capability.ONTOLOGY_CURATE),
     VALIDATE_RULES("validate_rules", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
     RUN_SWRL_RULES("run_swrl_rules", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
     RUN_SQWRL_QUERY("run_sqwrl_query", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
+    LIST_SWRL_BUILTINS("list_swrl_builtins", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
 
     // ---- QUALITY_AND_DIFF ----
     SEMANTIC_DIFF("semantic_diff", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),

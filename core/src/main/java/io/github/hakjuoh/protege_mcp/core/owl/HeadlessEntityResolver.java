@@ -87,9 +87,7 @@ final class HeadlessEntityResolver {
         }
         String key = rawKey.endsWith(":") ? rawKey.substring(0, rawKey.length() - 1) : rawKey;
         key = key.trim();
-        if (!key.isEmpty()) {
-            target.put(key, namespace);
-        }
+        target.put(key, namespace);
     }
 
     /** Resolve an IRI or CURIE reference against prefix map, returning null if not IRI/CURIE. */

@@ -189,6 +189,53 @@ public final class EntityResolutionSupport {
                 msg.toString(), Collections.unmodifiableMap(details)));
     }
 
+    /**
+     * Find all entities in {@code closure} whose IRI short form, {@code rdfs:label}, or
+     * {@code skos:prefLabel} matches {@code ref} (unquoted) exactly.
+     */
+    public static Set<OWLEntity> findByExactNameOrLabel(Set<OWLOntology> closure, String ref) {
+        if (closure == null || closure.isEmpty() || ref == null || ref.isBlank()) {
+            return Collections.emptySet();
+        }
+        String lookup = stripWrappingQuotes(ref.trim());
+        if (lookup.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Map<IRI, Set<OWLEntity>> byIri = new LinkedHashMap<>();
+        Set<IRI> matchedIris = new LinkedHashSet<>();
+        for (OWLOntology ont : closure) {
+            for (OWLEntity entity : ont.getSignature()) {
+                IRI iri = entity.getIRI();
+                byIri.computeIfAbsent(iri, k -> new LinkedHashSet<>()).add(entity);
+                if (shortForm(iri).equals(lookup)) {
+                    matchedIris.add(iri);
+                }
+            }
+            for (OWLAnnotationAssertionAxiom ax : ont.getAxioms(AxiomType.ANNOTATION_ASSERTION)) {
+                if (!(ax.getSubject() instanceof IRI subjectIri)) {
+                    continue;
+                }
+                IRI propIri = ax.getProperty().getIRI();
+                if (!OWLRDFVocabulary.RDFS_LABEL.getIRI().equals(propIri)
+                        && !SKOS_PREF_LABEL.equals(propIri)) {
+                    continue;
+                }
+                com.google.common.base.Optional<OWLLiteral> litOpt = ax.getValue().asLiteral();
+                if (litOpt.isPresent() && lookup.equals(litOpt.get().getLiteral().trim())) {
+                    matchedIris.add(subjectIri);
+                }
+            }
+        }
+        Set<OWLEntity> out = new LinkedHashSet<>();
+        for (IRI iri : matchedIris) {
+            Set<OWLEntity> entities = byIri.get(iri);
+            if (entities != null) {
+                out.addAll(entities);
+            }
+        }
+        return out;
+    }
+
     public static String shortForm(IRI iri) {
         if (iri == null) {
             return "";

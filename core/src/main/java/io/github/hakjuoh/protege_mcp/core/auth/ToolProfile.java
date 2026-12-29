@@ -109,6 +109,7 @@ public enum ToolProfile {
                         BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.LIST_RULES,
                         BuiltInTool.RUN_SQWRL_QUERY,
+                        BuiltInTool.LIST_SWRL_BUILTINS,
                         BuiltInTool.SEARCH_EXTERNAL_TERMS,
                         BuiltInTool.INSPECT_EXTERNAL_TERM));
     }
@@ -127,6 +128,7 @@ public enum ToolProfile {
                         BuiltInTool.EXPORT_SSSOM),
                 ToolFamily.TEMPLATES.tools(),
                 ToolFamily.EXTERNAL_TERMS.tools(),
+                ToolFamily.RULES.tools(),
                 EnumSet.of(
                         BuiltInTool.SAVE_ONTOLOGY,
                         BuiltInTool.SET_PREFIX,
@@ -146,8 +148,6 @@ public enum ToolProfile {
                         BuiltInTool.ASK_USER_CHOICE,
                         BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.LIST_PLUGINS,
-                        BuiltInTool.RUN_SWRL_RULES,
-                        BuiltInTool.RUN_SQWRL_QUERY,
                         BuiltInTool.GET_HEADLESS_CAPABILITIES));
     }
 

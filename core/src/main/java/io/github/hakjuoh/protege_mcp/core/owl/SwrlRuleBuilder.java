@@ -39,9 +39,9 @@ public final class SwrlRuleBuilder {
      * is omitted.
      */
     public static final String DEFAULT_VARIABLE_NS = "urn:swrl:var#";
-    public static final String SWRLB_NS = "http://www.w3.org/2003/11/swrlb#";
-    public static final String SWRL_NS = "http://www.w3.org/2003/11/swrl#";
-    public static final String SQWRL_NS = "http://sqwrl.stanford.edu/ontologies/built-ins/3.4/sqwrl.owl#";
+    public static final String SWRLB_NS = SwrlVocabulary.SWRLB_NS;
+    public static final String SWRL_NS = SwrlVocabulary.SWRL_NS;
+    public static final String SQWRL_NS = SwrlVocabulary.SQWRL_NS;
 
     private SwrlRuleBuilder() {
     }
@@ -100,7 +100,7 @@ public final class SwrlRuleBuilder {
             } catch (SwrlRuleTextParser.ParseException e) {
                 throw resolver.invalidArgument(e.getMessage());
             }
-            Set<String> dataVars = inferDataVariables(parsed);
+            Set<String> dataVars = inferDataVariables(resolver, parsed);
             bodyAtoms = buildParsedAtoms(resolver, parsed.body(), varNs, strict, dataVars);
             headAtoms = buildParsedAtoms(resolver, parsed.head(), varNs, strict, dataVars);
         } else {
@@ -209,11 +209,11 @@ public final class SwrlRuleBuilder {
                         parsedIArg(resolver, args.get(0), varNs, strict),
                         parsedIArg(resolver, args.get(1), varNs, strict));
             }
-            if (isBuiltInPredicate(pred) || args.size() > 2) {
+            if (isBuiltInPredicate(resolver, pred) || args.size() > 2) {
                 IRI builtinIri = resolver.requireAbsoluteIri(pred, "builtin");
                 List<SWRLDArgument> dArgs = new ArrayList<>(args.size());
                 for (SwrlRuleTextParser.ParsedArg arg : args) {
-                    dArgs.add(parsedDArg(resolver, arg, varNs, strict));
+                    dArgs.add(parsedBuiltInArg(resolver, arg, varNs, strict));
                 }
                 return df.getSWRLBuiltInAtom(builtinIri, dArgs);
             }
@@ -253,12 +253,14 @@ public final class SwrlRuleBuilder {
     }
 
     /** Variables clearly bound to data values (used in built-ins or explicit data-range predicates). */
-    private static Set<String> inferDataVariables(SwrlRuleTextParser.ParsedRule rule) {
+    private static Set<String> inferDataVariables(Resolver resolver,
+            SwrlRuleTextParser.ParsedRule rule) {
         Set<String> vars = new HashSet<>();
         List<SwrlRuleTextParser.ParsedAtom> all = new ArrayList<>(rule.body());
         all.addAll(rule.head());
         for (SwrlRuleTextParser.ParsedAtom atom : all) {
-            if (!atom.quotedPredicate() && (isBuiltInPredicate(atom.predicate()) || atom.args().size() > 2)) {
+            if (!atom.quotedPredicate()
+                    && (isBuiltInPredicate(resolver, atom.predicate()) || atom.args().size() > 2)) {
                 for (SwrlRuleTextParser.ParsedArg arg : atom.args()) {
                     if (arg instanceof SwrlRuleTextParser.VariableArg v) {
                         vars.add(v.rawWithQuestionMark());
@@ -272,11 +274,19 @@ public final class SwrlRuleBuilder {
         return vars;
     }
 
-    private static boolean isBuiltInPredicate(String pred) {
-        String clean = stripAngleBrackets(pred);
-        String lower = clean.toLowerCase(Locale.ROOT);
-        return lower.startsWith("swrlb:") || lower.startsWith("sqwrl:")
-                || clean.startsWith(SWRLB_NS) || clean.startsWith(SQWRL_NS);
+    private static boolean isBuiltInPredicate(Resolver resolver, String pred) {
+        if (SwrlVocabulary.isBuiltInNamespace(pred)) {
+            return true;
+        }
+        if (!SwrlVocabulary.hasBuiltInPrefix(pred)) {
+            return false;
+        }
+        // Respect ontologies that declare their own domain class/property under a prefix such as
+        // 'temporal:' rather than misclassifying a declared ontology property as a SWRL built-in.
+        Set<OWLEntity> existing = resolver.findEntities(pred);
+        boolean declaredAsOntologyPredicate = existing.stream().anyMatch(
+                e -> e.isOWLClass() || e.isOWLObjectProperty() || e.isOWLDataProperty());
+        return !declaredAsOntologyPredicate;
     }
 
     private static boolean isDataRangePredicate(Resolver resolver, String pred, boolean quoted) {
@@ -349,6 +359,76 @@ public final class SwrlRuleBuilder {
                     + "' cannot be used where an individual or variable is required.");
         }
         throw resolver.invalidArgument("Unsupported SWRL individual argument: " + arg);
+    }
+
+    /**
+     * Resolve an argument to a {@link org.semanticweb.owlapi.model.SWRLBuiltInAtom}. Quoted
+     * strings, numbers, and booleans remain {@code SWRLLiteralArgument}s; {@code ?}-variables
+     * become {@code SWRLVariable}s; bare or angle-bracketed entity/IRI references (such as
+     * {@code temporal:Minutes}, {@code ex:Person}, or declared ontology terms for {@code tbox:}/
+     * {@code abox:}/{@code rbox:} built-ins) are encoded as {@code SWRLVariable(entityIri)} so
+     * they serialize to RDF resource nodes matching SWRLAPI's built-in entity arguments.
+     */
+    private static SWRLDArgument parsedBuiltInArg(Resolver resolver,
+            SwrlRuleTextParser.ParsedArg arg, String varNs, boolean strict) {
+        OWLDataFactory df = resolver.dataFactory();
+        if (arg instanceof SwrlRuleTextParser.TermArg t) {
+            IRI entityIri = tryResolveBuiltInEntityArg(resolver, t.ref());
+            if (entityIri != null) {
+                return df.getSWRLVariable(entityIri);
+            }
+        }
+        return parsedDArg(resolver, arg, varNs, strict);
+    }
+
+    private static IRI tryResolveBuiltInEntityArg(Resolver resolver, String ref) {
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        String clean = stripAngleBrackets(ref);
+        // 1. Declared ontology entity (unambiguous single IRI — e.g. abox:caa(Person, ?i))
+        Set<OWLEntity> matched = resolver.findEntities(ref);
+        if (!matched.isEmpty()) {
+            Set<IRI> distinctIris = new LinkedHashSet<>();
+            for (OWLEntity e : matched) {
+                distinctIris.add(e.getIRI());
+            }
+            if (distinctIris.size() == 1) {
+                return distinctIris.iterator().next();
+            }
+        }
+        // 2. Explicit <absoluteIRI> or well-known SWRL/SWRLAPI CURIE (e.g. temporal:Minutes)
+        IRI wellKnown = SwrlVocabulary.expandWellKnownCurie(clean);
+        if (wellKnown != null) {
+            return wellKnown;
+        }
+        if (ref.trim().startsWith("<") && ref.trim().endsWith(">") && clean.contains(":")) {
+            return IRI.create(clean);
+        }
+        // 3. Registered ontology prefix CURIE (e.g. ex:MyClass)
+        int colon = clean.indexOf(':');
+        if (colon >= 0 && colon < clean.length() - 1 && !clean.contains(" ")) {
+            try {
+                return resolver.requireAbsoluteIri(clean, "built-in entity argument");
+            } catch (RuntimeException ignored) {
+                // Fall back to plain literal if not an absolute IRI or registered prefix.
+            }
+        }
+        return null;
+    }
+
+    /** True when the rule is a SQWRL query (head contains at least one {@code sqwrl:} built-in). */
+    public static boolean isSqwrlQuery(SWRLRule rule) {
+        if (rule == null) {
+            return false;
+        }
+        for (SWRLAtom atom : rule.getHead()) {
+            if (atom instanceof org.semanticweb.owlapi.model.SWRLBuiltInAtom bi
+                    && bi.getPredicate().toString().startsWith(SwrlVocabulary.SQWRL_NS)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static SWRLDArgument parsedDArg(Resolver resolver, SwrlRuleTextParser.ParsedArg arg,

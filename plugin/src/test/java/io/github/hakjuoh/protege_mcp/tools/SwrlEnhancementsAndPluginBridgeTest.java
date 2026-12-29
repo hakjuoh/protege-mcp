@@ -308,6 +308,197 @@ class SwrlEnhancementsAndPluginBridgeTest {
         assertEquals("literal", cells.get(1).get("kind").asText());
         assertEquals("30", cells.get(1).get("value").asText());
         assertNotNull(sqwrl.get("bridge").get("api_calls"));
+
+        // 4b. run_sqwrl_query with list_queries=true returns stored SQWRL query metadata
+        JsonNode listedQueries = parse(PluginBridgeTools.listSqwrlQueries(ctx, true, null, 5_000));
+        assertTrue(listedQueries.get("bridge_available").asBoolean());
+        assertFalse(listedQueries.get("executed").asBoolean());
+        assertEquals(1, listedQueries.get("available_queries").size());
+        assertEquals("adults", listedQueries.get("available_queries").get(0).get("name").asText());
+        assertTrue(listedQueries.get("available_queries").get(0).get("has_collections").asBoolean());
+
+        // 4c. run_swrl_rules reports imported_rule_count and injected_axiom_count
+        assertEquals(1, preview.get("imported_rule_count").asInt());
+        assertEquals(1, preview.get("injected_axiom_count").asInt());
+        assertEquals(1, preview.get("injected_axioms").size());
+
+        // 5. list_swrl_builtins enumerates registered built-ins with prefix/query filtering
+        JsonNode allBuiltIns = parse(PluginBridgeTools.listSwrlBuiltIns(ctx, null, null, 200, 5_000));
+        assertTrue(allBuiltIns.get("bridge_available").asBoolean());
+        assertEquals(5, allBuiltIns.get("total_count").asInt());
+        assertEquals(5, allBuiltIns.get("returned_count").asInt());
+        assertTrue(allBuiltIns.get("prefix_counts").has("swrlb"));
+        assertTrue(allBuiltIns.get("prefix_counts").has("temporal"));
+
+        JsonNode filteredBuiltIns = parse(PluginBridgeTools.listSwrlBuiltIns(ctx, "temporal", "add", 50, 5_000));
+        assertEquals(1, filteredBuiltIns.get("filtered_count").asInt());
+        assertEquals("temporal:add", filteredBuiltIns.get("built_ins").get(0).get("prefixed_name").asText());
+
+        // 6. run_swrl_rules with draft_rules previews pure delta without mutating ontology
+        var senior = df.getOWLClass(IRI.create(NS + "Senior"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(senior));
+        JsonNode draftRun = parse(PluginBridgeTools.runSwrlRules(
+                ctx, null, true, false, 50, 5_000,
+                List.of("Person(?x) -> Senior(?x)"), true));
+        assertTrue(draftRun.get("executed").asBoolean());
+        assertTrue(draftRun.get("preview_only").asBoolean());
+        assertFalse(draftRun.get("applied").asBoolean());
+        assertEquals(1, draftRun.get("draft_rule_count").asInt());
+        assertEquals(1, draftRun.get("draft_delta_count").asInt(),
+                "draft rule must surface only the additional Senior(alice) delta over baseline");
+        assertEquals(0, ont.getAxiomCount(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE),
+                "draft_rules must never mutate the active ontology");
+
+        // 7. add_rule(dry_run=true) validates syntax, strict entities, static DL-safety, and Drools delta
+        JsonNode dryAdd = parse(RuleTools.dryRunAddRule(ctx, Map.of(
+                "rule", "Person(?x) -> Senior(?x)",
+                "name", "senior-rule",
+                "comment", "Marks persons as seniors for testing",
+                "enabled", true,
+                "strict", true,
+                "dry_run", true)));
+        assertTrue(dryAdd.get("dry_run").asBoolean());
+        assertFalse(dryAdd.get("added").asBoolean());
+        assertEquals("senior-rule", dryAdd.get("rule").get("name").asText());
+        assertEquals("Marks persons as seniors for testing", dryAdd.get("rule").get("comment").asText());
+        assertTrue(dryAdd.get("rule").get("enabled").asBoolean());
+        assertTrue(dryAdd.has("validation"));
+        assertTrue(dryAdd.get("execution_preview").get("engine_valid").asBoolean());
+        assertEquals(1, dryAdd.get("execution_preview").get("draft_delta_count").asInt());
+        assertEquals(0, ont.getAxiomCount(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE),
+                "dry_run add_rule must leave active ontology untouched");
+
+        // 7b. add_rule(dry_run=true) catches SWRLAPI/Drools built-in arity errors cleanly
+        JsonNode badDryAdd = parse(RuleTools.dryRunAddRule(ctx, Map.of(
+                "rule", "Person(?x) ^ swrlb:date(?x) -> Senior(?x)",
+                "name", "bad-date-rule",
+                "dry_run", true)));
+        assertTrue(badDryAdd.get("dry_run").asBoolean());
+        assertFalse(badDryAdd.get("execution_preview").get("engine_valid").asBoolean());
+        assertTrue(badDryAdd.get("execution_preview").get("engine_error").asText().contains("swrlb:date"));
+
+        // 7c. add_rule(dry_run=true) catches unregistered/typo'd built-in names even without matching ABox instances
+        JsonNode unknownBuiltInDry = parse(RuleTools.dryRunAddRule(ctx, Map.of(
+                "rule", "Person(?x) ^ swrlb:notARealBuiltIn(?x) -> Senior(?x)",
+                "name", "unknown-builtin-rule",
+                "dry_run", true)));
+        assertTrue(unknownBuiltInDry.get("dry_run").asBoolean());
+        assertFalse(unknownBuiltInDry.get("execution_preview").get("engine_valid").asBoolean());
+        assertTrue(unknownBuiltInDry.get("execution_preview").get("engine_error").asText()
+                .contains("swrlb:notARealBuiltIn"));
+
+        // 8. add_rule (live) + update_rule (metadata-only toggle, body update, dry_run update)
+        JsonNode liveAdded = parse(RuleTools.addRule(mm, Map.of(
+                "rule", "Person(?x) -> Adult(?x)",
+                "name", "adult-rule",
+                "comment", "Initial comment",
+                "enabled", true,
+                "strict", true)));
+        assertTrue(liveAdded.get("added").asBoolean());
+        assertEquals("adult-rule", liveAdded.get("rule").get("name").asText());
+        assertTrue(liveAdded.get("rule").get("enabled").asBoolean());
+        assertEquals(1, ont.getAxiomCount(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE));
+
+        // Toggle enabled=false and update comment without resupplying body/head
+        JsonNode toggled = parse(RuleTools.updateRule(mm, Map.of(
+                "label", "adult-rule",
+                "enabled", false,
+                "comment", "Temporarily disabled")));
+        assertTrue(toggled.get("updated").asBoolean());
+        assertFalse(toggled.get("rule").get("enabled").asBoolean());
+        assertEquals("Temporarily disabled", toggled.get("rule").get("comment").asText());
+        assertEquals("adult-rule", toggled.get("rule").get("name").asText());
+        assertEquals(1, ont.getAxiomCount(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE));
+
+        // Dry-run update changing head from Adult to Senior
+        JsonNode dryUpdate = parse(RuleTools.dryRunUpdateRule(ctx, Map.of(
+                "index", 0,
+                "rule", "Person(?x) -> Senior(?x)",
+                "enabled", true,
+                "strict", true,
+                "dry_run", true)));
+        assertTrue(dryUpdate.get("dry_run").asBoolean());
+        assertFalse(dryUpdate.get("updated").asBoolean());
+        assertTrue(dryUpdate.get("execution_preview").get("engine_valid").asBoolean());
+        assertEquals(1, dryUpdate.get("execution_preview").get("draft_delta_count").asInt());
+
+        // Commit atomic update
+        JsonNode updated = parse(RuleTools.updateRule(mm, Map.of(
+                "index", 0,
+                "label", "adult-rule",
+                "name", "senior-rule",
+                "rule", "Person(?x) -> Senior(?x)",
+                "enabled", true,
+                "strict", true)));
+        assertTrue(updated.get("updated").asBoolean());
+        assertEquals("senior-rule", updated.get("rule").get("name").asText());
+        assertTrue(updated.get("rule").get("rendering").asText().contains("Senior"));
+        assertEquals(1, ont.getAxiomCount(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE));
+    }
+
+    @Test
+    void liveEntityResolverFallbackSupportsOpaqueIdLabelsAndSkosPrefLabelInSwrl() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("https://example.org/opaque-swrl"));
+
+        // OBO/BFO numeric ID with multi-word rdfs:label + EMMO UUID with skos:prefLabel
+        var bfoProcess = df.getOWLClass(IRI.create("http://purl.obolibrary.org/obo/BFO_0000015"));
+        var bfoOccupies = df.getOWLObjectProperty(IRI.create("http://purl.obolibrary.org/obo/BFO_0000199"));
+        var emmoQty = df.getOWLClass(IRI.create("https://w3id.org/emmo#EMMO_02c0621e_a527_4790_8a0f_2bb51973c819"));
+        var skosPrefLabel = df.getOWLAnnotationProperty(IRI.create("http://www.w3.org/2004/02/skos/core#prefLabel"));
+
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(bfoProcess));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(bfoOccupies));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(emmoQty));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), bfoProcess.getIRI(), df.getOWLLiteral("process", "en")));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), bfoOccupies.getIRI(), df.getOWLLiteral("occupies temporal region", "en")));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosPrefLabel, emmoQty.getIRI(), df.getOWLLiteral("PhysicalQuantity", "en")));
+
+        // FakeModelManager renders by short form only (BFO_0000015, EMMO_...), so OWLEntityFinder
+        // alone does NOT index rdfs:label or skos:prefLabel — EntityResolver fallback must resolve them.
+        var mm = FakeModelManager.over(ont);
+        JsonNode added = parse(RuleTools.addRule(mm, Map.of(
+                "rule", "'process'(?p) ^ 'occupies temporal region'(?p, ?t) -> 'PhysicalQuantity'(?p)",
+                "name", "cross-ecosystem-label-rule",
+                "strict", true)));
+        assertTrue(added.get("added").asBoolean());
+        assertEquals(bfoProcess.getIRI().toString(),
+                added.get("rule").get("body").get(0).get("predicate_iri").asText());
+        assertEquals(bfoOccupies.getIRI().toString(),
+                added.get("rule").get("body").get(1).get("predicate_iri").asText());
+        assertEquals(emmoQty.getIRI().toString(),
+                added.get("rule").get("head").get(0).get("predicate_iri").asText());
+    }
+
+    @Test
+    void listSwrlBuiltInsReturnsGracefulMetadataWhenBridgeNotInstalled() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLOntology ont = om.createOntology(IRI.create("https://example.org/no-bridge-builtins"));
+        var mm = FakeModelManager.over(ont);
+        var stubEnv = new PluginDiscoveryService.PluginEnvironment(
+                "https://example.org/protege-plugins.repository",
+                "/opt/protege/plugins",
+                "/home/tester/.Protege/plugins");
+        PluginDiscoveryService discovery = new PluginDiscoveryService(
+                () -> fakeBundleContext(),
+                PluginBridgeRegistry.withDefaults(),
+                new OsgiBridgeInvoker(),
+                osgi -> osgi ? stubEnv : PluginDiscoveryService.PluginEnvironment.EMPTY);
+        OntologyAccess access = HeadlessAccess.over(mm);
+        ToolContext ctx = new ToolContext(access, new McpServerController(access));
+        ctx.setPluginDiscovery(discovery);
+
+        JsonNode res = parse(PluginBridgeTools.listSwrlBuiltIns(ctx, null, null, 200, 5_000));
+        assertFalse(res.get("bridge_available").asBoolean());
+        assertEquals("not_installed", res.get("bridge").get("status").asText());
+        assertEquals("/opt/protege/plugins", res.get("bridge").get("plugins_directory").asText());
+        assertTrue(res.get("standard_prefixes").has("swrlb"));
+        assertTrue(res.get("standard_prefixes").has("temporal"));
+        assertEquals(0, res.get("returned_count").asInt());
     }
 
     // ---- Stub SWRLAPI reflection targets for unit testing ----
@@ -346,14 +537,74 @@ class SwrlEnhancementsAndPluginBridgeTest {
             OWLDataFactory df = snapshot.getOWLOntologyManager().getOWLDataFactory();
             var person = df.getOWLClass(IRI.create(NS + "Person"));
             var adult = df.getOWLClass(IRI.create(NS + "Adult"));
+            var senior = df.getOWLClass(IRI.create(NS + "Senior"));
             var alice = df.getOWLNamedIndividual(IRI.create(NS + "alice"));
-            inferred = Set.of(
-                    df.getOWLClassAssertionAxiom(person, alice),
-                    df.getOWLClassAssertionAxiom(adult, alice));
+            for (var rule : snapshot.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE)) {
+                for (var atom : rule.getBody()) {
+                    if (atom instanceof org.semanticweb.owlapi.model.SWRLBuiltInAtom bi
+                            && bi.getPredicate().toString().endsWith("#date")
+                            && bi.getArguments().size() != 5) {
+                        throw new IllegalArgumentException("swrlb:date requires 5 arguments, got "
+                                + bi.getArguments().size());
+                    }
+                }
+            }
+            Set<OWLAxiom> out = new java.util.LinkedHashSet<>();
+            out.add(df.getOWLClassAssertionAxiom(person, alice));
+            out.add(df.getOWLClassAssertionAxiom(adult, alice));
+            boolean hasSeniorRule = snapshot.getAxioms(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE)
+                    .stream().anyMatch(r -> r.getHead().stream().anyMatch(
+                            a -> a instanceof org.semanticweb.owlapi.model.SWRLClassAtom c
+                                    && c.getPredicate().equals(senior)));
+            if (hasSeniorRule) {
+                out.add(df.getOWLClassAssertionAxiom(senior, alice));
+            }
+            inferred = Set.copyOf(out);
+        }
+
+        public Set<IRI> getSWRLBuiltInIRIs() {
+            return Set.of(
+                    IRI.create("http://www.w3.org/2003/11/swrlb#greaterThan"),
+                    IRI.create("http://www.w3.org/2003/11/swrlb#add"),
+                    IRI.create("http://www.w3.org/2003/11/swrlb#date"),
+                    IRI.create("http://swrl.stanford.edu/ontologies/built-ins/3.3/temporal.owl#add"),
+                    IRI.create("http://sqwrl.stanford.edu/ontologies/built-ins/3.4/sqwrl.owl#select"));
         }
 
         public Set<OWLAxiom> getInferredOWLAxioms() {
             return inferred;
+        }
+
+        public Set<OWLAxiom> getInjectedOWLAxioms() {
+            OWLDataFactory df = snapshot.getOWLOntologyManager().getOWLDataFactory();
+            var ind = df.getOWLNamedIndividual(IRI.create(NS + "generated_ind"));
+            return Set.of(df.getOWLDeclarationAxiom(ind));
+        }
+
+        public int getNumberOfImportedSWRLRules() {
+            return Math.max(1, snapshot.getAxiomCount(org.semanticweb.owlapi.model.AxiomType.SWRL_RULE));
+        }
+
+        public int getNumberOfAssertedOWLAxioms() {
+            return snapshot.getAxiomCount();
+        }
+    }
+
+    public static final class StubSqwrlQuery {
+        public String getQueryName() {
+            return "adults";
+        }
+
+        public boolean isActive() {
+            return true;
+        }
+
+        public String getComment() {
+            return "Lists adults";
+        }
+
+        public boolean hasSQWRLCollections() {
+            return true;
         }
     }
 
@@ -370,6 +621,10 @@ class SwrlEnhancementsAndPluginBridgeTest {
 
         public StubSqwrlResult runSQWRLQuery(String queryName) {
             return runSQWRLQuery(queryName, "");
+        }
+
+        public Set<StubSqwrlQuery> getSQWRLQueries() {
+            return Set.of(new StubSqwrlQuery());
         }
 
         public StubSqwrlResult runSQWRLQuery(String queryName, String queryText) {

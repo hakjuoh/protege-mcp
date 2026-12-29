@@ -24,9 +24,10 @@ public final class PluginBridgeToolSchemas {
     public static final String TOOL_LIST_PLUGINS = "list_plugins";
     public static final String TOOL_RUN_SWRL_RULES = "run_swrl_rules";
     public static final String TOOL_RUN_SQWRL_QUERY = "run_sqwrl_query";
+    public static final String TOOL_LIST_SWRL_BUILTINS = "list_swrl_builtins";
 
     public static final Set<String> NAMES = Set.of(
-            TOOL_LIST_PLUGINS, TOOL_RUN_SWRL_RULES, TOOL_RUN_SQWRL_QUERY);
+            TOOL_LIST_PLUGINS, TOOL_RUN_SWRL_RULES, TOOL_RUN_SQWRL_QUERY, TOOL_LIST_SWRL_BUILTINS);
 
     private static final List<String> BRIDGE_STATUSES = List.of(
             "available", "not_installed", "inactive", "incompatible", "osgi_unavailable");
@@ -42,15 +43,22 @@ public final class PluginBridgeToolSchemas {
                             + "along with probe status for every registered external plugin bridge "
                             + "(such as the SWRLTab bridge). Strictly read-only.";
             case TOOL_RUN_SWRL_RULES ->
-                    "Execute SWRL rules (including swrlb: built-ins) through an installed rule-engine "
-                            + "plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot. "
-                            + "Defaults to read-only preview (apply=false), mirroring SWRLTab's "
+                    "Execute SWRL rules (including swrlb: and extended built-ins) through an installed "
+                            + "rule-engine plugin bridge (such as SWRLTab / Drools) over an isolated ontology "
+                            + "snapshot. Defaults to read-only preview (apply=false), mirroring SWRLTab's "
                             + "'OWL+SWRL->Drools' + 'Run Drools' workflow without mutating the live ontology; "
-                            + "set apply=true to commit newly inferred axioms through Protégé's undoable write path.";
+                            + "pass draft_rules to trial-run candidate SWRL rules without adding them and "
+                            + "inspect the pure inference delta, or set apply=true (without draft_rules) to "
+                            + "commit newly inferred axioms through Protégé's undoable write path.";
             case TOOL_RUN_SQWRL_QUERY ->
                     "Execute a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin "
                             + "bridge (such as SWRLTab / Drools) over an isolated ontology snapshot, returning "
                             + "structured typed columns and rows. Strictly read-only.";
+            case TOOL_LIST_SWRL_BUILTINS ->
+                    "List SWRL and SQWRL built-in predicates supported by the installed rule-engine "
+                            + "plugin bridge (e.g. swrlb:, temporal:, sqwrl:, swrlm:, swrlx:, tbox:, abox:, "
+                            + "rbox:, plus any external built-in libraries registered in SWRLTab). "
+                            + "Strictly read-only.";
             default -> throw new IllegalArgumentException("Unknown plugin bridge tool: " + name);
         };
     }
@@ -61,6 +69,7 @@ public final class PluginBridgeToolSchemas {
             case TOOL_LIST_PLUGINS -> listPluginsInput();
             case TOOL_RUN_SWRL_RULES -> runSwrlRulesInput();
             case TOOL_RUN_SQWRL_QUERY -> runSqwrlQueryInput();
+            case TOOL_LIST_SWRL_BUILTINS -> listSwrlBuiltInsInput();
             default -> throw new IllegalArgumentException("Unknown plugin bridge tool: " + name);
         };
     }
@@ -71,6 +80,7 @@ public final class PluginBridgeToolSchemas {
             case TOOL_LIST_PLUGINS -> listPluginsOutput();
             case TOOL_RUN_SWRL_RULES -> runSwrlRulesOutput();
             case TOOL_RUN_SQWRL_QUERY -> runSqwrlQueryOutput();
+            case TOOL_LIST_SWRL_BUILTINS -> listSwrlBuiltInsOutput();
             default -> throw new IllegalArgumentException("Unknown plugin bridge tool: " + name);
         };
     }
@@ -96,6 +106,38 @@ public final class PluginBridgeToolSchemas {
                 "Maximum inferred axioms to return in the response lists (default 200)."));
         p.put("timeout_ms", integerWithDesc(100, 300_000,
                 "Execution timeout in milliseconds for the isolated rule engine run (default 120000)."));
+        p.put("draft_rules", array(stringWithDesc(1, 32_768,
+                "Candidate SWRL rule in text syntax to evaluate on the isolated snapshot without mutating the ontology."), 50));
+        p.put("strict", bool(
+                "When evaluating draft_rules, reject unrecognized IRIs or ambiguous names (default false)."));
+        p.put("owl2rl_mode", enumStringWithDesc(
+                List.of("default", "all", "none", "tables", "rules"),
+                "Control SWRLAPI's OWL 2 RL rule engine: 'default' (SWRLAPI defaults), 'all' (enable all supported rules), "
+                        + "'none' (disable OWL 2 RL so only pure SWRL rule inferences fire), 'tables' (enable only owl2rl_tables), "
+                        + "or 'rules' (enable only owl2rl_rules)."));
+        p.put("owl2rl_tables", array(stringWithDesc(1, 32,
+                "OWL 2 RL rule tables to enable when owl2rl_mode='tables' (e.g. RuleTable4..RuleTable9 or Table4..Table9)."), 16));
+        p.put("owl2rl_rules", array(stringWithDesc(1, 64,
+                "OWL 2 RL rule names to enable when owl2rl_mode='rules' (e.g. EQ_SYM, PRP_TRP, CAX_SCO)."), 128));
+        p.put("external_builtins_dir", stringWithDesc(1, 2048,
+                "Optional local directory containing custom external SWRL built-in JAR libraries loaded via loadExternalSWRLBuiltInLibraries(File)."));
+        return object(p, List.of());
+    }
+
+    private static Map<String, Object> listSwrlBuiltInsInput() {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("prefix", stringWithDesc(1, 64,
+                "Optional built-in library prefix filter (e.g. 'swrlb', 'temporal', 'sqwrl', 'swrlm', 'swrlx', 'tbox', 'abox', 'rbox')."));
+        p.put("query", stringWithDesc(1, 256,
+                "Optional case-insensitive substring filter matched against prefixed names and IRIs."));
+        p.put("limit", integerWithDesc(1, 1000,
+                "Maximum built-in entries to return (default 200)."));
+        p.put("timeout_ms", integerWithDesc(100, 300_000,
+                "Lookup timeout in milliseconds (default 30000)."));
+        p.put("external_builtins_dir", stringWithDesc(1, 2048,
+                "Optional local directory of custom external SWRL built-in JAR libraries to load before enumerating."));
+        p.put("include_owl2rl", bool(
+                "Also inspect SWRLAPI's OWL 2 RL engine tables and per-rule support/enabled status (default false)."));
         return object(p, List.of());
     }
 
@@ -113,6 +155,17 @@ public final class PluginBridgeToolSchemas {
                 "Maximum result rows to return (default 100)."));
         p.put("timeout_ms", integerWithDesc(100, 300_000,
                 "Execution timeout in milliseconds for the isolated SQWRL query (default 120000)."));
+        p.put("list_queries", bool(
+                "When true, list all named SQWRL queries present in the ontology instead of executing one (default false)."));
+        p.put("owl2rl_mode", enumStringWithDesc(
+                List.of("default", "all", "none", "tables", "rules"),
+                "Optional OWL 2 RL rule engine mode for the isolated SQWRL snapshot (default 'default')."));
+        p.put("owl2rl_tables", array(stringWithDesc(1, 32,
+                "OWL 2 RL rule tables to enable when owl2rl_mode='tables' (RuleTable4..RuleTable9)."), 16));
+        p.put("owl2rl_rules", array(stringWithDesc(1, 64,
+                "OWL 2 RL rule names to enable when owl2rl_mode='rules'."), 128));
+        p.put("external_builtins_dir", stringWithDesc(1, 2048,
+                "Optional local directory containing custom external SWRL built-in JAR libraries."));
         return object(p, List.of());
     }
 
@@ -165,6 +218,14 @@ public final class PluginBridgeToolSchemas {
         p.put("returned_count", integer(0, 1_000));
         p.put("truncated", boolType());
         p.put("inferred_axioms", array(axiomSchema, 1_000));
+        p.put("imported_rule_count", integer(0, 1_000_000));
+        p.put("injected_axiom_count", integer(0, 1_000_000));
+        p.put("injected_axioms", array(axiomSchema, 1_000));
+        p.put("owl2rl_enabled_rule_count", integer(0, 10_000));
+        p.put("owl2rl_total_rule_count", integer(0, 10_000));
+        p.put("draft_rule_count", integer(0, 1_000));
+        p.put("draft_delta_count", integer(0, 1_000_000));
+        p.put("draft_new_axioms", array(axiomSchema, 1_000));
         p.put("elapsed_ms", integer(0, 3_600_000));
         p.put("message", string(0, 4096));
         return object(p, List.of(
@@ -172,6 +233,61 @@ public final class PluginBridgeToolSchemas {
                 "applied_count", "rule_count", "total_inferred_count", "new_inferred_count",
                 "already_asserted_count", "returned_count", "truncated",
                 "inferred_axioms", "elapsed_ms", "message"));
+    }
+
+    private static Map<String, Object> listSwrlBuiltInsOutput() {
+        Map<String, Object> entryProps = new LinkedHashMap<>();
+        entryProps.put("prefixed_name", string(1, 512));
+        entryProps.put("iri", string(1, 4096));
+        entryProps.put("prefix", string(1, 128));
+        Map<String, Object> entrySchema = object(entryProps, List.of("prefixed_name", "iri", "prefix"));
+
+        Map<String, Object> countsSchema = new LinkedHashMap<>();
+        countsSchema.put("type", "object");
+        countsSchema.put("additionalProperties", integer(0, 100_000));
+
+        Map<String, Object> prefixesSchema = new LinkedHashMap<>();
+        prefixesSchema.put("type", "object");
+        prefixesSchema.put("additionalProperties", string(1, 2048));
+
+        Map<String, Object> owl2RlRuleProps = new LinkedHashMap<>();
+        owl2RlRuleProps.put("name", string(1, 64));
+        owl2RlRuleProps.put("status", string(1, 32));
+        owl2RlRuleProps.put("enabled", boolType());
+        Map<String, Object> owl2RlRuleSchema = object(owl2RlRuleProps, List.of("name", "status", "enabled"));
+
+        Map<String, Object> owl2RlTableProps = new LinkedHashMap<>();
+        owl2RlTableProps.put("table", string(1, 32));
+        owl2RlTableProps.put("rules", array(owl2RlRuleSchema, 128));
+        Map<String, Object> owl2RlTableSchema = object(owl2RlTableProps, List.of("table", "rules"));
+
+        Map<String, Object> owl2RlProps = new LinkedHashMap<>();
+        owl2RlProps.put("total_rules", integer(0, 10_000));
+        owl2RlProps.put("enabled_count", integer(0, 10_000));
+        owl2RlProps.put("switchable_count", integer(0, 10_000));
+        owl2RlProps.put("permanently_on_count", integer(0, 10_000));
+        owl2RlProps.put("unsupported_count", integer(0, 10_000));
+        owl2RlProps.put("tables", array(owl2RlTableSchema, 32));
+        Map<String, Object> owl2RlSchema = object(owl2RlProps, List.of(
+                "total_rules", "enabled_count", "switchable_count",
+                "permanently_on_count", "unsupported_count", "tables"));
+
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("bridge_available", boolType());
+        p.put("bridge", bridgeExecutionSchema());
+        p.put("total_count", integer(0, 100_000));
+        p.put("filtered_count", integer(0, 100_000));
+        p.put("returned_count", integer(0, 1_000));
+        p.put("truncated", boolType());
+        p.put("prefix_counts", countsSchema);
+        p.put("standard_prefixes", prefixesSchema);
+        p.put("built_ins", array(entrySchema, 1_000));
+        p.put("owl2rl", owl2RlSchema);
+        p.put("elapsed_ms", integer(0, 3_600_000));
+        p.put("message", string(0, 4096));
+        return object(p, List.of(
+                "bridge_available", "bridge", "total_count", "filtered_count", "returned_count",
+                "truncated", "prefix_counts", "standard_prefixes", "built_ins", "elapsed_ms", "message"));
     }
 
     private static Map<String, Object> runSqwrlQueryOutput() {
@@ -188,6 +304,14 @@ public final class PluginBridgeToolSchemas {
         rowProps.put("cells", array(cellSchema, 256));
         Map<String, Object> rowSchema = object(rowProps, List.of("cells"));
 
+        Map<String, Object> queryInfoProps = new LinkedHashMap<>();
+        queryInfoProps.put("name", string(0, 512));
+        queryInfoProps.put("active", boolType());
+        queryInfoProps.put("comment", string(0, 16_384));
+        queryInfoProps.put("has_collections", boolType());
+        Map<String, Object> queryInfoSchema = object(queryInfoProps,
+                List.of("name", "active", "comment", "has_collections"));
+
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("bridge_available", boolType());
         p.put("bridge", bridgeExecutionSchema());
@@ -198,6 +322,7 @@ public final class PluginBridgeToolSchemas {
         p.put("returned_rows", integer(0, 1_000));
         p.put("truncated", boolType());
         p.put("rows", array(rowSchema, 1_000));
+        p.put("available_queries", array(queryInfoSchema, 1_000));
         p.put("elapsed_ms", integer(0, 3_600_000));
         p.put("message", string(0, 4096));
         return object(p, List.of(
@@ -226,7 +351,7 @@ public final class PluginBridgeToolSchemas {
                 "capabilities", "mcp_tools", "detail"));
     }
 
-    private static Map<String, Object> bridgeExecutionSchema() {
+    static Map<String, Object> bridgeExecutionSchema() {
         Map<String, Object> b = new LinkedHashMap<>();
         b.put("bridge_id", string(1, 128));
         b.put("status", enumString(BRIDGE_STATUSES));
@@ -245,6 +370,14 @@ public final class PluginBridgeToolSchemas {
 
     private static Map<String, Object> enumString(List<String> values) {
         return Map.of("type", "string", "enum", values);
+    }
+
+    private static Map<String, Object> enumStringWithDesc(List<String> values, String description) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("type", "string");
+        m.put("enum", values);
+        m.put("description", description);
+        return m;
     }
 
     private static void requireName(String name) {

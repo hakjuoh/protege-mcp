@@ -32,6 +32,7 @@ import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.PluginBridgeToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.RefactorToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.RuleAuthoringToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TestSuiteAuthoringToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.UiContextToolSchemas;
@@ -170,6 +171,8 @@ public final class McpCatalog {
                 description = CrateToolSchemas.description(name);
             } else if (PluginBridgeToolSchemas.NAMES.contains(name)) {
                 description = PluginBridgeToolSchemas.description(name);
+            } else if (RuleAuthoringToolSchemas.NAMES.contains(name)) {
+                description = RuleAuthoringToolSchemas.description(name);
             }
             JsonNode schemaNode = required(node, "input_schema", path);
             requireObject(schemaNode, path + ".input_schema");
@@ -206,6 +209,8 @@ public final class McpCatalog {
                 schema = CrateToolSchemas.input(name);
             } else if (PluginBridgeToolSchemas.NAMES.contains(name)) {
                 schema = PluginBridgeToolSchemas.input(name);
+            } else if (RuleAuthoringToolSchemas.NAMES.contains(name)) {
+                schema = RuleAuthoringToolSchemas.input(name);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.openSuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -272,6 +277,10 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (PluginBridgeToolSchemas.NAMES.contains(name)) {
                 outputSchema = PluginBridgeToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (RuleAuthoringToolSchemas.NAMES.contains(name)) {
+                outputSchema = RuleAuthoringToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!UntypedOutputTools.liveTools().contains(name)) {

@@ -35,6 +35,8 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.util.mansyntax.ManchesterOWLSyntaxParser;
 
 import io.github.hakjuoh.protege_mcp.core.owl.EntityGrounding;
+import io.github.hakjuoh.protege_mcp.core.owl.EntityResolutionSupport;
+import io.github.hakjuoh.protege_mcp.core.owl.SwrlVocabulary;
 
 /**
  * Resolves textual references (display names or IRIs) to OWL entities / class expressions / data ranges,
@@ -117,15 +119,18 @@ public final class EntityResolver {
     }
 
     /** Well-known vocabulary prefixes resolved even when the active ontology has not registered them. */
-    private static final Map<String, String> WELL_KNOWN_PREFIXES = Map.of(
-            "dcterms", "http://purl.org/dc/terms/",
-            "dc", "http://purl.org/dc/elements/1.1/",
-            "skos", "http://www.w3.org/2004/02/skos/core#",
-            "foaf", "http://xmlns.com/foaf/0.1/",
-            "prov", "http://www.w3.org/ns/prov#",
-            "swrl", "http://www.w3.org/2003/11/swrl#",
-            "swrlb", "http://www.w3.org/2003/11/swrlb#",
-            "sqwrl", "http://sqwrl.stanford.edu/ontologies/built-ins/3.4/sqwrl.owl#");
+    private static final Map<String, String> WELL_KNOWN_PREFIXES = buildWellKnownPrefixes();
+
+    private static Map<String, String> buildWellKnownPrefixes() {
+        Map<String, String> map = new java.util.LinkedHashMap<>();
+        map.put("dcterms", "http://purl.org/dc/terms/");
+        map.put("dc", "http://purl.org/dc/elements/1.1/");
+        map.put("skos", "http://www.w3.org/2004/02/skos/core#");
+        map.put("foaf", "http://xmlns.com/foaf/0.1/");
+        map.put("prov", "http://www.w3.org/ns/prov#");
+        map.putAll(SwrlVocabulary.ALL_PREFIXES);
+        return Collections.unmodifiableMap(map);
+    }
 
     /** URI schemes that are real schemes (so "scheme:rest" can legitimately be an absolute IRI). */
     private static final Set<String> KNOWN_URI_SCHEMES = Set.of(
@@ -258,7 +263,23 @@ public final class EntityResolver {
             return byRendering;
         }
         OWLEntity e = finder.getOWLEntity(ref);
-        return e == null ? Collections.<OWLEntity>emptySet() : Collections.singleton(e);
+        if (e != null) {
+            return Collections.singleton(e);
+        }
+        // Fallback across imports closure by exact short form, rdfs:label, or skos:prefLabel so
+        // ontologies rendered by opaque IDs (e.g. OBO/BFO numeric IDs, UUID IRIs) can still be
+        // authored by human labels regardless of Protégé's active renderer preference — only when
+        // the label maps unambiguously to a single IRI (punned entities share one IRI; distinct
+        // colliding IRIs never pick an arbitrary winner).
+        if (iri == null && mm.getActiveOntology() != null) {
+            Set<OWLEntity> byLabel = EntityResolutionSupport.findByExactNameOrLabel(
+                    mm.getActiveOntology().getImportsClosure(), ref);
+            long distinctIris = byLabel.stream().map(OWLEntity::getIRI).distinct().count();
+            if (distinctIris == 1) {
+                return byLabel;
+            }
+        }
+        return Collections.<OWLEntity>emptySet();
     }
 
     private static <T extends OWLEntity> T resolve(OWLModelManager mm, String ref, Class<T> cls,

@@ -2533,7 +2533,7 @@
     },
     {
       "name": "list_rules",
-      "description": "List the SWRL rules (swrl:Imp axioms) in the active ontology as structured body/head atoms plus any rule annotations and a text rendering. Variable arguments are emitted as ?<absolute IRI> so a listed rule round-trips through add_rule unchanged. Set include_imports=true to include rules from the imports closure. Read-only.",
+      "description": "List the SWRL rules and SQWRL queries (swrl:Imp axioms) in the active ontology as structured body/head atoms plus rule metadata (name, comment, enabled, is_sqwrl_query, annotations) and a text rendering. Variable arguments are emitted as ?<absolute IRI> so a listed rule round-trips through add_rule unchanged. Set include_imports=true to include rules from the imports closure, or filter with kind='swrl'|'sqwrl'. Read-only.",
       "annotations": {
         "title": "List Rules",
         "readOnlyHint": true,
@@ -2547,6 +2547,15 @@
           "include_imports": {
             "type": "boolean",
             "description": "Include rules from imported ontologies too (default false)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "all",
+              "swrl",
+              "sqwrl"
+            ],
+            "description": "Filter by 'all' (default), 'swrl' (rules only), or 'sqwrl' (SQWRL queries only). Returned 'index' values remain in the full list_rules order."
           }
         },
         "additionalProperties": false
@@ -2720,8 +2729,89 @@
           "strict": {
             "type": "boolean",
             "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional rule name stored as rdfs:label (convenience alternative to annotations)."
+          },
+          "comment": {
+            "type": "string",
+            "description": "Optional rule description stored as rdfs:comment (convenience alternative to annotations)."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Optional SWRLTab swrla:isRuleEnabled flag (true/false)."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "When true, validate syntax, strict entity resolution, DL-safety, and (when SWRLTab is installed) preview isolated Drools firing delta without mutating the active ontology (default false)."
+          },
+          "execute_preview": {
+            "type": "boolean",
+            "description": "When dry_run=true and SWRLTab is installed, run isolated Drools evaluation to verify built-ins and preview inferred axiom delta (default true)."
+          },
+          "include_imports": {
+            "type": "boolean",
+            "description": "Include imported ontologies during dry_run execution preview (default true)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum preview axioms to return when dry_run=true (default 50)."
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Execution timeout in milliseconds for dry_run preview (default 120000)."
+          },
+          "use_swrlapi_parser": {
+            "type": "boolean",
+            "description": "Parse 'rule' text through SWRLTab's official SWRLParser (auto-enabled when 'rule' contains SQWRL collection operator '°')."
+          },
+          "owl2rl_mode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "all",
+              "none",
+              "tables",
+              "rules"
+            ],
+            "description": "OWL 2 RL rule engine mode for dry_run execution preview (default 'default')."
+          },
+          "owl2rl_tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "OWL 2 RL rule tables when owl2rl_mode='tables' (RuleTable4..RuleTable9)."
+          },
+          "owl2rl_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "OWL 2 RL rule names when owl2rl_mode='rules'."
+          },
+          "external_builtins_dir": {
+            "type": "string",
+            "description": "Optional local directory containing custom external SWRL built-in JAR libraries."
           }
         },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_rule",
+      "description": "Atomically update an existing SWRL rule's atoms and/or metadata (name, comment, enabled, annotations), with optional dry_run validation and isolated firing preview.",
+      "annotations": {
+        "title": "Update Rule",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
         "additionalProperties": false
       }
     },
@@ -5882,6 +5972,22 @@
       "description": "Execute a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot.",
       "annotations": {
         "title": "Run SQWRL Query",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_swrl_builtins",
+      "description": "List SWRL and SQWRL built-in predicates supported by the installed rule-engine plugin bridge.",
+      "annotations": {
+        "title": "List SWRL Built-Ins",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,

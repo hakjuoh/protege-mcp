@@ -49,28 +49,36 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 - **Related Tools:** `rename_entities`, `delete_entity`, `analyze_change_impact`, `commit_change_set`.
 
 #### `list_rules`
-- **When to Use:** Use to inspect existing rule-based logic and atom structures in the ontology.
-- **Related Tools:** `add_rule`, `remove_rule`, `validate_rules`, `run_reasoner`.
+- **When to Use:** Use to inspect existing rule-based logic, atom structures, and SWRLTab metadata (`name`, `comment`, `enabled`) in the ontology.
+- **Related Tools:** `add_rule`, `update_rule`, `remove_rule`, `validate_rules`, `run_swrl_rules`, `run_reasoner`.
 
 #### `add_rule`
-- **When to Use:** Use when domain logic requires Horn-clause rule deductions beyond standard OWL 2 DL axioms.
-- **Related Tools:** `list_rules`, `remove_rule`, `validate_rules`, `run_reasoner`.
+- **When to Use:** Use when domain logic requires Horn-clause rule deductions beyond standard OWL 2 DL axioms. Supports both SWRL text syntax (`rule`) and structured `body`/`head` atoms, convenience `name`/`comment`/`enabled` metadata, and `dry_run=true` for zero-mutation preflight validation and isolated Drools firing preview.
+- **Related Tools:** `list_rules`, `update_rule`, `remove_rule`, `list_swrl_builtins`, `validate_rules`, `run_swrl_rules`.
+
+#### `update_rule`
+- **When to Use:** Use to atomically revise an existing SWRL rule's atoms and/or metadata (`name`, `comment`, `enabled`, `annotations`) in a single undoable transaction, with optional `dry_run=true` validation and inference diff preview.
+- **Related Tools:** `list_rules`, `add_rule`, `remove_rule`, `run_swrl_rules`, `undo_change`.
 
 #### `remove_rule`
-- **When to Use:** Use when deleting or replacing invalid or obsolete SWRL rules.
-- **Related Tools:** `list_rules`, `add_rule`, `validate_rules`.
+- **When to Use:** Use when deleting invalid or obsolete SWRL rules.
+- **Related Tools:** `list_rules`, `add_rule`, `update_rule`, `validate_rules`.
 
 #### `validate_rules`
-- **When to Use:** Use before adding SWRL rules to prevent reasoner crashes or ignored rule executions.
-- **Related Tools:** `list_rules`, `add_rule`, `get_reasoner_capabilities`, `run_reasoner`, `run_swrl_rules`.
+- **When to Use:** Use to validate existing SWRL rules against the exact selected reasoner profile to prevent reasoner crashes or ignored rule executions.
+- **Related Tools:** `list_rules`, `add_rule`, `update_rule`, `get_reasoner_capabilities`, `run_reasoner`, `run_swrl_rules`.
+
+#### `list_swrl_builtins`
+- **When to Use:** Use when authoring SWRL rules or SQWRL queries to inspect exact built-in names supported by the installed rule-engine plugin bridge (`swrlb:`, `temporal:`, `sqwrl:`, `swrlm:`, `swrlx:`, `tbox:`, `abox:`, `rbox:`).
+- **Related Tools:** `list_plugins`, `add_rule`, `update_rule`, `run_swrl_rules`, `run_sqwrl_query`.
 
 #### `run_swrl_rules`
-- **When to Use:** Use when an installed rule-engine plugin (such as SWRLTab / Drools) is available and you want to preview or apply SWRL rule inferences (including `swrlb:` built-ins) over an isolated snapshot.
-- **Related Tools:** `list_plugins`, `list_rules`, `validate_rules`, `run_sqwrl_query`, `run_reasoner`.
+- **When to Use:** Use when an installed rule-engine plugin (such as SWRLTab / Drools) is available and you want to preview or apply SWRL rule inferences (including `swrlb:` and extended built-ins) over an isolated snapshot, or trial-run candidate `draft_rules` to inspect their pure inference delta.
+- **Related Tools:** `list_plugins`, `list_swrl_builtins`, `list_rules`, `add_rule`, `update_rule`, `validate_rules`, `run_sqwrl_query`.
 
 #### `run_sqwrl_query`
 - **When to Use:** Use when an installed SQWRL-capable plugin (such as SWRLTab / Drools) is available and you want to execute named or ad-hoc SQWRL queries over an isolated snapshot.
-- **Related Tools:** `list_plugins`, `run_swrl_rules`, `list_rules`, `sparql_query`.
+- **Related Tools:** `list_plugins`, `list_swrl_builtins`, `run_swrl_rules`, `list_rules`, `sparql_query`.
 
 #### `apply_changes`
 - **When to Use:** Use when applying reviewed axiom additions/removals directly to the live ontology as one undoable transaction with optional post-apply verification and rollback.

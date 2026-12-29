@@ -161,6 +161,16 @@ public final class RuleValidationService {
         }
     }
 
+    /** Snapshot an explicit list of candidate/draft SWRL rules without mutating any ontology. */
+    public static RuleSnapshot snapshotRules(Collection<SWRLRule> rules, String sourceLabel) {
+        if (rules == null) throw new IllegalArgumentException("rules are required");
+        List<SWRLRule> copy = List.copyOf(rules);
+        requireWithin("rule_occurrences", copy.size(), MAX_RULE_OCCURRENCES);
+        String coord = (sourceLabel == null || sourceLabel.isBlank()) ? "draft" : sourceLabel.trim();
+        return new RuleSnapshot(List.of(new SnapshotSource(coord, true, copy)),
+                copy.size(), "draft_rules");
+    }
+
     /** Copy ontology identifiers and immutable rule axioms under small count bounds. */
     public static RuleSnapshot snapshot(Collection<OWLOntology> ontologies) {
         return snapshot(ontologies, "explicit_sources");

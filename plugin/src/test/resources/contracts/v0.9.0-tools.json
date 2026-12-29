@@ -25930,7 +25930,7 @@
       "readOnlyHint" : true,
       "title" : "List Rules"
     },
-    "description" : "List the SWRL rules (swrl:Imp axioms) in the active ontology as structured body/head atoms plus any rule annotations and a text rendering. Variable arguments are emitted as ?<absolute IRI> so a listed rule round-trips through add_rule unchanged. Set include_imports=true to include rules from the imports closure. Read-only.",
+    "description" : "List the SWRL rules and SQWRL queries (swrl:Imp axioms) in the active ontology as structured body/head atoms plus rule metadata (name, comment, enabled, is_sqwrl_query, annotations) and a text rendering. Variable arguments are emitted as ?<absolute IRI> so a listed rule round-trips through add_rule unchanged. Set include_imports=true to include rules from the imports closure, or filter with kind='swrl'|'sqwrl'. Read-only.",
     "documented_result_fields" : [ "count", "rules" ],
     "icons" : null,
     "input_schema" : {
@@ -25939,6 +25939,11 @@
         "include_imports" : {
           "description" : "Include rules from imported ontologies too (default false).",
           "type" : "boolean"
+        },
+        "kind" : {
+          "description" : "Filter by 'all' (default), 'swrl' (rules only), or 'sqwrl' (SQWRL queries only). Returned 'index' values remain in the full list_rules order.",
+          "enum" : [ "all", "swrl", "sqwrl" ],
+          "type" : "string"
         }
       },
       "type" : "object"
@@ -26032,7 +26037,7 @@
       "title" : "Add Rule"
     },
     "description" : "Add a SWRL rule (swrl:Imp) to the active ontology from either SWRL text syntax ('rule', e.g. \"Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)\") or structured body and head atoms. Each structured atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; data_range {predicate|range, arg1|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
-    "documented_result_fields" : [ "added", "already_present", "rule" ],
+    "documented_result_fields" : [ "added", "already_present", "rule", "dry_run", "validation", "execution_preview" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -26124,6 +26129,26 @@
           },
           "type" : "array"
         },
+        "comment" : {
+          "description" : "Optional rule description stored as rdfs:comment (convenience alternative to annotations).",
+          "type" : "string"
+        },
+        "dry_run" : {
+          "description" : "When true, validate syntax, strict entity resolution, DL-safety, and (when SWRLTab is installed) preview isolated Drools firing delta without mutating the active ontology (default false).",
+          "type" : "boolean"
+        },
+        "enabled" : {
+          "description" : "Optional SWRLTab swrla:isRuleEnabled flag (true/false).",
+          "type" : "boolean"
+        },
+        "execute_preview" : {
+          "description" : "When dry_run=true and SWRLTab is installed, run isolated Drools evaluation to verify built-ins and preview inferred axiom delta (default true).",
+          "type" : "boolean"
+        },
+        "external_builtins_dir" : {
+          "description" : "Optional local directory containing custom external SWRL built-in JAR libraries.",
+          "type" : "string"
+        },
         "head" : {
           "description" : "Head atoms (the rule's conclusion; at least one).",
           "items" : {
@@ -26181,12 +26206,51 @@
           },
           "type" : "array"
         },
+        "include_imports" : {
+          "description" : "Include imported ontologies during dry_run execution preview (default true).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Maximum preview axioms to return when dry_run=true (default 50).",
+          "type" : "integer"
+        },
+        "name" : {
+          "description" : "Optional rule name stored as rdfs:label (convenience alternative to annotations).",
+          "type" : "string"
+        },
+        "owl2rl_mode" : {
+          "description" : "OWL 2 RL rule engine mode for dry_run execution preview (default 'default').",
+          "enum" : [ "default", "all", "none", "tables", "rules" ],
+          "type" : "string"
+        },
+        "owl2rl_rules" : {
+          "description" : "OWL 2 RL rule names when owl2rl_mode='rules'.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "owl2rl_tables" : {
+          "description" : "OWL 2 RL rule tables when owl2rl_mode='tables' (RuleTable4..RuleTable9).",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
         "rule" : {
           "description" : "SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\". Alternative to structured 'body'/'head'.",
           "type" : "string"
         },
         "strict" : {
           "description" : "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false.",
+          "type" : "boolean"
+        },
+        "timeout_ms" : {
+          "description" : "Execution timeout in milliseconds for dry_run preview (default 120000).",
+          "type" : "integer"
+        },
+        "use_swrlapi_parser" : {
+          "description" : "Parse 'rule' text through SWRLTab's official SWRLParser (auto-enabled when 'rule' contains SQWRL collection operator '°').",
           "type" : "boolean"
         },
         "variable_namespace" : {
@@ -26240,6 +26304,3109 @@
       "anyOf" : [ {
         "additionalProperties" : true,
         "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:curate" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Update Rule"
+    },
+    "description" : "Atomically update an existing SWRL rule's body/head and/or metadata (rdfs:label via 'name', rdfs:comment via 'comment', swrla:isRuleEnabled via 'enabled', or full 'annotations') in a single undoable transaction. Identify the target rule by 'index', 'label', or 'match_rule'. Omit 'rule' and 'body'/'head' to update only metadata (such as toggling enabled=true/false). Pass dry_run=true to validate syntax, strict entity resolution, DL-safety, and (when SWRLTab is installed) preview the isolated inference diff without mutating the active ontology.",
+    "documented_result_fields" : [ "dry_run", "updated", "unchanged", "previous_rule", "rule", "new_entities", "validation", "execution_preview", "message" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "annotations" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "datatype" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "lang" : {
+                "anyOf" : [ {
+                  "maxLength" : 64,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "property" : {
+                "description" : "Annotation property IRI, CURIE, or label.",
+                "maxLength" : 1024,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "value" : {
+                "description" : "Literal value of the annotation.",
+                "maxLength" : 32768,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "value_iri" : {
+                "description" : "IRI value of the annotation (alternative to value).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "property" ],
+            "type" : "object"
+          },
+          "maxItems" : 128,
+          "type" : "array"
+        },
+        "body" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "arg1" : {
+                "description" : "First argument (?variable or individual/literal).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "arg2" : {
+                "description" : "Second argument (?variable, individual, or literal).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "args" : {
+                "items" : {
+                  "description" : "A ?variable, plain literal string, or {value, datatype|lang} object."
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "builtin" : {
+                "description" : "Built-in IRI or CURIE (e.g. swrlb:greaterThan, temporal:before).",
+                "maxLength" : 1024,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "datatype" : {
+                "description" : "Optional datatype IRI/CURIE for literal value.",
+                "maxLength" : 1024,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lang" : {
+                "description" : "Optional language tag for literal value.",
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate" : {
+                "description" : "Predicate IRI, CURIE, label/name, or Manchester expression.",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate_iri" : {
+                "description" : "Full IRI of the predicate (preferred when present).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "range" : {
+                "description" : "Alias for predicate on data_range atoms (e.g. \"xsd:integer[>= 18]\").",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "type" : {
+                "description" : "class | object_property | data_property | data_range | same_as | different_from | builtin",
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "value" : {
+                "description" : "Literal value for data_property/data_range atoms.",
+                "maxLength" : 16384,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "type" ],
+            "type" : "object"
+          },
+          "maxItems" : 256,
+          "type" : "array"
+        },
+        "comment" : {
+          "description" : "New rule comment stored as rdfs:comment (replaces any existing rdfs:comment on the rule).",
+          "maxLength" : 16384,
+          "minLength" : 0,
+          "type" : "string"
+        },
+        "dry_run" : {
+          "description" : "When true, do not mutate the active ontology; validate the updated rule and optionally preview its isolated inference delta via SWRLTab (default false).",
+          "type" : "boolean"
+        },
+        "enabled" : {
+          "description" : "Set SWRLTab's swrla:isRuleEnabled flag (true/false) on the updated rule.",
+          "type" : "boolean"
+        },
+        "execute_preview" : {
+          "description" : "When dry_run=true and SWRLTab is installed, run isolated Drools evaluation to verify built-ins and preview the inference diff (default true).",
+          "type" : "boolean"
+        },
+        "external_builtins_dir" : {
+          "description" : "Optional local directory containing custom external SWRL built-in JAR libraries.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "head" : {
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "arg1" : {
+                "description" : "First argument (?variable or individual/literal).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "arg2" : {
+                "description" : "Second argument (?variable, individual, or literal).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "args" : {
+                "items" : {
+                  "description" : "A ?variable, plain literal string, or {value, datatype|lang} object."
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "builtin" : {
+                "description" : "Built-in IRI or CURIE (e.g. swrlb:greaterThan, temporal:before).",
+                "maxLength" : 1024,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "datatype" : {
+                "description" : "Optional datatype IRI/CURIE for literal value.",
+                "maxLength" : 1024,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "lang" : {
+                "description" : "Optional language tag for literal value.",
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate" : {
+                "description" : "Predicate IRI, CURIE, label/name, or Manchester expression.",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "predicate_iri" : {
+                "description" : "Full IRI of the predicate (preferred when present).",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "range" : {
+                "description" : "Alias for predicate on data_range atoms (e.g. \"xsd:integer[>= 18]\").",
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "type" : {
+                "description" : "class | object_property | data_property | data_range | same_as | different_from | builtin",
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "value" : {
+                "description" : "Literal value for data_property/data_range atoms.",
+                "maxLength" : 16384,
+                "minLength" : 0,
+                "type" : "string"
+              }
+            },
+            "required" : [ "type" ],
+            "type" : "object"
+          },
+          "maxItems" : 256,
+          "type" : "array"
+        },
+        "include_imports" : {
+          "description" : "Include imported ontologies when running dry_run execution preview (default true).",
+          "type" : "boolean"
+        },
+        "index" : {
+          "description" : "Target rule index from list_rules (without include_imports).",
+          "maximum" : 100000,
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "label" : {
+          "description" : "Target rule rdfs:label to match. Combine with 'index' to verify both match.",
+          "maxLength" : 1024,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "limit" : {
+          "description" : "Maximum preview axioms to return when dry_run=true (default 50).",
+          "maximum" : 1000,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "match_rule" : {
+          "description" : "Exact existing SWRL rule text syntax to identify the target rule.",
+          "maxLength" : 32768,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "name" : {
+          "description" : "New rule name stored as rdfs:label (replaces any existing rdfs:label on the rule).",
+          "maxLength" : 1024,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "owl2rl_mode" : {
+          "description" : "OWL 2 RL rule engine mode for dry_run execution preview (default 'default').",
+          "enum" : [ "default", "all", "none", "tables", "rules" ],
+          "type" : "string"
+        },
+        "owl2rl_rules" : {
+          "items" : {
+            "description" : "OWL 2 RL rule names when owl2rl_mode='rules'.",
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 128,
+          "type" : "array"
+        },
+        "owl2rl_tables" : {
+          "items" : {
+            "description" : "OWL 2 RL rule tables when owl2rl_mode='tables' (RuleTable4..RuleTable9).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "rule" : {
+          "description" : "Replacement SWRL rule in text syntax (alternative to structured 'body'/'head'). Omit along with 'body'/'head' to keep the existing atoms and update metadata only.",
+          "maxLength" : 32768,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "strict" : {
+          "description" : "When true, reject unrecognized IRIs or ambiguous display names instead of minting new entities (default false).",
+          "type" : "boolean"
+        },
+        "timeout_ms" : {
+          "description" : "Execution timeout in milliseconds for dry_run preview (default 120000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        },
+        "use_swrlapi_parser" : {
+          "description" : "Parse 'rule' text through SWRLTab's official SWRLParser (auto-enabled when 'rule' contains SQWRL collection operator '°').",
+          "type" : "boolean"
+        },
+        "variable_namespace" : {
+          "description" : "Namespace for ?name variables when replacing atoms (default urn:swrl:var#).",
+          "maxLength" : 1024,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "execution_preview" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "bridge" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "api_calls" : {
+                    "items" : {
+                      "maxLength" : 512,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "maxItems" : 64,
+                    "type" : "array"
+                  },
+                  "bridge_id" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "bundle_state" : {
+                    "anyOf" : [ {
+                      "maxLength" : 32,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "bundle_symbolic_name" : {
+                    "anyOf" : [ {
+                      "maxLength" : 512,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "bundle_version" : {
+                    "anyOf" : [ {
+                      "maxLength" : 128,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "detail" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "engine_name" : {
+                    "anyOf" : [ {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "plugin_registry_url" : {
+                    "anyOf" : [ {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "plugins_directory" : {
+                    "anyOf" : [ {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "status" : {
+                    "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                    "type" : "string"
+                  },
+                  "target_plugin" : {
+                    "anyOf" : [ {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "user_plugins_directory" : {
+                    "anyOf" : [ {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  }
+                },
+                "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+                "type" : "object"
+              },
+              "bridge_available" : {
+                "type" : "boolean"
+              },
+              "draft_delta_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "draft_new_axioms" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "already_asserted" : {
+                      "type" : "boolean"
+                    },
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "rendering", "already_asserted" ],
+                  "type" : "object"
+                },
+                "maxItems" : 1000,
+                "type" : "array"
+              },
+              "elapsed_ms" : {
+                "maximum" : 3600000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "engine_error" : {
+                "anyOf" : [ {
+                  "maxLength" : 8192,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "engine_valid" : {
+                "type" : "boolean"
+              },
+              "executed" : {
+                "type" : "boolean"
+              },
+              "imported_rule_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "injected_axiom_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "injected_axioms" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "already_asserted" : {
+                      "type" : "boolean"
+                    },
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "rendering", "already_asserted" ],
+                  "type" : "object"
+                },
+                "maxItems" : 1000,
+                "type" : "array"
+              },
+              "message" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "owl2rl_enabled_rule_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "owl2rl_total_rule_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "returned_count" : {
+                "maximum" : 1000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_inferred_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "truncated" : {
+                "type" : "boolean"
+              }
+            },
+            "required" : [ "bridge_available", "executed", "message" ],
+            "type" : "object"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "new_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "display" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "iri", "display", "type" ],
+              "type" : "object"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "previous_rule" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotations" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 1024,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "property_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "value_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "property_iri" ],
+                  "type" : "object"
+                },
+                "maxItems" : 256,
+                "type" : "array"
+              },
+              "body" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "comment" : {
+                "maxLength" : 32768,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "enabled" : {
+                "type" : "boolean"
+              },
+              "head" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "index" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "is_sqwrl_query" : {
+                "type" : "boolean"
+              },
+              "name" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "rendering" : {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "variables" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              }
+            },
+            "required" : [ "body", "head", "variables", "enabled", "rendering" ],
+            "type" : "object"
+          },
+          "rule" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotations" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 1024,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "property_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "value_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "property_iri" ],
+                  "type" : "object"
+                },
+                "maxItems" : 256,
+                "type" : "array"
+              },
+              "body" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "comment" : {
+                "maxLength" : 32768,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "enabled" : {
+                "type" : "boolean"
+              },
+              "head" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "index" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "is_sqwrl_query" : {
+                "type" : "boolean"
+              },
+              "name" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "rendering" : {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "variables" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              }
+            },
+            "required" : [ "body", "head", "variables", "enabled", "rendering" ],
+            "type" : "object"
+          },
+          "unchanged" : {
+            "type" : "boolean"
+          },
+          "updated" : {
+            "type" : "boolean"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "canonical_utf8_bytes" : {
+                "maximum" : 2000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "capture_limits" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "atoms_per_rule" : {
+                    "maximum" : 512,
+                    "minimum" : 512,
+                    "type" : "integer"
+                  },
+                  "canonical_object_characters" : {
+                    "maximum" : 262144,
+                    "minimum" : 262144,
+                    "type" : "integer"
+                  },
+                  "canonical_object_depth" : {
+                    "maximum" : 128,
+                    "minimum" : 128,
+                    "type" : "integer"
+                  },
+                  "canonical_object_nodes" : {
+                    "maximum" : 4096,
+                    "minimum" : 4096,
+                    "type" : "integer"
+                  },
+                  "canonical_utf8_bytes" : {
+                    "maximum" : 2000000,
+                    "minimum" : 2000000,
+                    "type" : "integer"
+                  },
+                  "capture_millis" : {
+                    "maximum" : 10000,
+                    "minimum" : 10000,
+                    "type" : "integer"
+                  },
+                  "rule_annotations" : {
+                    "maximum" : 256,
+                    "minimum" : 256,
+                    "type" : "integer"
+                  },
+                  "rule_occurrences" : {
+                    "maximum" : 2000,
+                    "minimum" : 2000,
+                    "type" : "integer"
+                  },
+                  "source_identifier_characters" : {
+                    "maximum" : 4096,
+                    "minimum" : 4096,
+                    "type" : "integer"
+                  },
+                  "source_ontologies" : {
+                    "maximum" : 128,
+                    "minimum" : 128,
+                    "type" : "integer"
+                  },
+                  "total_arguments" : {
+                    "maximum" : 100000,
+                    "minimum" : 100000,
+                    "type" : "integer"
+                  },
+                  "total_atoms" : {
+                    "maximum" : 20000,
+                    "minimum" : 20000,
+                    "type" : "integer"
+                  },
+                  "unique_rules" : {
+                    "maximum" : 2000,
+                    "minimum" : 2000,
+                    "type" : "integer"
+                  }
+                },
+                "required" : [ "source_ontologies", "source_identifier_characters", "rule_occurrences", "unique_rules", "atoms_per_rule", "total_atoms", "total_arguments", "rule_annotations", "canonical_object_characters", "canonical_object_nodes", "canonical_object_depth", "canonical_utf8_bytes", "capture_millis" ],
+                "type" : "object"
+              },
+              "compatible" : {
+                "type" : "boolean"
+              },
+              "coverage_complete" : {
+                "type" : "boolean"
+              },
+              "executed_rules" : {
+                "const" : false,
+                "type" : "boolean"
+              },
+              "fingerprint_stability" : {
+                "enum" : [ "cross_restart", "session_only" ],
+                "type" : "string"
+              },
+              "fingerprint_warnings" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 4,
+                "type" : "array"
+              },
+              "incompatible_rule_count" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "incompatible_rule_summaries" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "finding_codes" : {
+                      "items" : {
+                        "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+                        "type" : "string"
+                      },
+                      "maxItems" : 16,
+                      "type" : "array"
+                    },
+                    "finding_count" : {
+                      "maximum" : 515,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "incompatible_predicates" : {
+                      "items" : {
+                        "maxLength" : 128,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 2,
+                      "type" : "array"
+                    },
+                    "rule_id" : {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    },
+                    "source_ontology_count" : {
+                      "maximum" : 128,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "status" : {
+                      "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "rule_id", "status", "source_ontology_count", "finding_count", "finding_codes", "incompatible_predicates" ],
+                  "type" : "object"
+                },
+                "maxItems" : 2000,
+                "type" : "array"
+              },
+              "next_offset" : {
+                "maximum" : 2000,
+                "minimum" : 1,
+                "type" : "integer"
+              },
+              "offset" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "parsed_argument_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "parsed_atom_count" : {
+                "maximum" : 20000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "parsed_every_atom" : {
+                "const" : true,
+                "type" : "boolean"
+              },
+              "profile_status" : {
+                "enum" : [ "reviewed", "unknown" ],
+                "type" : "string"
+              },
+              "reasoner_identity" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "buffering_mode" : {
+                    "enum" : [ "buffering", "non_buffering" ],
+                    "type" : "string"
+                  },
+                  "configuration_binary_digest" : {
+                    "anyOf" : [ {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    }, {
+                      "const" : "unknown",
+                      "type" : "string"
+                    } ]
+                  },
+                  "configuration_class" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "configuration_digest" : {
+                    "pattern" : "^sha256:[0-9a-f]{64}$",
+                    "type" : "string"
+                  },
+                  "configuration_profile" : {
+                    "enum" : [ "owlapi_standard", "factory_default", "custom", "unrecognized" ],
+                    "type" : "string"
+                  },
+                  "configuration_source" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "factory_binary_digest" : {
+                    "anyOf" : [ {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    }, {
+                      "const" : "unknown",
+                      "type" : "string"
+                    } ]
+                  },
+                  "factory_class" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "factory_id" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "fresh_entity_policy" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "implementation_version" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "individual_node_set_policy" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "profile_key" : {
+                    "pattern" : "^sha256:[0-9a-f]{64}$",
+                    "type" : "string"
+                  },
+                  "progress_monitor_class" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "reasoner_name" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "reviewed_code_class_count" : {
+                    "maximum" : 6000,
+                    "minimum" : 0,
+                    "type" : "integer"
+                  },
+                  "reviewed_code_digest" : {
+                    "anyOf" : [ {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    }, {
+                      "const" : "unknown",
+                      "type" : "string"
+                    } ]
+                  },
+                  "reviewed_code_scopes" : {
+                    "items" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "maxItems" : 16,
+                    "minItems" : 0,
+                    "type" : "array",
+                    "uniqueItems" : true
+                  },
+                  "semantic_configuration_digest" : {
+                    "pattern" : "^sha256:[0-9a-f]{64}$",
+                    "type" : "string"
+                  },
+                  "timeout_ms" : {
+                    "maximum" : 9223372036854775807,
+                    "minimum" : -2,
+                    "type" : "integer"
+                  }
+                },
+                "required" : [ "factory_id", "factory_class", "factory_binary_digest", "reviewed_code_digest", "reviewed_code_scopes", "reviewed_code_class_count", "reasoner_name", "implementation_version", "configuration_class", "configuration_binary_digest", "configuration_profile", "configuration_digest", "semantic_configuration_digest", "timeout_ms", "progress_monitor_class", "fresh_entity_policy", "individual_node_set_policy", "buffering_mode", "configuration_source", "profile_key" ],
+                "type" : "object"
+              },
+              "returned" : {
+                "maximum" : 10,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "rule_occurrence_count" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "rules" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "atom_count" : {
+                      "maximum" : 512,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "atoms" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "argument_count" : {
+                            "maximum" : 100000,
+                            "minimum" : 0,
+                            "type" : "integer"
+                          },
+                          "arguments" : {
+                            "items" : {
+                              "maxLength" : 512,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "maxItems" : 8,
+                            "type" : "array"
+                          },
+                          "arguments_truncated" : {
+                            "type" : "boolean"
+                          },
+                          "index" : {
+                            "maximum" : 511,
+                            "minimum" : 0,
+                            "type" : "integer"
+                          },
+                          "position" : {
+                            "enum" : [ "body", "head" ],
+                            "type" : "string"
+                          },
+                          "predicate" : {
+                            "maxLength" : 512,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "status" : {
+                            "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                            "type" : "string"
+                          },
+                          "type" : {
+                            "enum" : [ "class", "object_property", "data_property", "data_range", "same_individual", "different_individuals", "built_in", "unknown" ],
+                            "type" : "string"
+                          },
+                          "variable_count" : {
+                            "maximum" : 100000,
+                            "minimum" : 0,
+                            "type" : "integer"
+                          },
+                          "variables" : {
+                            "items" : {
+                              "maxLength" : 512,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "maxItems" : 8,
+                            "type" : "array"
+                          },
+                          "variables_truncated" : {
+                            "type" : "boolean"
+                          }
+                        },
+                        "required" : [ "position", "index", "type", "predicate", "status", "argument_count", "arguments_truncated", "arguments", "variable_count", "variables_truncated", "variables" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "atoms_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "body_variable_criterion" : {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "body_variable_safe" : {
+                      "type" : "boolean"
+                    },
+                    "dl_safety_basis" : {
+                      "enum" : [ "reasoner_profile_engine_semantics" ],
+                      "type" : "string"
+                    },
+                    "dl_safety_note" : {
+                      "maxLength" : 512,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "dl_safety_status" : {
+                      "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                      "type" : "string"
+                    },
+                    "finding_count" : {
+                      "maximum" : 515,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "findings" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "code" : {
+                            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+                            "type" : "string"
+                          },
+                          "message" : {
+                            "maxLength" : 512,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "severity" : {
+                            "enum" : [ "error", "warning" ],
+                            "type" : "string"
+                          }
+                        },
+                        "required" : [ "severity", "code", "message" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "findings_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "fingerprint_stability" : {
+                      "enum" : [ "cross_restart", "session_only" ],
+                      "type" : "string"
+                    },
+                    "missing_body_variable_count" : {
+                      "maximum" : 100000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "missing_body_variables" : {
+                      "items" : {
+                        "maxLength" : 512,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 8,
+                      "type" : "array"
+                    },
+                    "missing_body_variables_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "rule_id" : {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    },
+                    "source_ontologies" : {
+                      "items" : {
+                        "maxLength" : 512,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "source_ontology_count" : {
+                      "maximum" : 128,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "sources_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "status" : {
+                      "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                      "type" : "string"
+                    },
+                    "variable_count" : {
+                      "maximum" : 100000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    }
+                  },
+                  "required" : [ "rule_id", "fingerprint_stability", "source_ontology_count", "sources_truncated", "source_ontologies", "status", "dl_safety_status", "dl_safety_basis", "dl_safety_note", "body_variable_safe", "body_variable_criterion", "missing_body_variable_count", "missing_body_variables_truncated", "missing_body_variables", "variable_count", "atom_count", "atoms_truncated", "finding_count", "findings_truncated", "atoms", "findings" ],
+                  "type" : "object"
+                },
+                "maxItems" : 10,
+                "type" : "array"
+              },
+              "snapshot_fingerprint" : {
+                "pattern" : "^sha256:[0-9a-f]{64}$",
+                "type" : "string"
+              },
+              "source_ontology_count" : {
+                "maximum" : 128,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "supported_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unknown_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unsupported_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "untested_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "vocabulary_version" : {
+                "const" : "reasoner-capabilities-0.8.0",
+                "type" : "string"
+              }
+            },
+            "required" : [ "vocabulary_version", "profile_status", "reasoner_identity", "snapshot_fingerprint", "fingerprint_stability", "fingerprint_warnings", "executed_rules", "parsed_every_atom", "compatible", "coverage_complete", "total_rules", "supported_rules", "unsupported_rules", "unknown_rules", "untested_rules", "incompatible_rule_count", "incompatible_rule_summaries", "source_ontology_count", "rule_occurrence_count", "parsed_atom_count", "parsed_argument_count", "canonical_utf8_bytes", "capture_limits", "offset", "returned", "rules" ],
+            "type" : "object"
+          }
+        },
+        "required" : [ "dry_run", "updated", "unchanged", "previous_rule", "rule", "message" ],
+        "type" : "object"
+      }
+    },
+    "name" : "update_rule",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "execution_preview" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "bridge" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "api_calls" : {
+                    "items" : {
+                      "maxLength" : 512,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "maxItems" : 64,
+                    "type" : "array"
+                  },
+                  "bridge_id" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "bundle_state" : {
+                    "anyOf" : [ {
+                      "maxLength" : 32,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "bundle_symbolic_name" : {
+                    "anyOf" : [ {
+                      "maxLength" : 512,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "bundle_version" : {
+                    "anyOf" : [ {
+                      "maxLength" : 128,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "detail" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "engine_name" : {
+                    "anyOf" : [ {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "plugin_registry_url" : {
+                    "anyOf" : [ {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "plugins_directory" : {
+                    "anyOf" : [ {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "status" : {
+                    "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                    "type" : "string"
+                  },
+                  "target_plugin" : {
+                    "anyOf" : [ {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "user_plugins_directory" : {
+                    "anyOf" : [ {
+                      "maxLength" : 2048,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  }
+                },
+                "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+                "type" : "object"
+              },
+              "bridge_available" : {
+                "type" : "boolean"
+              },
+              "draft_delta_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "draft_new_axioms" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "already_asserted" : {
+                      "type" : "boolean"
+                    },
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "rendering", "already_asserted" ],
+                  "type" : "object"
+                },
+                "maxItems" : 1000,
+                "type" : "array"
+              },
+              "elapsed_ms" : {
+                "maximum" : 3600000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "engine_error" : {
+                "anyOf" : [ {
+                  "maxLength" : 8192,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "engine_valid" : {
+                "type" : "boolean"
+              },
+              "executed" : {
+                "type" : "boolean"
+              },
+              "imported_rule_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "injected_axiom_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "injected_axioms" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "already_asserted" : {
+                      "type" : "boolean"
+                    },
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 65536,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "rendering", "already_asserted" ],
+                  "type" : "object"
+                },
+                "maxItems" : 1000,
+                "type" : "array"
+              },
+              "message" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "owl2rl_enabled_rule_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "owl2rl_total_rule_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "returned_count" : {
+                "maximum" : 1000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_inferred_count" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "truncated" : {
+                "type" : "boolean"
+              }
+            },
+            "required" : [ "bridge_available", "executed", "message" ],
+            "type" : "object"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "new_entities" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "display" : {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "iri", "display", "type" ],
+              "type" : "object"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "previous_rule" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotations" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 1024,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "property_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "value_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "property_iri" ],
+                  "type" : "object"
+                },
+                "maxItems" : 256,
+                "type" : "array"
+              },
+              "body" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "comment" : {
+                "maxLength" : 32768,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "enabled" : {
+                "type" : "boolean"
+              },
+              "head" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "index" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "is_sqwrl_query" : {
+                "type" : "boolean"
+              },
+              "name" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "rendering" : {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "variables" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              }
+            },
+            "required" : [ "body", "head", "variables", "enabled", "rendering" ],
+            "type" : "object"
+          },
+          "rule" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotations" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "maxLength" : 1024,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "property_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "value_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "property", "property_iri" ],
+                  "type" : "object"
+                },
+                "maxItems" : 256,
+                "type" : "array"
+              },
+              "body" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "comment" : {
+                "maxLength" : 32768,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "enabled" : {
+                "type" : "boolean"
+              },
+              "head" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "arg1" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "arg2" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "args" : {
+                      "items" : {
+                        "anyOf" : [ {
+                          "maxLength" : 32768,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "maxLength" : 1024,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "maxLength" : 64,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "maxLength" : 32768,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "value" ],
+                          "type" : "object"
+                        } ]
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "builtin" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "datatype" : {
+                      "maxLength" : 1024,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "predicate" : {
+                      "maxLength" : 8192,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "predicate_iri" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "rendering" : {
+                      "maxLength" : 16384,
+                      "minLength" : 0,
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "maxLength" : 32768,
+                      "minLength" : 0,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type" ],
+                  "type" : "object"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              },
+              "index" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "is_sqwrl_query" : {
+                "type" : "boolean"
+              },
+              "name" : {
+                "maxLength" : 4096,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "rendering" : {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "variables" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 512,
+                "type" : "array"
+              }
+            },
+            "required" : [ "body", "head", "variables", "enabled", "rendering" ],
+            "type" : "object"
+          },
+          "unchanged" : {
+            "type" : "boolean"
+          },
+          "updated" : {
+            "type" : "boolean"
+          },
+          "validation" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "canonical_utf8_bytes" : {
+                "maximum" : 2000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "capture_limits" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "atoms_per_rule" : {
+                    "maximum" : 512,
+                    "minimum" : 512,
+                    "type" : "integer"
+                  },
+                  "canonical_object_characters" : {
+                    "maximum" : 262144,
+                    "minimum" : 262144,
+                    "type" : "integer"
+                  },
+                  "canonical_object_depth" : {
+                    "maximum" : 128,
+                    "minimum" : 128,
+                    "type" : "integer"
+                  },
+                  "canonical_object_nodes" : {
+                    "maximum" : 4096,
+                    "minimum" : 4096,
+                    "type" : "integer"
+                  },
+                  "canonical_utf8_bytes" : {
+                    "maximum" : 2000000,
+                    "minimum" : 2000000,
+                    "type" : "integer"
+                  },
+                  "capture_millis" : {
+                    "maximum" : 10000,
+                    "minimum" : 10000,
+                    "type" : "integer"
+                  },
+                  "rule_annotations" : {
+                    "maximum" : 256,
+                    "minimum" : 256,
+                    "type" : "integer"
+                  },
+                  "rule_occurrences" : {
+                    "maximum" : 2000,
+                    "minimum" : 2000,
+                    "type" : "integer"
+                  },
+                  "source_identifier_characters" : {
+                    "maximum" : 4096,
+                    "minimum" : 4096,
+                    "type" : "integer"
+                  },
+                  "source_ontologies" : {
+                    "maximum" : 128,
+                    "minimum" : 128,
+                    "type" : "integer"
+                  },
+                  "total_arguments" : {
+                    "maximum" : 100000,
+                    "minimum" : 100000,
+                    "type" : "integer"
+                  },
+                  "total_atoms" : {
+                    "maximum" : 20000,
+                    "minimum" : 20000,
+                    "type" : "integer"
+                  },
+                  "unique_rules" : {
+                    "maximum" : 2000,
+                    "minimum" : 2000,
+                    "type" : "integer"
+                  }
+                },
+                "required" : [ "source_ontologies", "source_identifier_characters", "rule_occurrences", "unique_rules", "atoms_per_rule", "total_atoms", "total_arguments", "rule_annotations", "canonical_object_characters", "canonical_object_nodes", "canonical_object_depth", "canonical_utf8_bytes", "capture_millis" ],
+                "type" : "object"
+              },
+              "compatible" : {
+                "type" : "boolean"
+              },
+              "coverage_complete" : {
+                "type" : "boolean"
+              },
+              "executed_rules" : {
+                "const" : false,
+                "type" : "boolean"
+              },
+              "fingerprint_stability" : {
+                "enum" : [ "cross_restart", "session_only" ],
+                "type" : "string"
+              },
+              "fingerprint_warnings" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 4,
+                "type" : "array"
+              },
+              "incompatible_rule_count" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "incompatible_rule_summaries" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "finding_codes" : {
+                      "items" : {
+                        "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+                        "type" : "string"
+                      },
+                      "maxItems" : 16,
+                      "type" : "array"
+                    },
+                    "finding_count" : {
+                      "maximum" : 515,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "incompatible_predicates" : {
+                      "items" : {
+                        "maxLength" : 128,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 2,
+                      "type" : "array"
+                    },
+                    "rule_id" : {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    },
+                    "source_ontology_count" : {
+                      "maximum" : 128,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "status" : {
+                      "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "rule_id", "status", "source_ontology_count", "finding_count", "finding_codes", "incompatible_predicates" ],
+                  "type" : "object"
+                },
+                "maxItems" : 2000,
+                "type" : "array"
+              },
+              "next_offset" : {
+                "maximum" : 2000,
+                "minimum" : 1,
+                "type" : "integer"
+              },
+              "offset" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "parsed_argument_count" : {
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "parsed_atom_count" : {
+                "maximum" : 20000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "parsed_every_atom" : {
+                "const" : true,
+                "type" : "boolean"
+              },
+              "profile_status" : {
+                "enum" : [ "reviewed", "unknown" ],
+                "type" : "string"
+              },
+              "reasoner_identity" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "buffering_mode" : {
+                    "enum" : [ "buffering", "non_buffering" ],
+                    "type" : "string"
+                  },
+                  "configuration_binary_digest" : {
+                    "anyOf" : [ {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    }, {
+                      "const" : "unknown",
+                      "type" : "string"
+                    } ]
+                  },
+                  "configuration_class" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "configuration_digest" : {
+                    "pattern" : "^sha256:[0-9a-f]{64}$",
+                    "type" : "string"
+                  },
+                  "configuration_profile" : {
+                    "enum" : [ "owlapi_standard", "factory_default", "custom", "unrecognized" ],
+                    "type" : "string"
+                  },
+                  "configuration_source" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "factory_binary_digest" : {
+                    "anyOf" : [ {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    }, {
+                      "const" : "unknown",
+                      "type" : "string"
+                    } ]
+                  },
+                  "factory_class" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "factory_id" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "fresh_entity_policy" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "implementation_version" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "individual_node_set_policy" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "profile_key" : {
+                    "pattern" : "^sha256:[0-9a-f]{64}$",
+                    "type" : "string"
+                  },
+                  "progress_monitor_class" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "reasoner_name" : {
+                    "maxLength" : 4096,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "reviewed_code_class_count" : {
+                    "maximum" : 6000,
+                    "minimum" : 0,
+                    "type" : "integer"
+                  },
+                  "reviewed_code_digest" : {
+                    "anyOf" : [ {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    }, {
+                      "const" : "unknown",
+                      "type" : "string"
+                    } ]
+                  },
+                  "reviewed_code_scopes" : {
+                    "items" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "maxItems" : 16,
+                    "minItems" : 0,
+                    "type" : "array",
+                    "uniqueItems" : true
+                  },
+                  "semantic_configuration_digest" : {
+                    "pattern" : "^sha256:[0-9a-f]{64}$",
+                    "type" : "string"
+                  },
+                  "timeout_ms" : {
+                    "maximum" : 9223372036854775807,
+                    "minimum" : -2,
+                    "type" : "integer"
+                  }
+                },
+                "required" : [ "factory_id", "factory_class", "factory_binary_digest", "reviewed_code_digest", "reviewed_code_scopes", "reviewed_code_class_count", "reasoner_name", "implementation_version", "configuration_class", "configuration_binary_digest", "configuration_profile", "configuration_digest", "semantic_configuration_digest", "timeout_ms", "progress_monitor_class", "fresh_entity_policy", "individual_node_set_policy", "buffering_mode", "configuration_source", "profile_key" ],
+                "type" : "object"
+              },
+              "returned" : {
+                "maximum" : 10,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "rule_occurrence_count" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "rules" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "atom_count" : {
+                      "maximum" : 512,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "atoms" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "argument_count" : {
+                            "maximum" : 100000,
+                            "minimum" : 0,
+                            "type" : "integer"
+                          },
+                          "arguments" : {
+                            "items" : {
+                              "maxLength" : 512,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "maxItems" : 8,
+                            "type" : "array"
+                          },
+                          "arguments_truncated" : {
+                            "type" : "boolean"
+                          },
+                          "index" : {
+                            "maximum" : 511,
+                            "minimum" : 0,
+                            "type" : "integer"
+                          },
+                          "position" : {
+                            "enum" : [ "body", "head" ],
+                            "type" : "string"
+                          },
+                          "predicate" : {
+                            "maxLength" : 512,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "status" : {
+                            "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                            "type" : "string"
+                          },
+                          "type" : {
+                            "enum" : [ "class", "object_property", "data_property", "data_range", "same_individual", "different_individuals", "built_in", "unknown" ],
+                            "type" : "string"
+                          },
+                          "variable_count" : {
+                            "maximum" : 100000,
+                            "minimum" : 0,
+                            "type" : "integer"
+                          },
+                          "variables" : {
+                            "items" : {
+                              "maxLength" : 512,
+                              "minLength" : 1,
+                              "type" : "string"
+                            },
+                            "maxItems" : 8,
+                            "type" : "array"
+                          },
+                          "variables_truncated" : {
+                            "type" : "boolean"
+                          }
+                        },
+                        "required" : [ "position", "index", "type", "predicate", "status", "argument_count", "arguments_truncated", "arguments", "variable_count", "variables_truncated", "variables" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "atoms_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "body_variable_criterion" : {
+                      "maxLength" : 256,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "body_variable_safe" : {
+                      "type" : "boolean"
+                    },
+                    "dl_safety_basis" : {
+                      "enum" : [ "reasoner_profile_engine_semantics" ],
+                      "type" : "string"
+                    },
+                    "dl_safety_note" : {
+                      "maxLength" : 512,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "dl_safety_status" : {
+                      "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                      "type" : "string"
+                    },
+                    "finding_count" : {
+                      "maximum" : 515,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "findings" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "code" : {
+                            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+                            "type" : "string"
+                          },
+                          "message" : {
+                            "maxLength" : 512,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "severity" : {
+                            "enum" : [ "error", "warning" ],
+                            "type" : "string"
+                          }
+                        },
+                        "required" : [ "severity", "code", "message" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "findings_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "fingerprint_stability" : {
+                      "enum" : [ "cross_restart", "session_only" ],
+                      "type" : "string"
+                    },
+                    "missing_body_variable_count" : {
+                      "maximum" : 100000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "missing_body_variables" : {
+                      "items" : {
+                        "maxLength" : 512,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 8,
+                      "type" : "array"
+                    },
+                    "missing_body_variables_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "rule_id" : {
+                      "pattern" : "^sha256:[0-9a-f]{64}$",
+                      "type" : "string"
+                    },
+                    "source_ontologies" : {
+                      "items" : {
+                        "maxLength" : 512,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "source_ontology_count" : {
+                      "maximum" : 128,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "sources_truncated" : {
+                      "type" : "boolean"
+                    },
+                    "status" : {
+                      "enum" : [ "supported", "unsupported", "unknown", "untested" ],
+                      "type" : "string"
+                    },
+                    "variable_count" : {
+                      "maximum" : 100000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    }
+                  },
+                  "required" : [ "rule_id", "fingerprint_stability", "source_ontology_count", "sources_truncated", "source_ontologies", "status", "dl_safety_status", "dl_safety_basis", "dl_safety_note", "body_variable_safe", "body_variable_criterion", "missing_body_variable_count", "missing_body_variables_truncated", "missing_body_variables", "variable_count", "atom_count", "atoms_truncated", "finding_count", "findings_truncated", "atoms", "findings" ],
+                  "type" : "object"
+                },
+                "maxItems" : 10,
+                "type" : "array"
+              },
+              "snapshot_fingerprint" : {
+                "pattern" : "^sha256:[0-9a-f]{64}$",
+                "type" : "string"
+              },
+              "source_ontology_count" : {
+                "maximum" : 128,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "supported_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "total_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unknown_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unsupported_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "untested_rules" : {
+                "maximum" : 2000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "vocabulary_version" : {
+                "const" : "reasoner-capabilities-0.8.0",
+                "type" : "string"
+              }
+            },
+            "required" : [ "vocabulary_version", "profile_status", "reasoner_identity", "snapshot_fingerprint", "fingerprint_stability", "fingerprint_warnings", "executed_rules", "parsed_every_atom", "compatible", "coverage_complete", "total_rules", "supported_rules", "unsupported_rules", "unknown_rules", "untested_rules", "incompatible_rule_count", "incompatible_rule_summaries", "source_ontology_count", "rule_occurrence_count", "parsed_atom_count", "parsed_argument_count", "canonical_utf8_bytes", "capture_limits", "offset", "returned", "rules" ],
+            "type" : "object"
+          }
+        },
+        "required" : [ "dry_run", "updated", "unchanged", "previous_rule", "rule", "message" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -71834,8 +75001,8 @@
       "readOnlyHint" : false,
       "title" : "Run SWRL Rules"
     },
-    "description" : "Execute SWRL rules (including swrlb: built-ins) through an installed rule-engine plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot. Defaults to read-only preview (apply=false), mirroring SWRLTab's 'OWL+SWRL->Drools' + 'Run Drools' workflow without mutating the live ontology; set apply=true to commit newly inferred axioms through Protégé's undoable write path.",
-    "documented_result_fields" : [ "bridge_available", "bridge", "executed", "preview_only", "applied", "applied_count", "rule_count", "total_inferred_count", "new_inferred_count", "already_asserted_count", "returned_count", "truncated", "inferred_axioms", "elapsed_ms", "message" ],
+    "description" : "Execute SWRL rules (including swrlb: and extended built-ins) through an installed rule-engine plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot. Defaults to read-only preview (apply=false), mirroring SWRLTab's 'OWL+SWRL->Drools' + 'Run Drools' workflow without mutating the live ontology; pass draft_rules to trial-run candidate SWRL rules without adding them and inspect the pure inference delta, or set apply=true (without draft_rules) to commit newly inferred axioms through Protégé's undoable write path.",
+    "documented_result_fields" : [ "bridge_available", "bridge", "executed", "preview_only", "applied", "applied_count", "rule_count", "imported_rule_count", "total_inferred_count", "new_inferred_count", "already_asserted_count", "injected_axiom_count", "injected_axioms", "owl2rl_enabled_rule_count", "owl2rl_total_rule_count", "returned_count", "truncated", "inferred_axioms", "draft_rule_count", "draft_delta_count", "draft_new_axioms", "elapsed_ms", "message" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -71843,6 +75010,22 @@
         "apply" : {
           "description" : "When false (default), preview inferred axioms without mutating the active ontology. When true, commit newly inferred axioms into the active ontology through Protégé's undoable write path (requires ontology:curate).",
           "type" : "boolean"
+        },
+        "draft_rules" : {
+          "items" : {
+            "description" : "Candidate SWRL rule in text syntax to evaluate on the isolated snapshot without mutating the ontology.",
+            "maxLength" : 32768,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 50,
+          "type" : "array"
+        },
+        "external_builtins_dir" : {
+          "description" : "Optional local directory containing custom external SWRL built-in JAR libraries loaded via loadExternalSWRLBuiltInLibraries(File).",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
         },
         "include_imports" : {
           "description" : "Include imported ontologies in the isolated execution snapshot (default true).",
@@ -71853,6 +75036,35 @@
           "maximum" : 1000,
           "minimum" : 1,
           "type" : "integer"
+        },
+        "owl2rl_mode" : {
+          "description" : "Control SWRLAPI's OWL 2 RL rule engine: 'default' (SWRLAPI defaults), 'all' (enable all supported rules), 'none' (disable OWL 2 RL so only pure SWRL rule inferences fire), 'tables' (enable only owl2rl_tables), or 'rules' (enable only owl2rl_rules).",
+          "enum" : [ "default", "all", "none", "tables", "rules" ],
+          "type" : "string"
+        },
+        "owl2rl_rules" : {
+          "items" : {
+            "description" : "OWL 2 RL rule names to enable when owl2rl_mode='rules' (e.g. EQ_SYM, PRP_TRP, CAX_SCO).",
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 128,
+          "type" : "array"
+        },
+        "owl2rl_tables" : {
+          "items" : {
+            "description" : "OWL 2 RL rule tables to enable when owl2rl_mode='tables' (e.g. RuleTable4..RuleTable9 or Table4..Table9).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
+        },
+        "strict" : {
+          "description" : "When evaluating draft_rules, reject unrecognized IRIs or ambiguous names (default false).",
+          "type" : "boolean"
         },
         "timeout_ms" : {
           "description" : "Execution timeout in milliseconds for the isolated rule engine run (default 120000).",
@@ -72016,6 +75228,40 @@
           "bridge_available" : {
             "type" : "boolean"
           },
+          "draft_delta_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "draft_new_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "already_asserted" : {
+                  "type" : "boolean"
+                },
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rendering" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "axiom_type", "rendering", "already_asserted" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "draft_rule_count" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "elapsed_ms" : {
             "maximum" : 3600000,
             "minimum" : 0,
@@ -72024,7 +75270,41 @@
           "executed" : {
             "type" : "boolean"
           },
+          "imported_rule_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "inferred_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "already_asserted" : {
+                  "type" : "boolean"
+                },
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rendering" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "axiom_type", "rendering", "already_asserted" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "injected_axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "injected_axioms" : {
             "items" : {
               "additionalProperties" : false,
               "properties" : {
@@ -72055,6 +75335,16 @@
           },
           "new_inferred_count" : {
             "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl2rl_enabled_rule_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl2rl_total_rule_count" : {
+            "maximum" : 10000,
             "minimum" : 0,
             "type" : "integer"
           },
@@ -72208,6 +75498,40 @@
           "bridge_available" : {
             "type" : "boolean"
           },
+          "draft_delta_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "draft_new_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "already_asserted" : {
+                  "type" : "boolean"
+                },
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rendering" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "axiom_type", "rendering", "already_asserted" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "draft_rule_count" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "elapsed_ms" : {
             "maximum" : 3600000,
             "minimum" : 0,
@@ -72216,7 +75540,41 @@
           "executed" : {
             "type" : "boolean"
           },
+          "imported_rule_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "inferred_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "already_asserted" : {
+                  "type" : "boolean"
+                },
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rendering" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "axiom_type", "rendering", "already_asserted" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "injected_axiom_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "injected_axioms" : {
             "items" : {
               "additionalProperties" : false,
               "properties" : {
@@ -72247,6 +75605,16 @@
           },
           "new_inferred_count" : {
             "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl2rl_enabled_rule_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "owl2rl_total_rule_count" : {
+            "maximum" : 10000,
             "minimum" : 0,
             "type" : "integer"
           },
@@ -72323,6 +75691,12 @@
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "external_builtins_dir" : {
+          "description" : "Optional local directory containing custom external SWRL built-in JAR libraries.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
         "include_imports" : {
           "description" : "Include imported ontologies in the isolated query snapshot (default true).",
           "type" : "boolean"
@@ -72332,6 +75706,35 @@
           "maximum" : 1000,
           "minimum" : 1,
           "type" : "integer"
+        },
+        "list_queries" : {
+          "description" : "When true, list all named SQWRL queries present in the ontology instead of executing one (default false).",
+          "type" : "boolean"
+        },
+        "owl2rl_mode" : {
+          "description" : "Optional OWL 2 RL rule engine mode for the isolated SQWRL snapshot (default 'default').",
+          "enum" : [ "default", "all", "none", "tables", "rules" ],
+          "type" : "string"
+        },
+        "owl2rl_rules" : {
+          "items" : {
+            "description" : "OWL 2 RL rule names to enable when owl2rl_mode='rules'.",
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 128,
+          "type" : "array"
+        },
+        "owl2rl_tables" : {
+          "items" : {
+            "description" : "OWL 2 RL rule tables to enable when owl2rl_mode='tables' (RuleTable4..RuleTable9).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 16,
+          "type" : "array"
         },
         "query" : {
           "description" : "Ad-hoc SQWRL query text (e.g. \"Person(?p) ^ hasAge(?p, ?a) -> sqwrl:select(?p, ?a)\"). Omit to execute an existing named SQWRL query already present in the ontology.",
@@ -72389,6 +75792,33 @@
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : false,
         "properties" : {
+          "available_queries" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active" : {
+                  "type" : "boolean"
+                },
+                "comment" : {
+                  "maxLength" : 16384,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "has_collections" : {
+                  "type" : "boolean"
+                },
+                "name" : {
+                  "maxLength" : 512,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "active", "comment", "has_collections" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
           "bridge" : {
             "additionalProperties" : false,
             "properties" : {
@@ -72612,6 +76042,33 @@
       "anyOf" : [ {
         "additionalProperties" : false,
         "properties" : {
+          "available_queries" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "active" : {
+                  "type" : "boolean"
+                },
+                "comment" : {
+                  "maxLength" : 16384,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "has_collections" : {
+                  "type" : "boolean"
+                },
+                "name" : {
+                  "maxLength" : 512,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "active", "comment", "has_collections" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
           "bridge" : {
             "additionalProperties" : false,
             "properties" : {
@@ -72826,6 +76283,635 @@
           }
         },
         "required" : [ "bridge_available", "bridge", "executed", "columns", "row_count", "returned_rows", "truncated", "rows", "elapsed_ms", "message" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List SWRL Built-Ins"
+    },
+    "description" : "List SWRL and SQWRL built-in predicates supported by the installed rule-engine plugin bridge (e.g. swrlb:, temporal:, sqwrl:, swrlm:, swrlx:, tbox:, abox:, rbox:, plus any external built-in libraries registered in SWRLTab). Strictly read-only.",
+    "documented_result_fields" : [ "bridge_available", "bridge", "total_count", "filtered_count", "returned_count", "truncated", "prefix_counts", "standard_prefixes", "built_ins", "owl2rl", "elapsed_ms", "message" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "external_builtins_dir" : {
+          "description" : "Optional local directory of custom external SWRL built-in JAR libraries to load before enumerating.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "include_owl2rl" : {
+          "description" : "Also inspect SWRLAPI's OWL 2 RL engine tables and per-rule support/enabled status (default false).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Maximum built-in entries to return (default 200).",
+          "maximum" : 1000,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "prefix" : {
+          "description" : "Optional built-in library prefix filter (e.g. 'swrlb', 'temporal', 'sqwrl', 'swrlm', 'swrlx', 'tbox', 'abox', 'rbox').",
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "query" : {
+          "description" : "Optional case-insensitive substring filter matched against prefixed names and IRIs.",
+          "maxLength" : 256,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Lookup timeout in milliseconds (default 30000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "bridge" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "api_calls" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "bridge_id" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "bundle_state" : {
+                "anyOf" : [ {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_symbolic_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_version" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "detail" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "engine_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugin_registry_url" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "status" : {
+                "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                "type" : "string"
+              },
+              "target_plugin" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "user_plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+            "type" : "object"
+          },
+          "bridge_available" : {
+            "type" : "boolean"
+          },
+          "built_ins" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "prefix" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "prefixed_name" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "prefixed_name", "iri", "prefix" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "elapsed_ms" : {
+            "maximum" : 3600000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "filtered_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "owl2rl" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "enabled_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "permanently_on_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "switchable_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "tables" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "rules" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "enabled" : {
+                            "type" : "boolean"
+                          },
+                          "name" : {
+                            "maxLength" : 64,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "status" : {
+                            "maxLength" : 32,
+                            "minLength" : 1,
+                            "type" : "string"
+                          }
+                        },
+                        "required" : [ "name", "status", "enabled" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 128,
+                      "type" : "array"
+                    },
+                    "table" : {
+                      "maxLength" : 32,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "table", "rules" ],
+                  "type" : "object"
+                },
+                "maxItems" : 32,
+                "type" : "array"
+              },
+              "total_rules" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unsupported_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "required" : [ "total_rules", "enabled_count", "switchable_count", "permanently_on_count", "unsupported_count", "tables" ],
+            "type" : "object"
+          },
+          "prefix_counts" : {
+            "additionalProperties" : {
+              "maximum" : 100000,
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "returned_count" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "standard_prefixes" : {
+            "additionalProperties" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "total_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bridge_available", "bridge", "total_count", "filtered_count", "returned_count", "truncated", "prefix_counts", "standard_prefixes", "built_ins", "elapsed_ms", "message" ],
+        "type" : "object"
+      }
+    },
+    "name" : "list_swrl_builtins",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "bridge" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "api_calls" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "bridge_id" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "bundle_state" : {
+                "anyOf" : [ {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_symbolic_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_version" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "detail" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "engine_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugin_registry_url" : {
+                "anyOf" : [ {
+                  "maxLength" : 1024,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "status" : {
+                "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                "type" : "string"
+              },
+              "target_plugin" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "user_plugins_directory" : {
+                "anyOf" : [ {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+            "type" : "object"
+          },
+          "bridge_available" : {
+            "type" : "boolean"
+          },
+          "built_ins" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "iri" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "prefix" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "prefixed_name" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "prefixed_name", "iri", "prefix" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "elapsed_ms" : {
+            "maximum" : 3600000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "filtered_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "owl2rl" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "enabled_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "permanently_on_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "switchable_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "tables" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "rules" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "enabled" : {
+                            "type" : "boolean"
+                          },
+                          "name" : {
+                            "maxLength" : 64,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "status" : {
+                            "maxLength" : 32,
+                            "minLength" : 1,
+                            "type" : "string"
+                          }
+                        },
+                        "required" : [ "name", "status", "enabled" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 128,
+                      "type" : "array"
+                    },
+                    "table" : {
+                      "maxLength" : 32,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "table", "rules" ],
+                  "type" : "object"
+                },
+                "maxItems" : 32,
+                "type" : "array"
+              },
+              "total_rules" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unsupported_count" : {
+                "maximum" : 10000,
+                "minimum" : 0,
+                "type" : "integer"
+              }
+            },
+            "required" : [ "total_rules", "enabled_count", "switchable_count", "permanently_on_count", "unsupported_count", "tables" ],
+            "type" : "object"
+          },
+          "prefix_counts" : {
+            "additionalProperties" : {
+              "maximum" : 100000,
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "returned_count" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "standard_prefixes" : {
+            "additionalProperties" : {
+              "maxLength" : 2048,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "total_count" : {
+            "maximum" : 100000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bridge_available", "bridge", "total_count", "filtered_count", "returned_count", "truncated", "prefix_counts", "standard_prefixes", "built_ins", "elapsed_ms", "message" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,

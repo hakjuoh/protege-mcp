@@ -131,4 +131,157 @@ class SwrlRuleTextParserAndBuilderTest {
                 .filter(SWRLDataRangeAtom.class::isInstance).toList();
         assertEquals(1, drAtoms.size());
     }
+
+    @Test
+    void recognizesExtendedTwoArgBuiltInsAndRespectsOntologyPropertyPrecedence() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        String ns = "http://example.org/ext#";
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/ext"));
+        PrefixDocumentFormat fmt = new TurtleDocumentFormat();
+        fmt.setPrefix(":", ns);
+        fmt.setPrefix("iof-var:", "https://spec.industrialontologies.org/ontology/rule/variable/");
+        om.setOntologyFormat(ont, fmt);
+
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create(ns + "Event"))));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create(ns + "OrderedEvent"))));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLDataProperty(IRI.create(ns + "startsAt"))));
+
+        // Extended 2-arg built-ins (temporal:before, swrlx:makeOWLThing, tbox:isSubClassOf)
+        // plus default empty prefix (:Event) and custom variable CURIE (?iof-var:e1)
+        OWLAxiom builtInRuleAx = HeadlessAxiomBuilder.build(ont, Set.of(ont), Map.of(
+                "axiom_type", "swrl_rule",
+                "rule", ":Event(?iof-var:e1) ^ :Event(?iof-var:e2) ^ :startsAt(?iof-var:e1, ?t1) ^ "
+                        + ":startsAt(?iof-var:e2, ?t2) ^ temporal:before(?t1, ?t2) ^ "
+                        + "swrlx:makeOWLThing(?pair, ?iof-var:e1) -> :OrderedEvent(?iof-var:e1)"),
+                true);
+        SWRLRule builtInRule = assertInstanceOf(SWRLRule.class, builtInRuleAx);
+        List<SWRLBuiltInAtom> builtIns = builtInRule.getBody().stream()
+                .filter(SWRLBuiltInAtom.class::isInstance)
+                .map(SWRLBuiltInAtom.class::cast)
+                .toList();
+        assertEquals(2, builtIns.size(), "both 2-arg temporal:before and swrlx:makeOWLThing must be built-in atoms");
+        assertTrue(builtIns.stream().anyMatch(
+                b -> b.getPredicate().toString().equals(SwrlVocabulary.TEMPORAL_NS + "before")));
+        assertTrue(builtIns.stream().anyMatch(
+                b -> b.getPredicate().toString().equals(SwrlVocabulary.SWRLX_NS + "makeOWLThing")));
+
+        // Precedence guard: if an ontology declares its own ObjectProperty under a prefix named
+        // 'temporal:', that declared OWL ObjectProperty takes precedence over the built-in prefix.
+        String customTemporalNs = "http://example.org/custom-temporal#";
+        fmt.setPrefix("temporal:", customTemporalNs);
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(
+                df.getOWLObjectProperty(IRI.create(customTemporalNs + "before"))));
+        OWLAxiom propRuleAx = HeadlessAxiomBuilder.build(ont, Set.of(ont), Map.of(
+                "axiom_type", "swrl_rule",
+                "rule", ":Event(?e1) ^ :Event(?e2) ^ temporal:before(?e1, ?e2) -> :OrderedEvent(?e1)"),
+                true);
+        SWRLRule propRule = assertInstanceOf(SWRLRule.class, propRuleAx);
+        assertTrue(propRule.getBody().stream().anyMatch(
+                a -> a instanceof SWRLObjectPropertyAtom op
+                        && op.getPredicate().asOWLObjectProperty().getIRI().toString()
+                                .equals(customTemporalNs + "before")),
+                "declared ontology property under 'temporal:' must not be hijacked as a built-in");
+    }
+
+    @Test
+    void supportsOpaqueIdLabelAndSkosPrefLabelStylesAcrossOntologyEcosystems() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/multi-ecosystem"));
+        PrefixDocumentFormat fmt = new TurtleDocumentFormat();
+        fmt.setPrefix("bfo:", "http://purl.obolibrary.org/obo/");
+        fmt.setPrefix("emmo:", "https://w3id.org/emmo#");
+        fmt.setPrefix("fibo-fnd-oac-oac:", "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/OwnershipAndControl/");
+        om.setOntologyFormat(ont, fmt);
+
+        // OBO/BFO style: numeric ID + multi-word rdfs:label
+        var bfoProcess = df.getOWLClass(IRI.create("http://purl.obolibrary.org/obo/BFO_0000015"));
+        var bfoOccupies = df.getOWLObjectProperty(IRI.create("http://purl.obolibrary.org/obo/BFO_0000199"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(bfoProcess));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(bfoOccupies));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), bfoProcess.getIRI(), df.getOWLLiteral("process", "en")));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), bfoOccupies.getIRI(), df.getOWLLiteral("occupies temporal region", "en")));
+
+        // EMMO style: UUID IRI + skos:prefLabel
+        var emmoQty = df.getOWLClass(IRI.create("https://w3id.org/emmo#EMMO_02c0621e_a527_4790_8a0f_2bb51973c819"));
+        var skosPrefLabel = df.getOWLAnnotationProperty(IRI.create("http://www.w3.org/2004/02/skos/core#prefLabel"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(emmoQty));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                skosPrefLabel, emmoQty.getIRI(), df.getOWLLiteral("PhysicalQuantity", "en")));
+
+        // FIBO style: hyphenated prefix + multi-word rdfs:label
+        var fiboOwnsAndControls = df.getOWLObjectProperty(IRI.create(
+                "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/OwnershipAndControl/ownsAndControls"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(fiboOwnsAndControls));
+        om.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), fiboOwnsAndControls.getIRI(), df.getOWLLiteral("owns and controls")));
+
+        OWLAxiom multiRuleAx = HeadlessAxiomBuilder.build(ont, Set.of(ont), Map.of(
+                "axiom_type", "swrl_rule",
+                "rule", "'process'(?p) ^ 'occupies temporal region'(?p, ?t) ^ "
+                        + "'PhysicalQuantity'(?q) -> fibo-fnd-oac-oac:ownsAndControls(?p, ?q)"),
+                true);
+        SWRLRule multiRule = assertInstanceOf(SWRLRule.class, multiRuleAx);
+        assertEquals(3, multiRule.getBody().size());
+        assertEquals(1, multiRule.getHead().size());
+        assertTrue(multiRule.getBody().stream().anyMatch(
+                a -> a instanceof SWRLClassAtom c && c.getPredicate().equals(bfoProcess)));
+        assertTrue(multiRule.getBody().stream().anyMatch(
+                a -> a instanceof SWRLObjectPropertyAtom o && o.getPredicate().equals(bfoOccupies)));
+        assertTrue(multiRule.getBody().stream().anyMatch(
+                a -> a instanceof SWRLClassAtom c && c.getPredicate().equals(emmoQty)));
+        assertTrue(multiRule.getHead().stream().anyMatch(
+                a -> a instanceof SWRLObjectPropertyAtom o && o.getPredicate().equals(fiboOwnsAndControls)));
+    }
+
+    @Test
+    void encodesBuiltInEntityArgumentsAndParsesSqwrlRingOperator() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        String ns = "http://example.org/sqwrl-ent#";
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/sqwrl-ent"));
+        PrefixDocumentFormat fmt = new TurtleDocumentFormat();
+        fmt.setPrefix(":", ns);
+        om.setOntologyFormat(ont, fmt);
+
+        var person = df.getOWLClass(IRI.create(ns + "Person"));
+        var hasAge = df.getOWLDataProperty(IRI.create(ns + "hasAge"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(person));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(hasAge));
+
+        // 1. Built-in entity arguments: temporal:Minutes (well-known CURIE) & Person (declared class)
+        OWLAxiom temporalAx = HeadlessAxiomBuilder.build(ont, Set.of(ont), Map.of(
+                "axiom_type", "swrl_rule",
+                "rule", "temporal:add(?t, \"2013-02-17T00:10:00.0\", 10, temporal:Minutes) ^ "
+                        + "abox:caa(Person, ?i) -> sqwrl:select(?t, ?i)"),
+                true);
+        SWRLRule temporalRule = assertInstanceOf(SWRLRule.class, temporalAx);
+        assertTrue(SwrlRuleBuilder.isSqwrlQuery(temporalRule));
+        var temporalAdd = temporalRule.getBody().stream()
+                .filter(SWRLBuiltInAtom.class::isInstance)
+                .map(SWRLBuiltInAtom.class::cast)
+                .filter(b -> b.getPredicate().toString().equals(SwrlVocabulary.TEMPORAL_NS + "add"))
+                .findFirst().orElseThrow();
+        var minutesArg = assertInstanceOf(org.semanticweb.owlapi.model.SWRLVariable.class,
+                temporalAdd.getArguments().get(3));
+        assertEquals(SwrlVocabulary.TEMPORAL_NS + "Minutes", minutesArg.getIRI().toString());
+        var aboxCaa = temporalRule.getBody().stream()
+                .filter(SWRLBuiltInAtom.class::isInstance)
+                .map(SWRLBuiltInAtom.class::cast)
+                .filter(b -> b.getPredicate().toString().equals(SwrlVocabulary.ABOX_NS + "caa"))
+                .findFirst().orElseThrow();
+        var personArg = assertInstanceOf(org.semanticweb.owlapi.model.SWRLVariable.class,
+                aboxCaa.getArguments().get(0));
+        assertEquals(ns + "Person", personArg.getIRI().toString());
+
+        // 2. SQWRL collection ring operator (°) parsed cleanly
+        var parsedRing = SwrlRuleTextParser.parse(
+                ":Person(?p) ^ :hasAge(?p, ?a) ^ sqwrl:makeSet(?s, ?a) ° sqwrl:size(?n, ?s) -> sqwrl:select(?n)");
+        assertEquals(4, parsedRing.body().size());
+        assertEquals(1, parsedRing.head().size());
+        assertEquals("sqwrl:size", parsedRing.body().get(3).predicate());
+    }
 }

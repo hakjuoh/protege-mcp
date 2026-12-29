@@ -54,7 +54,7 @@ public final class PrefixExpansion {
             return trimmed;
         }
         int colon = trimmed.indexOf(':');
-        if (colon > 0 && colon < trimmed.length() - 1 && !trimmed.contains(" ")
+        if (colon >= 0 && colon < trimmed.length() - 1 && !trimmed.contains(" ")
                 && !trimmed.startsWith("http:") && !trimmed.startsWith("https:")
                 && !(allowFileScheme && trimmed.startsWith("file:"))) {
             String ns = lookupPrefix(prefixes, trimmed.substring(0, colon));

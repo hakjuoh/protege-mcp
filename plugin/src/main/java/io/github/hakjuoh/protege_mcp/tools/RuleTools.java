@@ -40,8 +40,18 @@ import org.semanticweb.owlapi.model.SWRLObjectPropertyAtom;
 import org.semanticweb.owlapi.model.SWRLRule;
 import org.semanticweb.owlapi.model.SWRLSameIndividualAtom;
 import org.semanticweb.owlapi.model.SWRLVariable;
+import org.semanticweb.owlapi.vocab.OWL2Datatype;
+import org.semanticweb.owlapi.vocab.OWLRDFVocabulary;
 
+import io.github.hakjuoh.protege_mcp.contracts.RuleAuthoringToolSchemas;
 import io.github.hakjuoh.protege_mcp.core.owl.SwrlRuleBuilder;
+import io.github.hakjuoh.protege_mcp.core.owl.SwrlRuleTextParser;
+import io.github.hakjuoh.protege_mcp.core.owl.SwrlVocabulary;
+import io.github.hakjuoh.protege_mcp.plugins.SwrlTabPluginBridge;
+import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityRegistry;
+import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityReport;
+import io.github.hakjuoh.protege_mcp.reasoner.ReasonerIdentity;
+import io.github.hakjuoh.protege_mcp.reasoner.RuleValidationService;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -66,13 +76,15 @@ public final class RuleTools {
 
     /** Default scheme-valid URN namespace for {@code ?name} variables when omitted. */
     static final String DEFAULT_VARIABLE_NS = SwrlRuleBuilder.DEFAULT_VARIABLE_NS;
+    private static final ReasonerCapabilityRegistry REASONER_PROFILES = new ReasonerCapabilityRegistry();
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
         tools.tool("list_rules",
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
-                    return ctx.access().compute(mm -> listRules(mm, includeImports));
+                    String kind = Tools.optString(a, "kind");
+                    return ctx.access().compute(mm -> listRules(mm, includeImports, kind));
                 });
         tools.tool("add_rule",
                 (ex, req) -> {
@@ -83,7 +95,22 @@ public final class RuleTools {
                         throw ToolArgException.prevented(
                                 "A SWRL rule needs either 'rule' text or at least one head atom (body may be empty).");
                     }
-                    return WriteTools.write(ctx, ex, "add SWRL rule", mm -> addRule(mm, a));
+                    if (Tools.optBool(a, "dry_run", false)) {
+                        return dryRunAddRule(ctx, a);
+                    }
+                    SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
+                    return WriteTools.write(ctx, ex, "add SWRL rule",
+                            mm -> addRule(mm, a, swrlApiParsed));
+                });
+        tools.tool(RuleAuthoringToolSchemas.TOOL_UPDATE_RULE,
+                (ex, req) -> {
+                    Map<String, Object> a = Tools.args(req);
+                    if (Tools.optBool(a, "dry_run", false)) {
+                        return dryRunUpdateRule(ctx, a);
+                    }
+                    SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
+                    return WriteTools.write(ctx, ex, "update SWRL rule",
+                            mm -> updateRule(mm, a, swrlApiParsed));
                 });
         tools.tool("remove_rule",
                 (ex, req) -> {
@@ -230,20 +257,26 @@ public final class RuleTools {
                 .put("rules", removed).result();
     }
 
-    // ------------------------------------------------------------------ add
+    // ------------------------------------------------------------------ add & dry-run
 
     static CallToolResult addRule(OWLModelManager mm, Map<String, Object> a) {
+        return addRule(mm, a, null);
+    }
+
+    static CallToolResult addRule(OWLModelManager mm, Map<String, Object> a, SWRLRule swrlApiParsed) {
         String ruleText = Tools.optString(a, "rule");
         List<Map<String, Object>> head = Tools.objList(a, "head");
-        if (ruleText == null && head.isEmpty()) {
+        if (swrlApiParsed == null && ruleText == null && head.isEmpty()) {
             throw ToolArgException.prevented(
                     "A SWRL rule needs either 'rule' text or at least one head atom (body may be empty).");
         }
         boolean strict = Tools.optBool(a, "strict", false);
         OWLOntology ont = mm.getActiveOntology();
         OWLDataFactory df = mm.getOWLDataFactory();
-        Set<OWLAnnotation> annotations = Tools.annotationSet(mm, a, "annotations", strict);
-        SWRLRule rule = buildRule(mm, a, annotations, strict, Map.of());
+        Set<OWLAnnotation> annotations = buildRuleAnnotations(mm, Set.of(), a, strict, true);
+        SWRLRule rule = swrlApiParsed != null
+                ? withAnnotations(df, swrlApiParsed, annotations)
+                : buildRule(mm, a, annotations, strict, Map.of());
         Set<OWLEntity> minted = PreviewTools.newEntities(
                 ont.getImportsClosure(), rule.getAxiomWithoutAnnotations());
         if (strict && !minted.isEmpty()) {
@@ -265,18 +298,364 @@ public final class RuleTools {
                 .put("already_present", already)
                 .put("rule", ruleJson(mm, rule, -1));
         if (!minted.isEmpty()) {
-            List<Map<String, Object>> ne = new ArrayList<>();
-            for (OWLEntity e : minted) {
-                ne.add(Tools.entityJson(mm, e));
-            }
-            out.put("new_entities", ne);
+            out.put("new_entities", entityJsonList(mm, minted));
         }
         return out.result();
     }
 
+    static CallToolResult dryRunAddRule(ToolContext ctx, Map<String, Object> a) {
+        boolean strict = Tools.optBool(a, "strict", false);
+        boolean executePreview = Tools.optBool(a, "execute_preview", true);
+        boolean includeImports = Tools.optBool(a, "include_imports", true);
+        int limit = Math.max(1, Math.min(1000, Tools.optInt(a, "limit", 50)));
+        long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", 120_000)));
+        SwrlTabPluginBridge.Owl2RlConfig owl2Rl = PluginBridgeTools.parseOwl2RlConfig(a);
+        java.nio.file.Path externalDir = PluginBridgeTools.parseExternalBuiltInsDir(a);
+        SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
+
+        record PreparedDraft(
+                SWRLRule rule,
+                boolean alreadyPresent,
+                Map<String, Object> ruleMap,
+                List<Map<String, Object>> newEntities,
+                Map<String, Object> validation) {
+        }
+        PreparedDraft prepared = ctx.access().compute(mm -> {
+            OWLOntology ont = mm.getActiveOntology();
+            OWLDataFactory df = mm.getOWLDataFactory();
+            Set<OWLAnnotation> annotations = buildRuleAnnotations(mm, Set.of(), a, strict, true);
+            SWRLRule rule = swrlApiParsed != null
+                    ? withAnnotations(df, swrlApiParsed, annotations)
+                    : buildRule(mm, a, annotations, strict, Map.of());
+            Set<OWLEntity> minted = PreviewTools.newEntities(
+                    ont.getImportsClosure(), rule.getAxiomWithoutAnnotations());
+            if (strict && !minted.isEmpty()) {
+                throw ToolArgException.prevented(
+                        "Refusing candidate rule (strict): the reference(s) "
+                                + EntityRendering.renderMinted(mm, minted)
+                                + " are not declared anywhere in the imports closure.");
+            }
+            Map<String, Object> validation = validateDraftRuleStatic(mm, rule);
+            return new PreparedDraft(
+                    rule,
+                    ont.containsAxiom(rule),
+                    ruleJson(mm, rule, -1),
+                    entityJsonList(mm, minted),
+                    validation);
+        });
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("dry_run", true);
+        out.put("added", false);
+        out.put("already_present", prepared.alreadyPresent());
+        out.put("rule", prepared.ruleMap());
+        if (!prepared.newEntities().isEmpty()) {
+            out.put("new_entities", prepared.newEntities());
+        }
+        out.put("validation", prepared.validation());
+        if (executePreview) {
+            out.put("execution_preview", PluginBridgeTools.evaluateDraftRulePreview(
+                    ctx, prepared.rule(), null, includeImports, limit, owl2Rl, externalDir, timeoutMs));
+        }
+        return Tools.ok(out);
+    }
+
+    // ------------------------------------------------------------------ update & dry-run
+
+    static CallToolResult updateRule(OWLModelManager mm, Map<String, Object> a) {
+        return updateRule(mm, a, null);
+    }
+
+    static CallToolResult updateRule(OWLModelManager mm, Map<String, Object> a, SWRLRule swrlApiParsed) {
+        boolean strict = Tools.optBool(a, "strict", false);
+        OWLOntology ont = mm.getActiveOntology();
+        OWLDataFactory df = mm.getOWLDataFactory();
+        SWRLRule existing = locateSingleRuleForUpdate(mm, ont, a);
+        SWRLRule updated = buildUpdatedRule(mm, existing, a, strict, swrlApiParsed);
+        Set<OWLEntity> minted = PreviewTools.newEntities(
+                ont.getImportsClosure(), updated.getAxiomWithoutAnnotations());
+        if (strict && !minted.isEmpty()) {
+            throw ToolArgException.prevented(
+                    "Refusing to update rule (strict): the reference(s) "
+                            + EntityRendering.renderMinted(mm, minted)
+                            + " are not declared anywhere in the imports closure.");
+        }
+        boolean unchanged = existing.equals(updated);
+        if (!unchanged) {
+            List<OWLOntologyChange> changes = new ArrayList<>();
+            changes.add(new RemoveAxiom(ont, existing));
+            changes.add(new AddAxiom(ont, updated));
+            EntityWriteService.declareMinted(df, ont, minted, changes);
+            EntityWriteService.declareUsedAnnotationProperties(df, ont, changes);
+            mm.applyChanges(changes);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("dry_run", false);
+        out.put("updated", !unchanged);
+        out.put("unchanged", unchanged);
+        out.put("previous_rule", ruleJson(mm, existing, -1));
+        out.put("rule", ruleJson(mm, updated, -1));
+        if (!minted.isEmpty()) {
+            out.put("new_entities", entityJsonList(mm, minted));
+        }
+        out.put("message", unchanged
+                ? "Target SWRL rule already matched the requested atoms and metadata; no changes applied."
+                : "Updated SWRL rule atomically.");
+        return Tools.ok(out);
+    }
+
+    static CallToolResult dryRunUpdateRule(ToolContext ctx, Map<String, Object> a) {
+        boolean strict = Tools.optBool(a, "strict", false);
+        boolean executePreview = Tools.optBool(a, "execute_preview", true);
+        boolean includeImports = Tools.optBool(a, "include_imports", true);
+        int limit = Math.max(1, Math.min(1000, Tools.optInt(a, "limit", 50)));
+        long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", 120_000)));
+        SwrlTabPluginBridge.Owl2RlConfig owl2Rl = PluginBridgeTools.parseOwl2RlConfig(a);
+        java.nio.file.Path externalDir = PluginBridgeTools.parseExternalBuiltInsDir(a);
+        SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
+
+        record PreparedUpdate(
+                SWRLRule existing,
+                SWRLRule updated,
+                boolean unchanged,
+                Map<String, Object> prevMap,
+                Map<String, Object> nextMap,
+                List<Map<String, Object>> newEntities,
+                Map<String, Object> validation) {
+        }
+        PreparedUpdate prepared = ctx.access().compute(mm -> {
+            OWLOntology ont = mm.getActiveOntology();
+            SWRLRule existing = locateSingleRuleForUpdate(mm, ont, a);
+            SWRLRule updated = buildUpdatedRule(mm, existing, a, strict, swrlApiParsed);
+            Set<OWLEntity> minted = PreviewTools.newEntities(
+                    ont.getImportsClosure(), updated.getAxiomWithoutAnnotations());
+            if (strict && !minted.isEmpty()) {
+                throw ToolArgException.prevented(
+                        "Refusing candidate rule update (strict): the reference(s) "
+                                + EntityRendering.renderMinted(mm, minted)
+                                + " are not declared anywhere in the imports closure.");
+            }
+            Map<String, Object> validation = validateDraftRuleStatic(mm, updated);
+            return new PreparedUpdate(
+                    existing,
+                    updated,
+                    existing.equals(updated),
+                    ruleJson(mm, existing, -1),
+                    ruleJson(mm, updated, -1),
+                    entityJsonList(mm, minted),
+                    validation);
+        });
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("dry_run", true);
+        out.put("updated", false);
+        out.put("unchanged", prepared.unchanged());
+        out.put("previous_rule", prepared.prevMap());
+        out.put("rule", prepared.nextMap());
+        if (!prepared.newEntities().isEmpty()) {
+            out.put("new_entities", prepared.newEntities());
+        }
+        out.put("validation", prepared.validation());
+        if (executePreview) {
+            out.put("execution_preview", PluginBridgeTools.evaluateDraftRulePreview(
+                    ctx, prepared.updated(), prepared.existing(), includeImports, limit,
+                    owl2Rl, externalDir, timeoutMs));
+        }
+        out.put("message", prepared.unchanged()
+                ? "Dry-run update: target SWRL rule is already identical; no changes would be applied."
+                : "Dry-run update validated candidate SWRL rule without mutating the active ontology.");
+        return Tools.ok(out);
+    }
+
+    private static SWRLRule maybeParseViaSwrlApi(ToolContext ctx, Map<String, Object> a) {
+        String ruleText = Tools.optString(a, "rule");
+        if (ruleText == null) {
+            return null;
+        }
+        boolean hasRing = SwrlRuleTextParser.containsSqwrlRing(ruleText);
+        boolean explicit = Tools.optBool(a, "use_swrlapi_parser", false);
+        if (!explicit && !hasRing) {
+            return null;
+        }
+        boolean includeImports = Tools.optBool(a, "include_imports", true);
+        long timeoutMs = Math.max(100L, Math.min(300_000L, Tools.optInt(a, "timeout_ms", 120_000)));
+        String name = Tools.optString(a, "name");
+        String comment = a.get("comment") instanceof String s ? s : "";
+        boolean enabled = !(a.get("enabled") instanceof Boolean b) || b;
+        java.nio.file.Path externalDir = PluginBridgeTools.parseExternalBuiltInsDir(a);
+        return PluginBridgeTools.parseRuleWithSwrlApi(
+                ctx, ruleText, name, comment, enabled, includeImports, externalDir, timeoutMs);
+    }
+
+    private static SWRLRule withAnnotations(OWLDataFactory df, SWRLRule base, Set<OWLAnnotation> annotations) {
+        if (annotations == null || annotations.isEmpty()) {
+            return base;
+        }
+        Set<OWLAnnotation> merged = new LinkedHashSet<>(base.getAnnotations());
+        for (OWLAnnotation ann : annotations) {
+            if (ann.getProperty().isLabel()) {
+                merged.removeIf(x -> x.getProperty().isLabel());
+            } else if (ann.getProperty().isComment()) {
+                merged.removeIf(x -> x.getProperty().isComment());
+            } else if (SwrlVocabulary.SWRLA_IS_RULE_ENABLED.equals(ann.getProperty().getIRI())) {
+                merged.removeIf(x -> SwrlVocabulary.SWRLA_IS_RULE_ENABLED.equals(x.getProperty().getIRI()));
+            }
+            merged.add(ann);
+        }
+        return df.getSWRLRule(base.getBody(), base.getHead(), merged);
+    }
+
+    private static SWRLRule locateSingleRuleForUpdate(OWLModelManager mm, OWLOntology ont,
+            Map<String, Object> a) {
+        Integer index = a.containsKey("index") ? Tools.optInt(a, "index", -1) : null;
+        String label = Tools.optString(a, "label");
+        String matchRuleText = Tools.optString(a, "match_rule");
+        if (index == null && label == null && matchRuleText == null) {
+            throw ToolArgException.prevented(
+                    "Identify the rule to update: pass 'index', 'label', or 'match_rule'.");
+        }
+        List<SWRLRule> sorted = sortedRules(mm, ont);
+        if (matchRuleText != null) {
+            SWRLRule probe = buildRule(mm, Map.of("rule", matchRuleText), Set.of(), false, Map.of());
+            List<SWRLRule> matched = new ArrayList<>();
+            for (SWRLRule candidate : sorted) {
+                if (candidate.getAxiomWithoutAnnotations().equals(probe.getAxiomWithoutAnnotations())) {
+                    if (label == null || hasLabel(candidate, label)) {
+                        matched.add(candidate);
+                    }
+                }
+            }
+            if (matched.isEmpty()) {
+                throw ToolArgException.prevented("No rule in the active ontology matches match_rule: "
+                        + renderRule(mm, probe));
+            }
+            if (matched.size() > 1) {
+                throw ToolArgException.prevented("Multiple rules (" + matched.size()
+                        + ") match match_rule; pass 'index' or 'label' to disambiguate.");
+            }
+            return matched.get(0);
+        }
+        if (index != null) {
+            if (index < 0 || index >= sorted.size()) {
+                throw ToolArgException.prevented("index " + index + " is out of range (0.."
+                        + Math.max(0, sorted.size() - 1) + "); see list_rules.");
+            }
+            SWRLRule indexed = sorted.get(index);
+            if (label != null && !hasLabel(indexed, label)) {
+                throw ToolArgException.prevented("Rule at index " + index
+                        + " does not have rdfs:label '" + label + "'; see list_rules.");
+            }
+            return indexed;
+        }
+        List<SWRLRule> matched = new ArrayList<>();
+        List<Integer> matchedIndices = new ArrayList<>();
+        for (int i = 0; i < sorted.size(); i++) {
+            SWRLRule r = sorted.get(i);
+            if (hasLabel(r, label)) {
+                matched.add(r);
+                matchedIndices.add(i);
+            }
+        }
+        if (matched.isEmpty()) {
+            throw ToolArgException.prevented("No rule has rdfs:label '" + label + "'; see list_rules.");
+        }
+        if (matched.size() > 1) {
+            throw ToolArgException.prevented("Multiple rules (" + matched.size() + ") have rdfs:label '"
+                    + label + "' at indices " + matchedIndices + "; pass 'index' to select a single rule.");
+        }
+        return matched.get(0);
+    }
+
+    private static SWRLRule buildUpdatedRule(OWLModelManager mm, SWRLRule existing,
+            Map<String, Object> a, boolean strict, SWRLRule swrlApiParsed) {
+        boolean replaceAnnotations = a.containsKey("annotations");
+        Set<OWLAnnotation> annotations = buildRuleAnnotations(
+                mm, existing.getAnnotations(), a, strict, replaceAnnotations);
+        OWLDataFactory df = mm.getOWLDataFactory();
+        if (swrlApiParsed != null) {
+            return annotations.isEmpty()
+                    ? df.getSWRLRule(swrlApiParsed.getBody(), swrlApiParsed.getHead())
+                    : df.getSWRLRule(swrlApiParsed.getBody(), swrlApiParsed.getHead(), annotations);
+        }
+        boolean replaceAtoms = Tools.optString(a, "rule") != null
+                || a.containsKey("body") || a.containsKey("head");
+        if (replaceAtoms) {
+            return buildRule(mm, a, annotations, strict, Map.of());
+        }
+        return annotations.isEmpty()
+                ? df.getSWRLRule(existing.getBody(), existing.getHead())
+                : df.getSWRLRule(existing.getBody(), existing.getHead(), annotations);
+    }
+
+    /**
+     * Merge base/caller annotations with first-class SWRL rule metadata fields ({@code name} ->
+     * {@code rdfs:label}, {@code comment} -> {@code rdfs:comment}, {@code enabled} ->
+     * {@code swrla:isRuleEnabled}).
+     */
+    private static Set<OWLAnnotation> buildRuleAnnotations(OWLModelManager mm,
+            Set<OWLAnnotation> baseAnnotations, Map<String, Object> a, boolean strict,
+            boolean useCallerAnnotationList) {
+        Set<OWLAnnotation> out = new LinkedHashSet<>();
+        if (useCallerAnnotationList) {
+            out.addAll(Tools.annotationSet(mm, a, "annotations", strict));
+        } else if (baseAnnotations != null) {
+            out.addAll(baseAnnotations);
+        }
+        OWLDataFactory df = mm.getOWLDataFactory();
+        String name = Tools.optString(a, "name");
+        if (name != null) {
+            out.removeIf(ann -> ann.getProperty().isLabel());
+            out.add(df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral(name)));
+        }
+        if (a.containsKey("comment") && a.get("comment") instanceof String comment) {
+            out.removeIf(ann -> ann.getProperty().isComment());
+            out.add(df.getOWLAnnotation(df.getRDFSComment(), df.getOWLLiteral(comment)));
+        }
+        if (a.containsKey("enabled") && a.get("enabled") instanceof Boolean enabled) {
+            out.removeIf(ann -> SwrlVocabulary.SWRLA_IS_RULE_ENABLED.equals(ann.getProperty().getIRI()));
+            out.add(df.getOWLAnnotation(
+                    df.getOWLAnnotationProperty(SwrlVocabulary.SWRLA_IS_RULE_ENABLED),
+                    df.getOWLLiteral(Boolean.toString(enabled), OWL2Datatype.XSD_BOOLEAN)));
+        }
+        return out;
+    }
+
+    private static Map<String, Object> validateDraftRuleStatic(OWLModelManager mm, SWRLRule rule) {
+        IsolatedReasonerSpec selected = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+        ReasonerIdentity identity = selected != null
+                ? selected.capabilityIdentity()
+                : ReasonerIdentity.capture(
+                        "org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory",
+                        "No reasoner selected (structural fallback)",
+                        new org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory(),
+                        new org.semanticweb.owlapi.reasoner.SimpleConfiguration(),
+                        org.semanticweb.owlapi.reasoner.BufferingMode.BUFFERING,
+                        "unselected_fallback");
+        ReasonerCapabilityReport report = REASONER_PROFILES.report(identity);
+        RuleValidationService.RuleSnapshot snap = RuleValidationService.snapshotRules(
+                List.of(rule), "draft_rule");
+        return RuleValidationService.validate(
+                RuleValidationService.capture(snap), report, 0, 1, null);
+    }
+
+    private static List<Map<String, Object>> entityJsonList(OWLModelManager mm, Set<OWLEntity> entities) {
+        if (entities == null || entities.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> ne = new ArrayList<>(entities.size());
+        for (OWLEntity e : entities) {
+            ne.add(Tools.entityJson(mm, e));
+        }
+        return ne;
+    }
+
     // ------------------------------------------------------------------ list
 
-    private static CallToolResult listRules(OWLModelManager mm, boolean includeImports) {
+    private static CallToolResult listRules(OWLModelManager mm, boolean includeImports, String kind) {
+        String filter = (kind == null || kind.isBlank()) ? "all" : kind.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"all".equals(filter) && !"swrl".equals(filter) && !"sqwrl".equals(filter)) {
+            throw ToolArgException.prevented("Invalid kind '" + kind + "'. Use 'all', 'swrl', or 'sqwrl'.");
+        }
         OWLOntology ont = mm.getActiveOntology();
         Set<SWRLRule> rules = new LinkedHashSet<>(ont.getAxioms(AxiomType.SWRL_RULE));
         if (includeImports) {
@@ -288,10 +667,18 @@ public final class RuleTools {
         sorted.sort(Comparator.comparing(r -> renderRule(mm, r)));
         List<Map<String, Object>> items = new ArrayList<>();
         for (int i = 0; i < sorted.size(); i++) {
-            items.add(ruleJson(mm, sorted.get(i), i));
+            SWRLRule r = sorted.get(i);
+            boolean isSqwrl = SwrlRuleBuilder.isSqwrlQuery(r);
+            if ("swrl".equals(filter) && isSqwrl) {
+                continue;
+            }
+            if ("sqwrl".equals(filter) && !isSqwrl) {
+                continue;
+            }
+            items.add(ruleJson(mm, r, i));
         }
         return Tools.json()
-                .put("count", sorted.size())
+                .put("count", items.size())
                 .put("rules", items)
                 .result();
     }
@@ -372,9 +759,31 @@ public final class RuleTools {
         }
         m.put("variables", vars);
         List<Map<String, Object>> anns = new ArrayList<>();
+        String ruleName = null;
+        String ruleComment = null;
+        boolean ruleEnabled = true;
         for (OWLAnnotation ann : rule.getAnnotations()) {
             anns.add(Tools.annotationJson(mm, ann));
+            if (ann.getValue().asLiteral().isPresent()) {
+                String lit = ann.getValue().asLiteral().get().getLiteral();
+                IRI propIri = ann.getProperty().getIRI();
+                if (OWLRDFVocabulary.RDFS_LABEL.getIRI().equals(propIri) && ruleName == null) {
+                    ruleName = lit;
+                } else if (OWLRDFVocabulary.RDFS_COMMENT.getIRI().equals(propIri) && ruleComment == null) {
+                    ruleComment = lit;
+                } else if (SwrlVocabulary.SWRLA_IS_RULE_ENABLED.equals(propIri)) {
+                    ruleEnabled = Boolean.parseBoolean(lit.trim());
+                }
+            }
         }
+        if (ruleName != null) {
+            m.put("name", ruleName);
+        }
+        if (ruleComment != null) {
+            m.put("comment", ruleComment);
+        }
+        m.put("enabled", ruleEnabled);
+        m.put("is_sqwrl_query", SwrlRuleBuilder.isSqwrlQuery(rule));
         if (!anns.isEmpty()) {
             m.put("annotations", anns);
         }
@@ -507,9 +916,6 @@ public final class RuleTools {
         return argString(arg);
     }
 
-    private static final String SWRLB_NS = SwrlRuleBuilder.SWRLB_NS;
-    private static final String SQWRL_NS = SwrlRuleBuilder.SQWRL_NS;
-
     /** Render a rule as {@code body -> head} with each atom {@code predicate(args)}. */
     static String renderRule(OWLModelManager mm, SWRLRule rule) {
         return renderAtoms(mm, rule.getBody()) + " -> " + renderAtoms(mm, rule.getHead());
@@ -588,14 +994,7 @@ public final class RuleTools {
     }
 
     private static String renderBuiltin(IRI builtin) {
-        String s = builtin.toString();
-        if (s.startsWith(SWRLB_NS)) {
-            return "swrlb:" + s.substring(SWRLB_NS.length());
-        }
-        if (s.startsWith(SQWRL_NS)) {
-            return "sqwrl:" + s.substring(SQWRL_NS.length());
-        }
-        return shortName(builtin);
+        return SwrlVocabulary.renderBuiltIn(builtin);
     }
 
     private static String shortName(IRI iri) {

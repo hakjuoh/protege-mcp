@@ -7,12 +7,62 @@ import java.util.regex.Pattern;
 
 /**
  * Pure-Java recursive-descent parser for SWRL rule text syntax ({@code body -> head} or
- * {@code body → head}), supporting {@code ^}, {@code ,}, and {@code ∧} atom conjunctions,
- * variables ({@code ?x}, {@code ?prefix:x}, {@code ?<IRI>}), quoted/typed/language/numeric/boolean
- * literals, single-quoted display names, angle-bracket IRIs, Manchester class expressions in
- * parentheses, and data-range facet expressions.
+ * {@code body → head}), supporting {@code ^}, {@code ,}, {@code ∧}, and SQWRL collection
+ * {@code °} (U+00B0) atom conjunctions, variables ({@code ?x}, {@code ?prefix:x}, {@code ?<IRI>}),
+ * quoted/typed/language/numeric/boolean literals, single-quoted display names, angle-bracket IRIs,
+ * Manchester class expressions in parentheses, and data-range facet expressions.
  */
 public final class SwrlRuleTextParser {
+
+    /** Canonical SWRLAPI SQWRL collection phase separator (RING ABOVE, U+02DA). */
+    public static final char SQWRL_RING_CHAR = '\u02DA';
+    /** Common user-typed substitute for the SQWRL ring operator (DEGREE SIGN, U+00B0). */
+    public static final char SQWRL_DEGREE_CHAR = '\u00B0';
+
+    /** True when {@code text} contains either the canonical {@code ˚} (U+02DA) or {@code °} (U+00B0) outside quotes. */
+    public static boolean containsSqwrlRing(String text) {
+        if (text == null || (text.indexOf(SQWRL_RING_CHAR) < 0 && text.indexOf(SQWRL_DEGREE_CHAR) < 0)) {
+            return false;
+        }
+        ScanState scan = new ScanState();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!scan.inStringOrQuote() && (c == SQWRL_RING_CHAR || c == SQWRL_DEGREE_CHAR)) {
+                return true;
+            }
+            scan.advance(text, i);
+            if (scan.consumedEscape) {
+                i++;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Normalize any unquoted SQWRL ring character ({@code °} U+00B0 or {@code ˚} U+02DA) to
+     * {@code '.'}, which SWRLAPI's {@code SWRLTokenizer} accepts as the ASCII SQWRL collection
+     * phase separator without hitting {@code StreamTokenizer}'s Latin-1 word-char pitfall.
+     */
+    public static String normalizeSqwrlRingForSwrlApi(String text) {
+        if (text == null || (text.indexOf(SQWRL_DEGREE_CHAR) < 0 && text.indexOf(SQWRL_RING_CHAR) < 0)) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        ScanState scan = new ScanState();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!scan.inStringOrQuote() && (c == SQWRL_DEGREE_CHAR || c == SQWRL_RING_CHAR)) {
+                out.append('.');
+                continue;
+            }
+            out.append(c);
+            scan.advance(text, i);
+            if (scan.consumedEscape && i + 1 < text.length()) {
+                out.append(text.charAt(++i));
+            }
+        }
+        return out.toString();
+    }
 
     private static final String XSD_NS = "http://www.w3.org/2001/XMLSchema#";
     private static final Pattern INTEGER_LITERAL = Pattern.compile("^[+-]?[0-9]+$");
@@ -257,7 +307,9 @@ public final class SwrlRuleTextParser {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (!scan.inStringOrQuote() && scan.atTopLevel()) {
-                boolean isSep = c == ',' || (allowCaretAndWedge && (c == '^' || c == '\u2227'));
+                boolean isSep = c == ','
+                        || (allowCaretAndWedge && (c == '^' || c == '\u2227'
+                                || c == SQWRL_RING_CHAR || c == SQWRL_DEGREE_CHAR));
                 if (isSep) {
                     parts.add(text.substring(start, i));
                     start = i + 1;
