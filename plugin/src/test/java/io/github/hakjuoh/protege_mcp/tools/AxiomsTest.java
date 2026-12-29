@@ -149,7 +149,7 @@ class AxiomsTest {
             assertFalse(trimmed.isEmpty(), "no empty token in SUPPORTED list");
             tokens.add(trimmed);
         }
-        assertEquals(38, tokens.size(), "SUPPORTED should list 38 axiom types");
+        assertEquals(39, tokens.size(), "SUPPORTED should list 39 axiom types");
         assertFalse(Axioms.SUPPORTED.endsWith(","), "no trailing comma");
     }
 

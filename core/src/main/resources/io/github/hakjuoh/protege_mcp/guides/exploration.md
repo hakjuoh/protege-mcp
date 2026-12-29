@@ -46,6 +46,10 @@ Use these tools to orient in the active ontology, ground entity names to exact I
 - **When to Use:** Use when the user refers to what they are currently viewing or selecting in Protégé Desktop (e.g., active/last working tab, open panels and Asserted/Inferred view modes, selected entity/axiom/object, per-type last selections, recent selection history, breadcrumb trail, or active renderer).
 - **Related Tools:** `get_entity_context`, `get_axioms_for_entity`, `get_ontology_context`, `search_entities`.
 
+#### `list_plugins`
+- **When to Use:** Use to discover which Protégé plugins and OSGi bundles are installed and whether optional external plugin bridges (such as SWRLTab) are active and ready.
+- **Related Tools:** `run_swrl_rules`, `run_sqwrl_query`, `list_reasoners`, `get_ui_context`.
+
 ## SPARQL & Competency Questions
 
 #### `list_competency_questions`

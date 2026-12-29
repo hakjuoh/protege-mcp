@@ -63,6 +63,8 @@ public final class ToolContext {
     private final ConcurrentHashMap<String, String> turnWriteAllowances = new ConcurrentHashMap<>();
     private volatile InteractivePromptGateway directGateway;
     private volatile UiContextGateway uiContextGateway;
+    private volatile io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService pluginDiscovery =
+            new io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService();
     private final CopyOnWriteArrayList<InteractivePromptGateway> registeredGateways =
             new CopyOnWriteArrayList<>();
     private final InteractivePromptGateway dispatchingGateway = new DispatchingPromptGateway();
@@ -110,6 +112,17 @@ public final class ToolContext {
 
     UiContextGateway uiContextGateway() {
         return uiContextGateway;
+    }
+
+    public io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService pluginDiscovery() {
+        return pluginDiscovery;
+    }
+
+    public void setPluginDiscovery(
+            io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService discovery) {
+        this.pluginDiscovery = discovery == null
+                ? new io.github.hakjuoh.protege_mcp.plugins.PluginDiscoveryService()
+                : discovery;
     }
 
     void setUiContextGateway(UiContextGateway gateway) {

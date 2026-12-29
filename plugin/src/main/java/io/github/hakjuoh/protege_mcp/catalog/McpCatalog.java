@@ -30,6 +30,7 @@ import io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.PluginBridgeToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.RefactorToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.TestSuiteAuthoringToolSchemas;
@@ -167,6 +168,8 @@ public final class McpCatalog {
                 description = TestSuiteAuthoringToolSchemas.description(name);
             } else if (CrateToolSchemas.NAMES.contains(name)) {
                 description = CrateToolSchemas.description(name);
+            } else if (PluginBridgeToolSchemas.NAMES.contains(name)) {
+                description = PluginBridgeToolSchemas.description(name);
             }
             JsonNode schemaNode = required(node, "input_schema", path);
             requireObject(schemaNode, path + ".input_schema");
@@ -201,6 +204,8 @@ public final class McpCatalog {
                 schema = TestSuiteAuthoringToolSchemas.input(name);
             } else if (CrateToolSchemas.NAMES.contains(name)) {
                 schema = CrateToolSchemas.input(name);
+            } else if (PluginBridgeToolSchemas.NAMES.contains(name)) {
+                schema = PluginBridgeToolSchemas.input(name);
             }
             Map<String, Object> outputSchema = ToolContractSchemas.openSuccessSchema();
             JsonNode outputNode = node.get("output_schema");
@@ -263,6 +268,10 @@ public final class McpCatalog {
                         path + ".generated_output_schema");
             } else if (CrateToolSchemas.NAMES.contains(name)) {
                 outputSchema = CrateToolSchemas.output(name);
+                ToolSchemaValidator.validateTypedOutput(outputSchema,
+                        path + ".generated_output_schema");
+            } else if (PluginBridgeToolSchemas.NAMES.contains(name)) {
+                outputSchema = PluginBridgeToolSchemas.output(name);
                 ToolSchemaValidator.validateTypedOutput(outputSchema,
                         path + ".generated_output_schema");
             } else if (!UntypedOutputTools.liveTools().contains(name)) {

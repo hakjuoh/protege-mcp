@@ -111,6 +111,8 @@ public enum BuiltInTool {
     ADD_RULE("add_rule", ToolFamily.RULES, true, Capability.ONTOLOGY_CURATE),
     REMOVE_RULE("remove_rule", ToolFamily.RULES, true, Capability.ONTOLOGY_CURATE),
     VALIDATE_RULES("validate_rules", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
+    RUN_SWRL_RULES("run_swrl_rules", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
+    RUN_SQWRL_QUERY("run_sqwrl_query", ToolFamily.RULES, true, Capability.ONTOLOGY_READ),
 
     // ---- QUALITY_AND_DIFF ----
     SEMANTIC_DIFF("semantic_diff", ToolFamily.QUALITY_AND_DIFF, true, Capability.ONTOLOGY_READ),
@@ -209,6 +211,7 @@ public enum BuiltInTool {
     // ---- INTERACTION_AND_SURFACE ----
     ASK_USER_CHOICE("ask_user_choice", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
     GET_UI_CONTEXT("get_ui_context", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
+    LIST_PLUGINS("list_plugins", ToolFamily.INTERACTION_AND_SURFACE, true, Capability.ONTOLOGY_READ),
     GET_HEADLESS_CAPABILITIES("get_headless_capabilities", ToolFamily.INTERACTION_AND_SURFACE, false);
 
     private static final Map<String, BuiltInTool> BY_WIRE_NAME;

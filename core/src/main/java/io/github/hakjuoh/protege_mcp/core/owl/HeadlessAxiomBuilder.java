@@ -196,6 +196,8 @@ public final class HeadlessAxiomBuilder {
             case DATATYPE_DEFINITION -> df.getOWLDatatypeDefinitionAxiom(
                     datatype(active, closure, reqString(a, "datatype"), strict),
                     HeadlessEntitySupport.parseDataRange(active, closure, reqString(a, "range")));
+            case SWRL_RULE -> SwrlRuleBuilder.build(
+                    headlessSwrlResolver(active, closure, df, batchDeclared), a, Set.of(), strict);
         };
     }
 
@@ -406,6 +408,118 @@ public final class HeadlessAxiomBuilder {
         }
         return HeadlessEntitySupport.resolveEntity(active, closure, ref, null, strict, false)
                 .getIRI();
+    }
+
+    private static SwrlRuleBuilder.Resolver headlessSwrlResolver(OWLOntology active,
+            Set<OWLOntology> closure, OWLDataFactory df,
+            Map<IRI, Set<EntityType<?>>> batchDeclared) {
+        return new SwrlRuleBuilder.Resolver() {
+            @Override
+            public OWLDataFactory dataFactory() {
+                return df;
+            }
+
+            @Override
+            public OWLClassExpression resolveClassExpression(String ref, boolean strict) {
+                return clsExpr(active, closure, ref, strict, batchDeclared);
+            }
+
+            @Override
+            public OWLObjectPropertyExpression resolveObjectProperty(String ref, boolean strict) {
+                return objPropExpr(active, closure, ref, strict);
+            }
+
+            @Override
+            public OWLDataProperty resolveDataProperty(String ref, boolean strict) {
+                return dataProp(active, closure, ref, strict);
+            }
+
+            @Override
+            public OWLDataRange resolveDataRange(String ref, boolean strict) {
+                return HeadlessEntitySupport.parseDataRange(active, closure, ref);
+            }
+
+            @Override
+            public OWLNamedIndividual resolveIndividual(String ref, boolean strict) {
+                return ind(active, closure, ref, strict);
+            }
+
+            @Override
+            public OWLDatatype resolveDatatype(String ref, boolean strict) {
+                return datatype(active, closure, ref, strict);
+            }
+
+            @Override
+            public IRI requireAbsoluteIri(String ref, String what) {
+                IRI iri = expandSwrlIri(active, ref);
+                if (iri == null) {
+                    throw invalidArgument(what + " must be a full absolute IRI or a registered CURIE: '" + ref + "'.");
+                }
+                return iri;
+            }
+
+            @Override
+            public IRI variableIri(String arg, String variableNamespace) {
+                if (arg == null || arg.isEmpty() || arg.charAt(0) != '?') {
+                    return null;
+                }
+                String name = arg.substring(1).trim();
+                if (name.isEmpty()) {
+                    throw invalidArgument("Empty variable name in '" + arg + "'.");
+                }
+                IRI expanded = expandSwrlIri(active, name);
+                if (expanded != null) {
+                    return expanded;
+                }
+                if (name.contains(":")) {
+                    throw invalidArgument("The prefix of variable '" + arg
+                            + "' is not registered in the active ontology. Register it, use a full ?<IRI>, or use a plain ?name.");
+                }
+                String ns = variableNamespace == null ? SwrlRuleBuilder.DEFAULT_VARIABLE_NS : variableNamespace;
+                return IRI.create(ns + name);
+            }
+
+            @Override
+            public Set<OWLEntity> findEntities(String ref) {
+                return HeadlessEntitySupport.findEntities(active, closure, ref);
+            }
+
+            @Override
+            public RuntimeException invalidArgument(String message) {
+                return new HeadlessEntitySupport.ResolutionException("invalid_request", message,
+                        Map.of(), false);
+            }
+        };
+    }
+
+    private static IRI expandSwrlIri(OWLOntology active, String ref) {
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        String trimmed = ref.trim();
+        if (trimmed.startsWith("<") && trimmed.endsWith(">") && trimmed.length() > 2) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("swrlb:")) {
+            return IRI.create(SwrlRuleBuilder.SWRLB_NS + trimmed.substring("swrlb:".length()));
+        }
+        if (lower.startsWith("swrl:")) {
+            return IRI.create(SwrlRuleBuilder.SWRL_NS + trimmed.substring("swrl:".length()));
+        }
+        if (lower.startsWith("sqwrl:")) {
+            return IRI.create(SwrlRuleBuilder.SQWRL_NS + trimmed.substring("sqwrl:".length()));
+        }
+        IRI expanded = HeadlessEntitySupport.expandIriOrCurie(trimmed,
+                HeadlessEntitySupport.prefixes(active));
+        if (expanded != null) {
+            return expanded;
+        }
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")
+                || trimmed.startsWith("urn:") || trimmed.startsWith("file:")) {
+            return IRI.create(trimmed);
+        }
+        return null;
     }
 
     private static String reqString(Map<String, Object> a, String key) {

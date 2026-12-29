@@ -200,6 +200,8 @@ public final class Axioms {
                 return df.getOWLDatatypeDefinitionAxiom(
                         Tools.resolveDatatype(mm, Tools.reqString(a, "datatype"), strict),
                         Tools.resolveDataRange(mm, Tools.reqString(a, "range"), strict));
+            case SWRL_RULE:
+                return RuleTools.buildRule(mm, a, Set.of(), strict, batchDeclared);
             default:
                 throw new ToolArgException("Unsupported axiom_type '" + rawType + "'. Supported: " + SUPPORTED + ".");
         }

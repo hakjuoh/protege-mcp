@@ -26,9 +26,9 @@ class StructuredTypeAndPrefixTest {
 
     @Test
     void structuredAxiomTypeRoundTripsAndPreservesSupportedCsv() {
-        assertEquals(38, StructuredAxiomType.values().length);
+        assertEquals(39, StructuredAxiomType.values().length);
         assertTrue(StructuredAxiomType.supportedCsv().startsWith("subclass_of, "));
-        assertTrue(StructuredAxiomType.supportedCsv().endsWith(", datatype_definition"));
+        assertTrue(StructuredAxiomType.supportedCsv().endsWith(", swrl_rule"));
         for (StructuredAxiomType type : StructuredAxiomType.values()) {
             assertEquals(type, StructuredAxiomType.parse(type.wireName()));
             assertEquals(type, StructuredAxiomType.parse(" " + type.wireName().toUpperCase() + " "));

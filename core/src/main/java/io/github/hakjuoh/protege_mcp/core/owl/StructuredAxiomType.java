@@ -49,7 +49,8 @@ public enum StructuredAxiomType {
     ANNOTATION_PROPERTY_DOMAIN("annotation_property_domain"),
     ANNOTATION_PROPERTY_RANGE("annotation_property_range"),
     DECLARATION("declaration"),
-    DATATYPE_DEFINITION("datatype_definition");
+    DATATYPE_DEFINITION("datatype_definition"),
+    SWRL_RULE("swrl_rule");
 
     private static final Map<String, StructuredAxiomType> BY_WIRE_NAME;
     private static final String SUPPORTED_CSV;

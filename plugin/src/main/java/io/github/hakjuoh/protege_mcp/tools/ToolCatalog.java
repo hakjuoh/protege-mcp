@@ -54,6 +54,7 @@ public final class ToolCatalog {
             AuditTools::register,
             AskUserChoiceTools::register,
             UiContextTools::register,
+            PluginBridgeTools::register,
             CoverageAuditTools::register,
             TestSuiteAuthoringTools::register);
 

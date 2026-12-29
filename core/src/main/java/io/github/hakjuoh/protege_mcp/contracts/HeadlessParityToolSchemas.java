@@ -802,6 +802,10 @@ public final class HeadlessParityToolSchemas {
         props.put("entity_type", str("declaration: entity type"));
         props.put("domain", str("domain class expression or IRI"));
         props.put("range", str("range class expression, data range, or IRI"));
+        props.put("rule", str("swrl_rule: SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\" (alternative to structured body/head)"));
+        props.put("body", arr(openJsonObject()));
+        props.put("head", arr(openJsonObject()));
+        props.put("variable_namespace", str("swrl_rule: namespace for ?name variables (default urn:swrl:var#)"));
         props.put("annotations", arr(object(Map.of(
                 "property", strType(),
                 "value", strType(),

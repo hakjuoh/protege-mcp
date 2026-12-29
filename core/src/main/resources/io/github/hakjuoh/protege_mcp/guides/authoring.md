@@ -62,7 +62,15 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 
 #### `validate_rules`
 - **When to Use:** Use before adding SWRL rules to prevent reasoner crashes or ignored rule executions.
-- **Related Tools:** `list_rules`, `add_rule`, `get_reasoner_capabilities`, `run_reasoner`.
+- **Related Tools:** `list_rules`, `add_rule`, `get_reasoner_capabilities`, `run_reasoner`, `run_swrl_rules`.
+
+#### `run_swrl_rules`
+- **When to Use:** Use when an installed rule-engine plugin (such as SWRLTab / Drools) is available and you want to preview or apply SWRL rule inferences (including `swrlb:` built-ins) over an isolated snapshot.
+- **Related Tools:** `list_plugins`, `list_rules`, `validate_rules`, `run_sqwrl_query`, `run_reasoner`.
+
+#### `run_sqwrl_query`
+- **When to Use:** Use when an installed SQWRL-capable plugin (such as SWRLTab / Drools) is available and you want to execute named or ad-hoc SQWRL queries over an isolated snapshot.
+- **Related Tools:** `list_plugins`, `run_swrl_rules`, `list_rules`, `sparql_query`.
 
 #### `apply_changes`
 - **When to Use:** Use when applying reviewed axiom additions/removals directly to the live ontology as one undoable transaction with optional post-apply verification and rollback.

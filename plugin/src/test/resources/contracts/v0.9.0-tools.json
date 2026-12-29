@@ -1117,8 +1117,16 @@
                 "type" : "array"
               },
               "axiom_type" : {
-                "description" : "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition",
+                "description" : "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition, swrl_rule",
                 "type" : "string"
+              },
+              "body" : {
+                "description" : "swrl_rule: structured body atoms (optional when 'rule' text is provided)",
+                "items" : {
+                  "additionalProperties" : true,
+                  "type" : "object"
+                },
+                "type" : "array"
               },
               "chain" : {
                 "description" : "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))",
@@ -1153,6 +1161,14 @@
               "entity_type" : {
                 "description" : "declaration: class | object_property | data_property | annotation_property | individual | datatype",
                 "type" : "string"
+              },
+              "head" : {
+                "description" : "swrl_rule: structured head atoms (required unless 'rule' text is provided)",
+                "items" : {
+                  "additionalProperties" : true,
+                  "type" : "object"
+                },
+                "type" : "array"
               },
               "individual" : {
                 "description" : "class_assertion: individual IRI/name",
@@ -1200,6 +1216,10 @@
                 "description" : "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI",
                 "type" : "string"
               },
+              "rule" : {
+                "description" : "swrl_rule: SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\" (alternative to structured body/head)",
+                "type" : "string"
+              },
               "sub" : {
                 "description" : "subclass_of: subclass — name, IRI or Manchester class expression",
                 "type" : "string"
@@ -1222,6 +1242,10 @@
               },
               "value_iri" : {
                 "description" : "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)",
+                "type" : "string"
+              },
+              "variable_namespace" : {
+                "description" : "swrl_rule: namespace for ?name variables (default urn:swrl:var#)",
                 "type" : "string"
               }
             },
@@ -2052,8 +2076,16 @@
                 "type" : "array"
               },
               "axiom_type" : {
-                "description" : "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition",
+                "description" : "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition, swrl_rule",
                 "type" : "string"
+              },
+              "body" : {
+                "description" : "swrl_rule: structured body atoms (optional when 'rule' text is provided)",
+                "items" : {
+                  "additionalProperties" : true,
+                  "type" : "object"
+                },
+                "type" : "array"
               },
               "chain" : {
                 "description" : "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))",
@@ -2088,6 +2120,14 @@
               "entity_type" : {
                 "description" : "declaration: class | object_property | data_property | annotation_property | individual | datatype",
                 "type" : "string"
+              },
+              "head" : {
+                "description" : "swrl_rule: structured head atoms (required unless 'rule' text is provided)",
+                "items" : {
+                  "additionalProperties" : true,
+                  "type" : "object"
+                },
+                "type" : "array"
               },
               "individual" : {
                 "description" : "class_assertion: individual IRI/name",
@@ -2135,6 +2175,10 @@
                 "description" : "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI",
                 "type" : "string"
               },
+              "rule" : {
+                "description" : "swrl_rule: SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\" (alternative to structured body/head)",
+                "type" : "string"
+              },
               "sub" : {
                 "description" : "subclass_of: subclass — name, IRI or Manchester class expression",
                 "type" : "string"
@@ -2157,6 +2201,10 @@
               },
               "value_iri" : {
                 "description" : "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)",
+                "type" : "string"
+              },
+              "variable_namespace" : {
+                "description" : "swrl_rule: namespace for ?name variables (default urn:swrl:var#)",
                 "type" : "string"
               }
             },
@@ -25983,7 +26031,7 @@
       "readOnlyHint" : false,
       "title" : "Add Rule"
     },
-    "description" : "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty). Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
+    "description" : "Add a SWRL rule (swrl:Imp) to the active ontology from either SWRL text syntax ('rule', e.g. \"Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)\") or structured body and head atoms. Each structured atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; data_range {predicate|range, arg1|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
     "documented_result_fields" : [ "added", "already_present", "rule" ],
     "icons" : null,
     "input_schema" : {
@@ -26052,15 +26100,19 @@
                 "type" : "string"
               },
               "predicate" : {
-                "description" : "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression).",
+                "description" : "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression.",
                 "type" : "string"
               },
               "predicate_iri" : {
-                "description" : "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "description" : "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "type" : "string"
+              },
+              "range" : {
+                "description" : "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\".",
                 "type" : "string"
               },
               "type" : {
-                "description" : "class | object_property | data_property | same_as | different_from | builtin",
+                "description" : "class | object_property | data_property | data_range | same_as | different_from | builtin",
                 "type" : "string"
               },
               "value" : {
@@ -26105,15 +26157,19 @@
                 "type" : "string"
               },
               "predicate" : {
-                "description" : "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression).",
+                "description" : "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression.",
                 "type" : "string"
               },
               "predicate_iri" : {
-                "description" : "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "description" : "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "type" : "string"
+              },
+              "range" : {
+                "description" : "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\".",
                 "type" : "string"
               },
               "type" : {
-                "description" : "class | object_property | data_property | same_as | different_from | builtin",
+                "description" : "class | object_property | data_property | data_range | same_as | different_from | builtin",
                 "type" : "string"
               },
               "value" : {
@@ -26125,6 +26181,10 @@
           },
           "type" : "array"
         },
+        "rule" : {
+          "description" : "SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\". Alternative to structured 'body'/'head'.",
+          "type" : "string"
+        },
         "strict" : {
           "description" : "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false.",
           "type" : "boolean"
@@ -26134,7 +26194,6 @@
           "type" : "string"
         }
       },
-      "required" : [ "head" ],
       "type" : "object"
     },
     "meta" : {
@@ -26225,7 +26284,7 @@
       "readOnlyHint" : false,
       "title" : "Remove Rule"
     },
-    "description" : "Remove a SWRL rule from the active ontology. Identify it by 'index' (into the same rendering-sorted order list_rules returns), by 'label' (its rdfs:label), by both (intersected: removes the indexed rule only if its rdfs:label matches), or by passing the same structured 'body'/'head'/'annotations' as add_rule to remove that exact rule. Returns an error when no rule matches, when index and label disagree, or when label matches multiple rules without all=true.",
+    "description" : "Remove a SWRL rule from the active ontology. Identify it by 'index' (into the same rendering-sorted order list_rules returns), by 'label' (its rdfs:label), by both (intersected: removes the indexed rule only if its rdfs:label matches), by SWRL text syntax ('rule'), or by passing the same structured 'body'/'head'/'annotations' as add_rule to remove that exact rule. Returns an error when no rule matches, when index and label disagree, or when label matches multiple rules without all=true.",
     "documented_result_fields" : [ "removed", "rule", "rules" ],
     "icons" : null,
     "input_schema" : {
@@ -26298,15 +26357,19 @@
                 "type" : "string"
               },
               "predicate" : {
-                "description" : "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression).",
+                "description" : "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression.",
                 "type" : "string"
               },
               "predicate_iri" : {
-                "description" : "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "description" : "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "type" : "string"
+              },
+              "range" : {
+                "description" : "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\".",
                 "type" : "string"
               },
               "type" : {
-                "description" : "class | object_property | data_property | same_as | different_from | builtin",
+                "description" : "class | object_property | data_property | data_range | same_as | different_from | builtin",
                 "type" : "string"
               },
               "value" : {
@@ -26351,15 +26414,19 @@
                 "type" : "string"
               },
               "predicate" : {
-                "description" : "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression).",
+                "description" : "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression.",
                 "type" : "string"
               },
               "predicate_iri" : {
-                "description" : "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "description" : "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies).",
+                "type" : "string"
+              },
+              "range" : {
+                "description" : "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\".",
                 "type" : "string"
               },
               "type" : {
-                "description" : "class | object_property | data_property | same_as | different_from | builtin",
+                "description" : "class | object_property | data_property | data_range | same_as | different_from | builtin",
                 "type" : "string"
               },
               "value" : {
@@ -26377,6 +26444,10 @@
         },
         "label" : {
           "description" : "Match rules whose rdfs:label equals this. When combined with 'index', guards that the indexed rule carries this label.",
+          "type" : "string"
+        },
+        "rule" : {
+          "description" : "SWRL rule in text syntax matching the exact rule to remove (alternative to structured 'body'/'head' or 'index'/'label').",
           "type" : "string"
         },
         "variable_namespace" : {
@@ -34897,8 +34968,16 @@
           "type" : "array"
         },
         "axiom_type" : {
-          "description" : "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition",
+          "description" : "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition, swrl_rule",
           "type" : "string"
+        },
+        "body" : {
+          "description" : "swrl_rule: structured body atoms",
+          "items" : {
+            "additionalProperties" : true,
+            "type" : "object"
+          },
+          "type" : "array"
         },
         "chain" : {
           "description" : "sub_property_chain_of: ordered object property list (each a name/IRI, or an inverse link inverse(P) / ObjectInverseOf(P))",
@@ -34937,6 +35016,14 @@
         "entity_type" : {
           "description" : "declaration: class | object_property | data_property | annotation_property | individual | datatype",
           "type" : "string"
+        },
+        "head" : {
+          "description" : "swrl_rule: structured head atoms",
+          "items" : {
+            "additionalProperties" : true,
+            "type" : "object"
+          },
+          "type" : "array"
         },
         "include_derivation_steps" : {
           "description" : "Include ordered derivation steps per justification (default false).",
@@ -34992,6 +35079,10 @@
           "description" : "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI",
           "type" : "string"
         },
+        "rule" : {
+          "description" : "swrl_rule: SWRL rule in text syntax (alternative to structured body/head)",
+          "type" : "string"
+        },
         "sub" : {
           "description" : "subclass_of: subclass — name, IRI or Manchester class expression",
           "type" : "string"
@@ -35018,6 +35109,10 @@
         },
         "value_iri" : {
           "description" : "annotation_assertion: IRI-valued annotation (entity name/IRI or absolute IRI; alternative to value)",
+          "type" : "string"
+        },
+        "variable_namespace" : {
+          "description" : "swrl_rule: namespace for ?name variables (default urn:swrl:var#)",
           "type" : "string"
         }
       },
@@ -71202,6 +71297,1319 @@
           }
         },
         "required" : [ "ui_available", "open_tabs", "views", "last_selected_by_type", "recent_selections", "breadcrumb_trail", "hidden_annotation_iris", "workspace", "message" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List Plugins"
+    },
+    "description" : "Discover Protégé plugins and OSGi bundles installed in the running framework, along with probe status for every registered external plugin bridge (such as the SWRLTab bridge). Strictly read-only.",
+    "documented_result_fields" : [ "osgi_available", "plugin_count", "plugins", "bridge_count", "bridges", "message" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "bridge_id" : {
+          "description" : "Optional external plugin bridge identifier to filter 'bridges' (e.g. 'swrltab').",
+          "maxLength" : 128,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "include_system_bundles" : {
+          "description" : "Include low-level OSGi framework and core platform bundles in 'plugins' (default false).",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "bridge_count" : {
+            "maximum" : 256,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridges" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "bridge_id" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "bundle_state" : {
+                  "anyOf" : [ {
+                    "maxLength" : 32,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "bundle_symbolic_name" : {
+                  "anyOf" : [ {
+                    "maxLength" : 512,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "bundle_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "capabilities" : {
+                  "items" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "description" : {
+                  "maxLength" : 1024,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "detail" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "display_name" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "mcp_tools" : {
+                  "items" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "status" : {
+                  "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                  "type" : "string"
+                }
+              },
+              "required" : [ "bridge_id", "display_name", "description", "status", "capabilities", "mcp_tools", "detail" ],
+              "type" : "object"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "osgi_available" : {
+            "type" : "boolean"
+          },
+          "plugin_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "plugins" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "bundle_id" : {
+                  "maximum" : 2147483647,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "matched_bridges" : {
+                  "items" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "name" : {
+                  "maxLength" : 512,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "protege_plugin" : {
+                  "type" : "boolean"
+                },
+                "state" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "symbolic_name" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "vendor" : {
+                  "anyOf" : [ {
+                    "maxLength" : 512,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "version" : {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "bundle_id", "symbolic_name", "name", "version", "state", "protege_plugin", "matched_bridges" ],
+              "type" : "object"
+            },
+            "maxItems" : 2000,
+            "type" : "array"
+          }
+        },
+        "required" : [ "osgi_available", "plugin_count", "plugins", "bridge_count", "bridges", "message" ],
+        "type" : "object"
+      }
+    },
+    "name" : "list_plugins",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "bridge_count" : {
+            "maximum" : 256,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridges" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "bridge_id" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "bundle_state" : {
+                  "anyOf" : [ {
+                    "maxLength" : 32,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "bundle_symbolic_name" : {
+                  "anyOf" : [ {
+                    "maxLength" : 512,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "bundle_version" : {
+                  "anyOf" : [ {
+                    "maxLength" : 128,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "capabilities" : {
+                  "items" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "description" : {
+                  "maxLength" : 1024,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "detail" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "display_name" : {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "mcp_tools" : {
+                  "items" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
+                "status" : {
+                  "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                  "type" : "string"
+                }
+              },
+              "required" : [ "bridge_id", "display_name", "description", "status", "capabilities", "mcp_tools", "detail" ],
+              "type" : "object"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "osgi_available" : {
+            "type" : "boolean"
+          },
+          "plugin_count" : {
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "plugins" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "bundle_id" : {
+                  "maximum" : 2147483647,
+                  "minimum" : 0,
+                  "type" : "integer"
+                },
+                "matched_bridges" : {
+                  "items" : {
+                    "maxLength" : 128,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "maxItems" : 32,
+                  "type" : "array"
+                },
+                "name" : {
+                  "maxLength" : 512,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "protege_plugin" : {
+                  "type" : "boolean"
+                },
+                "state" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "symbolic_name" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "vendor" : {
+                  "anyOf" : [ {
+                    "maxLength" : 512,
+                    "minLength" : 0,
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "version" : {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "bundle_id", "symbolic_name", "name", "version", "state", "protege_plugin", "matched_bridges" ],
+              "type" : "object"
+            },
+            "maxItems" : 2000,
+            "type" : "array"
+          }
+        },
+        "required" : [ "osgi_available", "plugin_count", "plugins", "bridge_count", "bridges", "message" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Run SWRL Rules"
+    },
+    "description" : "Execute SWRL rules (including swrlb: built-ins) through an installed rule-engine plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot. Defaults to read-only preview (apply=false), mirroring SWRLTab's 'OWL+SWRL->Drools' + 'Run Drools' workflow without mutating the live ontology; set apply=true to commit newly inferred axioms through Protégé's undoable write path.",
+    "documented_result_fields" : [ "bridge_available", "bridge", "executed", "preview_only", "applied", "applied_count", "rule_count", "total_inferred_count", "new_inferred_count", "already_asserted_count", "returned_count", "truncated", "inferred_axioms", "elapsed_ms", "message" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "apply" : {
+          "description" : "When false (default), preview inferred axioms without mutating the active ontology. When true, commit newly inferred axioms into the active ontology through Protégé's undoable write path (requires ontology:curate).",
+          "type" : "boolean"
+        },
+        "include_imports" : {
+          "description" : "Include imported ontologies in the isolated execution snapshot (default true).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Maximum inferred axioms to return in the response lists (default 200).",
+          "maximum" : 1000,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "timeout_ms" : {
+          "description" : "Execution timeout in milliseconds for the isolated rule engine run (default 60000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "already_asserted_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "applied" : {
+            "type" : "boolean"
+          },
+          "applied_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "api_calls" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "bridge_id" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "bundle_state" : {
+                "anyOf" : [ {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_symbolic_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_version" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "detail" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "engine_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "status" : {
+                "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                "type" : "string"
+              }
+            },
+            "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+            "type" : "object"
+          },
+          "bridge_available" : {
+            "type" : "boolean"
+          },
+          "elapsed_ms" : {
+            "maximum" : 3600000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "executed" : {
+            "type" : "boolean"
+          },
+          "inferred_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "already_asserted" : {
+                  "type" : "boolean"
+                },
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rendering" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "axiom_type", "rendering", "already_asserted" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "new_inferred_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "preview_only" : {
+            "type" : "boolean"
+          },
+          "returned_count" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "rule_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "total_inferred_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bridge_available", "bridge", "executed", "preview_only", "applied", "applied_count", "rule_count", "total_inferred_count", "new_inferred_count", "already_asserted_count", "returned_count", "truncated", "inferred_axioms", "elapsed_ms", "message" ],
+        "type" : "object"
+      }
+    },
+    "name" : "run_swrl_rules",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "already_asserted_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "applied" : {
+            "type" : "boolean"
+          },
+          "applied_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "bridge" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "api_calls" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "bridge_id" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "bundle_state" : {
+                "anyOf" : [ {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_symbolic_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_version" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "detail" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "engine_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "status" : {
+                "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                "type" : "string"
+              }
+            },
+            "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+            "type" : "object"
+          },
+          "bridge_available" : {
+            "type" : "boolean"
+          },
+          "elapsed_ms" : {
+            "maximum" : 3600000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "executed" : {
+            "type" : "boolean"
+          },
+          "inferred_axioms" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "already_asserted" : {
+                  "type" : "boolean"
+                },
+                "axiom_type" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "rendering" : {
+                  "maxLength" : 65536,
+                  "minLength" : 0,
+                  "type" : "string"
+                }
+              },
+              "required" : [ "axiom_type", "rendering", "already_asserted" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "new_inferred_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "preview_only" : {
+            "type" : "boolean"
+          },
+          "returned_count" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "rule_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "total_inferred_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bridge_available", "bridge", "executed", "preview_only", "applied", "applied_count", "rule_count", "total_inferred_count", "new_inferred_count", "already_asserted_count", "returned_count", "truncated", "inferred_axioms", "elapsed_ms", "message" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ],
+    "title" : null
+  }, {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Run SQWRL Query"
+    },
+    "description" : "Execute a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot, returning structured typed columns and rows. Strictly read-only.",
+    "documented_result_fields" : [ "bridge_available", "bridge", "executed", "query_name", "columns", "row_count", "returned_rows", "truncated", "rows", "elapsed_ms", "message" ],
+    "icons" : null,
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "include_imports" : {
+          "description" : "Include imported ontologies in the isolated query snapshot (default true).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Maximum result rows to return (default 100).",
+          "maximum" : 1000,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "query" : {
+          "description" : "Ad-hoc SQWRL query text (e.g. \"Person(?p) ^ hasAge(?p, ?a) -> sqwrl:select(?p, ?a)\"). Omit to execute an existing named SQWRL query already present in the ontology.",
+          "maxLength" : 32768,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "query_name" : {
+          "description" : "Name of an existing SQWRL query to run, or name assigned to an ad-hoc 'query' (defaults to an auto-generated query name when 'query' is provided).",
+          "maxLength" : 256,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "timeout_ms" : {
+          "description" : "Execution timeout in milliseconds for the isolated SQWRL query (default 60000).",
+          "maximum" : 300000,
+          "minimum" : 100,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    },
+    "meta" : {
+      "io.github.hakjuoh.protege-mcp/errorSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      },
+      "io.github.hakjuoh.protege-mcp/successSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "bridge" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "api_calls" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "bridge_id" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "bundle_state" : {
+                "anyOf" : [ {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_symbolic_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_version" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "detail" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "engine_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "status" : {
+                "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                "type" : "string"
+              }
+            },
+            "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+            "type" : "object"
+          },
+          "bridge_available" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "items" : {
+              "maxLength" : 256,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "elapsed_ms" : {
+            "maximum" : 3600000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "executed" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "query_name" : {
+            "anyOf" : [ {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "returned_rows" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "row_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "rows" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "cells" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "column" : {
+                        "maxLength" : 256,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "datatype" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 1,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "iri" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 1,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "kind" : {
+                        "enum" : [ "entity", "literal", "unknown" ],
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "anyOf" : [ {
+                          "maxLength" : 128,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "column", "kind", "value" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 256,
+                  "type" : "array"
+                }
+              },
+              "required" : [ "cells" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bridge_available", "bridge", "executed", "columns", "row_count", "returned_rows", "truncated", "rows", "elapsed_ms", "message" ],
+        "type" : "object"
+      }
+    },
+    "name" : "run_sqwrl_query",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "bridge" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "api_calls" : {
+                "items" : {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "bridge_id" : {
+                "maxLength" : 128,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "bundle_state" : {
+                "anyOf" : [ {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_symbolic_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 512,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bundle_version" : {
+                "anyOf" : [ {
+                  "maxLength" : 128,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "detail" : {
+                "maxLength" : 2048,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "engine_name" : {
+                "anyOf" : [ {
+                  "maxLength" : 256,
+                  "minLength" : 1,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "status" : {
+                "enum" : [ "available", "not_installed", "inactive", "incompatible", "osgi_unavailable" ],
+                "type" : "string"
+              }
+            },
+            "required" : [ "bridge_id", "status", "api_calls", "detail" ],
+            "type" : "object"
+          },
+          "bridge_available" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "items" : {
+              "maxLength" : 256,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 256,
+            "type" : "array"
+          },
+          "elapsed_ms" : {
+            "maximum" : 3600000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "executed" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "query_name" : {
+            "anyOf" : [ {
+              "maxLength" : 256,
+              "minLength" : 1,
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "returned_rows" : {
+            "maximum" : 1000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "row_count" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "rows" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "cells" : {
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "column" : {
+                        "maxLength" : 256,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "datatype" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 1,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "iri" : {
+                        "anyOf" : [ {
+                          "maxLength" : 4096,
+                          "minLength" : 1,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "kind" : {
+                        "enum" : [ "entity", "literal", "unknown" ],
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "anyOf" : [ {
+                          "maxLength" : 128,
+                          "minLength" : 0,
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "value" : {
+                        "maxLength" : 65536,
+                        "minLength" : 0,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "column", "kind", "value" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 256,
+                  "type" : "array"
+                }
+              },
+              "required" : [ "cells" ],
+              "type" : "object"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bridge_available", "bridge", "executed", "columns", "row_count", "returned_rows", "truncated", "rows", "elapsed_ms", "message" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,

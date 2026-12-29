@@ -95,6 +95,7 @@ public enum ToolProfile {
                         BuiltInTool.PREVIEW_BRIDGE_MODULE,
                         BuiltInTool.INSPECT_ONTOLOGY_TEMPLATE,
                         BuiltInTool.VALIDATE_RULES,
+                        BuiltInTool.LIST_PLUGINS,
                         BuiltInTool.GET_JOB,
                         BuiltInTool.LIST_JOBS,
                         BuiltInTool.GET_HEADLESS_CAPABILITIES));
@@ -107,6 +108,7 @@ public enum ToolProfile {
                         BuiltInTool.ASK_USER_CHOICE,
                         BuiltInTool.GET_UI_CONTEXT,
                         BuiltInTool.LIST_RULES,
+                        BuiltInTool.RUN_SQWRL_QUERY,
                         BuiltInTool.SEARCH_EXTERNAL_TERMS,
                         BuiltInTool.INSPECT_EXTERNAL_TERM));
     }
@@ -143,6 +145,9 @@ public enum ToolProfile {
                         BuiltInTool.LIST_JOBS,
                         BuiltInTool.ASK_USER_CHOICE,
                         BuiltInTool.GET_UI_CONTEXT,
+                        BuiltInTool.LIST_PLUGINS,
+                        BuiltInTool.RUN_SWRL_RULES,
+                        BuiltInTool.RUN_SQWRL_QUERY,
                         BuiltInTool.GET_HEADLESS_CAPABILITIES));
     }
 

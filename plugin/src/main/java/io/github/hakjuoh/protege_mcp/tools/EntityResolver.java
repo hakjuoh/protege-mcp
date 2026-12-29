@@ -124,7 +124,8 @@ public final class EntityResolver {
             "foaf", "http://xmlns.com/foaf/0.1/",
             "prov", "http://www.w3.org/ns/prov#",
             "swrl", "http://www.w3.org/2003/11/swrl#",
-            "swrlb", "http://www.w3.org/2003/11/swrlb#");
+            "swrlb", "http://www.w3.org/2003/11/swrlb#",
+            "sqwrl", "http://sqwrl.stanford.edu/ontologies/built-ins/3.4/sqwrl.owl#");
 
     /** URI schemes that are real schemes (so "scheme:rest" can legitimately be an absolute IRI). */
     private static final Set<String> KNOWN_URI_SCHEMES = Set.of(

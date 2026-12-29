@@ -774,3 +774,70 @@ Dependency or plugin updates deliberately change the attested tuple to `unknown`
 requires rerunning the real reasoner fixtures and packaged smoke, reviewing every changed runtime scope and
 configuration class, then updating the pinned digest/count/version tuple together; a version-only bump is
 never sufficient.
+
+---
+
+## `run_swrl_rules`
+
+Executes SWRL rules (including `swrlb:` built-ins) through an installed rule-engine plugin bridge (such as Protégé's `swrltab-plugin` / Drools) over an isolated ontology snapshot. Defaults to read-only preview (`apply=false`), mirroring SWRLTab's `OWL+SWRL->Drools` + `Run Drools` workflow without modifying the active ontology; set `apply=true` to commit newly inferred axioms through Protégé's undoable write path.
+
+*Preview is read-only (`ontology:read`); `apply=true` is mutating/undoable and additionally requires `ontology:curate` and the write gates. Profiles: `authoring`, `full`.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `include_imports` | boolean | no | `true` | Include imported ontologies in the isolated execution snapshot. |
+| `apply` | boolean | no | `false` | When `false`, preview inferred axioms only; when `true`, commit newly inferred axioms into the active ontology. |
+| `limit` | integer | no | `200` | Maximum inferred axioms to return (`1`–`1000`). |
+| `timeout_ms` | integer | no | `60000` | Execution timeout in milliseconds (`100`–`300000`). |
+
+**Returns**
+
+- `bridge_available`: boolean — whether the SWRLTab plugin bridge is installed and usable.
+- `bridge`: object — `{bridge_id, status, bundle_symbolic_name, bundle_version, bundle_state, engine_name, api_calls, detail}`.
+- `executed`: boolean — whether the rule engine executed.
+- `preview_only`: boolean — `true` when `apply=false`.
+- `applied`: boolean — `true` when new inferred axioms were committed to the active ontology.
+- `applied_count`: integer — number of axioms committed.
+- `rule_count`: integer — number of SWRL rules in the evaluated snapshot.
+- `total_inferred_count`: integer — total axioms returned by the rule engine.
+- `new_inferred_count`: integer — inferred axioms not already asserted in the active ontology.
+- `already_asserted_count`: integer — inferred axioms already asserted in the active ontology.
+- `returned_count`: integer — number of axiom rows included in `inferred_axioms`.
+- `truncated`: boolean — whether `inferred_axioms` was truncated by `limit`.
+- `inferred_axioms`: array of `{axiom_type, rendering, already_asserted}`.
+- `elapsed_ms`: integer — rule engine execution duration in milliseconds.
+- `message`: string — summary message.
+
+---
+
+## `run_sqwrl_query`
+
+Executes a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin bridge (such as Protégé's `swrltab-plugin` / Drools) over an isolated ontology snapshot, returning structured typed columns and rows.
+
+*Read-only. Capability: `ontology:read`. Profiles: `read-only`, `authoring`, `full`.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `query` | string | no | — | Ad-hoc SQWRL query text (e.g. `Person(?p) ^ hasAge(?p, ?a) -> sqwrl:select(?p, ?a)`). Omit to run an existing named query in the ontology. |
+| `query_name` | string | no | — | Existing SQWRL query name or label assigned to an ad-hoc `query`. |
+| `include_imports` | boolean | no | `true` | Include imported ontologies in the isolated query snapshot. |
+| `limit` | integer | no | `100` | Maximum result rows to return (`1`–`1000`). |
+| `timeout_ms` | integer | no | `60000` | Execution timeout in milliseconds (`100`–`300000`). |
+
+**Returns**
+
+- `bridge_available`: boolean — whether the SWRLTab plugin bridge is installed and usable.
+- `bridge`: object — `{bridge_id, status, bundle_symbolic_name, bundle_version, bundle_state, engine_name, api_calls, detail}`.
+- `executed`: boolean — whether the SQWRL query executed.
+- `query_name`: string or null — effective query name.
+- `columns`: array of strings — result column names.
+- `row_count`: integer — total rows produced by the query.
+- `returned_rows`: integer — rows included in `rows`.
+- `truncated`: boolean — whether `rows` was truncated by `limit`.
+- `rows`: array of `{cells: [{column, kind, value, iri?, datatype?, lang?}]}`.
+- `elapsed_ms`: integer — query execution duration in milliseconds.
+- `message`: string — summary message.

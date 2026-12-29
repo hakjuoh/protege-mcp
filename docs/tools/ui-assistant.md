@@ -76,3 +76,27 @@ Present a structured multi-option question to the user in the Ontology Assistant
 - `selected_id`, `selected_label`: selected option id and label (or `null` when not answered).
 - `custom_text`: optional custom text when `allow_custom` was used.
 - `reason`: optional status reason (`"cancelled"`, `"timeout"`, etc.) when `answered` is `false`.
+
+---
+
+## `list_plugins`
+
+Discover Protégé plugins and OSGi bundles installed in the running framework together with probe status for every registered external plugin bridge (such as the SWRLTab bridge).
+
+*Read-only. Capability: `ontology:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+
+**Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `include_system_bundles` | boolean | no | `false` | Include low-level OSGi framework and core platform bundles in `plugins`. |
+| `bridge_id` | string | no | — | Optional external plugin bridge identifier to filter `bridges` (e.g. `swrltab`). |
+
+**Returns**
+
+- `osgi_available`: boolean — whether an OSGi `BundleContext` is attached.
+- `plugin_count`: integer — number of returned plugin bundles.
+- `plugins`: array of bundle objects `{bundle_id, symbolic_name, name, version, state, vendor, protege_plugin, matched_bridges}`.
+- `bridge_count`: integer — number of probed external plugin bridges.
+- `bridges`: array of probe objects `{bridge_id, display_name, description, status, capabilities, mcp_tools, bundle_symbolic_name, bundle_version, bundle_state, detail}`.
+- `message`: string — status summary.

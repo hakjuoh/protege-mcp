@@ -379,7 +379,7 @@
               "properties": {
                 "axiom_type": {
                   "type": "string",
-                  "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
+                  "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition, swrl_rule"
                 },
                 "sub": {
                   "type": "string",
@@ -476,6 +476,30 @@
                 "range": {
                   "type": "string",
                   "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
+                },
+                "rule": {
+                  "type": "string",
+                  "description": "swrl_rule: SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\" (alternative to structured body/head)"
+                },
+                "body": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "description": "swrl_rule: structured body atoms (optional when 'rule' text is provided)"
+                },
+                "head": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "description": "swrl_rule: structured head atoms (required unless 'rule' text is provided)"
+                },
+                "variable_namespace": {
+                  "type": "string",
+                  "description": "swrl_rule: namespace for ?name variables (default urn:swrl:var#)"
                 },
                 "annotations": {
                   "type": "array",
@@ -843,7 +867,7 @@
               "properties": {
                 "axiom_type": {
                   "type": "string",
-                  "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
+                  "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition, swrl_rule"
                 },
                 "sub": {
                   "type": "string",
@@ -940,6 +964,30 @@
                 "range": {
                   "type": "string",
                   "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
+                },
+                "rule": {
+                  "type": "string",
+                  "description": "swrl_rule: SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\" (alternative to structured body/head)"
+                },
+                "body": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "description": "swrl_rule: structured body atoms (optional when 'rule' text is provided)"
+                },
+                "head": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "description": "swrl_rule: structured head atoms (required unless 'rule' text is provided)"
+                },
+                "variable_namespace": {
+                  "type": "string",
+                  "description": "swrl_rule: namespace for ?name variables (default urn:swrl:var#)"
                 },
                 "annotations": {
                   "type": "array",
@@ -2506,7 +2554,7 @@
     },
     {
       "name": "add_rule",
-      "description": "Add a SWRL rule (swrl:Imp) to the active ontology from structured body and head atoms. Each atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. The rule is implication body → head (an empty body is allowed; head must be non-empty). Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
+      "description": "Add a SWRL rule (swrl:Imp) to the active ontology from either SWRL text syntax ('rule', e.g. \"Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)\") or structured body and head atoms. Each structured atom is {type, ...}: type=class {predicate, arg1}; object_property {predicate, arg1, arg2}; data_property {predicate, arg1, arg2|value[+lang|datatype]}; data_range {predicate|range, arg1|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin {builtin, args[]}. An argument starting with '?' is a variable (?name → variable_namespace+name, ?<IRI> → that IRI); otherwise an i-argument is an individual and a d-argument is a literal. Optional 'annotations' attach rule-level rdfs:label/comment/etc. Pass strict=true to reject unrecognized IRIs instead of minting new entities; when strict=false, any newly minted entities are declared and returned in 'new_entities'.",
       "annotations": {
         "title": "Add Rule",
         "readOnlyHint": false,
@@ -2517,6 +2565,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "rule": {
+            "type": "string",
+            "description": "SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\". Alternative to structured 'body'/'head'."
+          },
           "body": {
             "type": "array",
             "items": {
@@ -2524,15 +2576,19 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "description": "class | object_property | data_property | same_as | different_from | builtin"
+                  "description": "class | object_property | data_property | data_range | same_as | different_from | builtin"
                 },
                 "predicate": {
                   "type": "string",
-                  "description": "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression)."
+                  "description": "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression."
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                },
+                "range": {
+                  "type": "string",
+                  "description": "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\"."
                 },
                 "arg1": {
                   "type": "string",
@@ -2577,15 +2633,19 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "description": "class | object_property | data_property | same_as | different_from | builtin"
+                  "description": "class | object_property | data_property | data_range | same_as | different_from | builtin"
                 },
                 "predicate": {
                   "type": "string",
-                  "description": "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression)."
+                  "description": "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression."
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                },
+                "range": {
+                  "type": "string",
+                  "description": "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\"."
                 },
                 "arg1": {
                   "type": "string",
@@ -2662,15 +2722,12 @@
             "description": "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false."
           }
         },
-        "required": [
-          "head"
-        ],
         "additionalProperties": false
       }
     },
     {
       "name": "remove_rule",
-      "description": "Remove a SWRL rule from the active ontology. Identify it by 'index' (into the same rendering-sorted order list_rules returns), by 'label' (its rdfs:label), by both (intersected: removes the indexed rule only if its rdfs:label matches), or by passing the same structured 'body'/'head'/'annotations' as add_rule to remove that exact rule. Returns an error when no rule matches, when index and label disagree, or when label matches multiple rules without all=true.",
+      "description": "Remove a SWRL rule from the active ontology. Identify it by 'index' (into the same rendering-sorted order list_rules returns), by 'label' (its rdfs:label), by both (intersected: removes the indexed rule only if its rdfs:label matches), by SWRL text syntax ('rule'), or by passing the same structured 'body'/'head'/'annotations' as add_rule to remove that exact rule. Returns an error when no rule matches, when index and label disagree, or when label matches multiple rules without all=true.",
       "annotations": {
         "title": "Remove Rule",
         "readOnlyHint": false,
@@ -2681,6 +2738,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "rule": {
+            "type": "string",
+            "description": "SWRL rule in text syntax matching the exact rule to remove (alternative to structured 'body'/'head' or 'index'/'label')."
+          },
           "variable_namespace": {
             "type": "string",
             "description": "Namespace for ?name variables (default urn:swrl:var#). ?<absolute IRI> ignores this."
@@ -2722,15 +2783,19 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "description": "class | object_property | data_property | same_as | different_from | builtin"
+                  "description": "class | object_property | data_property | data_range | same_as | different_from | builtin"
                 },
                 "predicate": {
                   "type": "string",
-                  "description": "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression)."
+                  "description": "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression."
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                },
+                "range": {
+                  "type": "string",
+                  "description": "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\"."
                 },
                 "arg1": {
                   "type": "string",
@@ -2775,15 +2840,19 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "description": "class | object_property | data_property | same_as | different_from | builtin"
+                  "description": "class | object_property | data_property | data_range | same_as | different_from | builtin"
                 },
                 "predicate": {
                   "type": "string",
-                  "description": "class/object_property/data_property: the class or property IRI/name (a class may be a Manchester expression)."
+                  "description": "class/object_property/data_property/data_range: the class, property, or datatype/data-range IRI/name or Manchester expression."
                 },
                 "predicate_iri": {
                   "type": "string",
-                  "description": "class/object_property/data_property: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                  "description": "class/object_property/data_property/data_range: full IRI of the predicate (alternative to 'predicate', preferred when present — lets list_rules output replay verbatim across ontologies)."
+                },
+                "range": {
+                  "type": "string",
+                  "description": "data_range: alias for 'predicate' accepting a datatype IRI/name or Manchester data range such as \"xsd:integer[>= 18]\"."
                 },
                 "arg1": {
                   "type": "string",
@@ -3411,7 +3480,7 @@
         "properties": {
           "axiom_type": {
             "type": "string",
-            "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition"
+            "description": "subclass_of, equivalent_classes, disjoint_classes, disjoint_union, class_assertion, object_property_assertion, data_property_assertion, negative_object_property_assertion, negative_data_property_assertion, same_individual, different_individuals, sub_object_property_of, sub_data_property_of, sub_property_chain_of, equivalent_object_properties, equivalent_data_properties, disjoint_object_properties, disjoint_data_properties, inverse_object_properties, transitive_object_property, functional_object_property, inverse_functional_object_property, symmetric_object_property, asymmetric_object_property, reflexive_object_property, irreflexive_object_property, functional_data_property, has_key, object_property_domain, object_property_range, data_property_domain, data_property_range, annotation_assertion, sub_annotation_property_of, annotation_property_domain, annotation_property_range, declaration, datatype_definition, swrl_rule"
           },
           "sub": {
             "type": "string",
@@ -3508,6 +3577,30 @@
           "range": {
             "type": "string",
             "description": "object_property_range: range class expression; data_property_range / datatype_definition: datatype IRI/name or a Manchester-syntax data range such as \"xsd:integer[>= 0]\" or \"{1, 2, 3}\"; annotation_property_range: range IRI"
+          },
+          "rule": {
+            "type": "string",
+            "description": "swrl_rule: SWRL rule in text syntax (alternative to structured body/head)"
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "swrl_rule: structured body atoms"
+          },
+          "head": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "swrl_rule: structured head atoms"
+          },
+          "variable_namespace": {
+            "type": "string",
+            "description": "swrl_rule: namespace for ?name variables (default urn:swrl:var#)"
           },
           "annotations": {
             "type": "array",
@@ -5741,6 +5834,54 @@
       "description": "Read the current Protégé Desktop UI workspace, active/open tabs, visible panels, entity/axiom selections, selection history, and breadcrumb trail.",
       "annotations": {
         "title": "Get UI Context",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_plugins",
+      "description": "Discover installed Protégé plugins and OSGi bundles together with probe status for every registered external plugin bridge.",
+      "annotations": {
+        "title": "List Plugins",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_swrl_rules",
+      "description": "Execute SWRL rules through an installed rule-engine plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot, with read-only preview by default and optional undoable apply.",
+      "annotations": {
+        "title": "Run SWRL Rules",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_sqwrl_query",
+      "description": "Execute a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin bridge (such as SWRLTab / Drools) over an isolated ontology snapshot.",
+      "annotations": {
+        "title": "Run SQWRL Query",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
