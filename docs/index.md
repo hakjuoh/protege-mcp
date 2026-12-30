@@ -100,8 +100,9 @@ Everything an AI client does flows through Protégé's own model manager, so:
   `ontology-project/0.9` / `ontology-release/0.9` profiles and W3C RDFC-1.0 root-dataset identity.
 - **Author and export bidirectional ontology templates.** Export, inspect, and preview **stOTTR** (Lutra-conformant expander with bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF library) and **ROBOT** templates (`export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template` + `extract_ontology_patterns` prompt) through the same isolated preflight gates and atomic Undo commits, both in Protégé and via the headless CLI.
 - **Inspect Protégé UI context and navigate with one click.** Read active/open/last-working tabs, visible panels (`Asserted`/`Inferred`), current & recent selections, and breadcrumb trails with `get_ui_context`, click automatically linkified entity mentions in Ontology Assistant transcripts to jump straight to them in Protégé, edit `.protege-mcp/project.yaml` in the Project Policy Editor, and respond to inline write confirmations and `ask_user_choice` prompts.
-- **No API key stored by Protégé.** The Ontology Assistant reuses your existing CLI login; nothing is
-  kept in the plugin.
+- **No LLM API key stored by Protégé.** The Ontology Assistant reuses your existing CLI login — no AI
+  provider key is kept in the plugin (optional OntoPortal registry API keys, if configured, stay in
+  an owner-only local store).
 
 ## Quick start
 
