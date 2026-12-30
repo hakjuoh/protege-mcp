@@ -17,6 +17,14 @@ are `ols4` and `ontoportal`. BioPortal, AgroPortal, IndustryPortal, and MatPorta
 `ontoportal` profile, not separate profiles. Endpoint URLs and credentials never come from project files or
 tool arguments.
 
+## Table of contents
+{: .no_toc .text-delta }
+
+1. TOC
+{:toc}
+
+---
+
 ## Compatibility status
 
 The OntoPortal deployments do not expose a stable API-version identifier on these REST surfaces. The
@@ -140,12 +148,6 @@ has not completed within 10 seconds is cancelled with guidance to check the orig
   the intended local change is complete.
 - `provider_redaction_failed`: provider evidence resembled a credential, signed URL, or other secret.
   It is neither returned nor cached.
-
-## Table of contents
-{: .no_toc .text-delta }
-
-1. TOC
-{:toc}
 
 ---
 

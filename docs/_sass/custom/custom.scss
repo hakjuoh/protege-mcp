@@ -403,10 +403,45 @@ td {
   min-width: 15rem;
 }
 
-// Allow long unbroken inline code and URLs inside table cells to wrap rather
-// than stretching one column and starving sibling columns. Exclude <pre><code>
-// blocks (e.g. Rouge line-numbered code tables).
-.table-wrapper :not(pre) > code,
+// Inline code inside tables: drop the bordered chip so dense reference tables
+// stay scannable and wrapped tokens never slice a box across lines. Exclude
+// <pre><code> blocks (e.g. Rouge line-numbered code tables).
+.table-wrapper :not(pre) > code {
+  padding: 0.1em 0.3em;
+  font-size: 0.85em;
+  background-color: var(--sh-code-bg);
+  border: 0;
+  border-radius: var(--sh-radius-sm);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+// Keep first-column identifiers (field names, axiom types, tool names, URIs)
+// unwrapped and unboxed so they scan cleanly down the column. Applying nowrap
+// to <code> rather than <td> lets comma-separated multi-code cells still wrap
+// between tokens without ever breaking an identifier mid-word.
+.table-wrapper th:first-child > code,
+.table-wrapper th:first-child :not(pre) > code,
+.table-wrapper td:first-child > code,
+.table-wrapper td:first-child :not(pre) > code {
+  padding: 0;
+  font-weight: 500;
+  color: var(--sh-heading);
+  background-color: transparent;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.table-wrapper th:first-child > code,
+.table-wrapper th:first-child :not(pre) > code {
+  font-weight: 600;
+}
+
+// Allow long unbroken URLs inside table cells to wrap rather than stretching
+// one column and starving sibling columns.
 .table-wrapper td a {
   overflow-wrap: anywhere;
   word-break: break-word;
