@@ -1,13 +1,13 @@
 ---
-title: Google (Antigravity & Gemini CLI)
+title: Antigravity & Gemini CLI
 parent: Connecting a client
 nav_order: 3
 ---
 
-# Google (Antigravity & Gemini CLI)
+# Antigravity & Gemini CLI
 {: .no_toc }
 
-Connect Google's **Antigravity** (desktop app & `agy` CLI) or **Gemini CLI** (`gemini`) over
+Connect **Antigravity** (desktop app & `agy` CLI) or **Gemini CLI** (`gemini`) over
 Streamable HTTP.
 {: .fs-6 .fw-300 }
 
@@ -19,7 +19,7 @@ Streamable HTTP.
 
 ---
 
-## Google Antigravity (App & `agy` CLI)
+## Antigravity (App & `agy` CLI)
 
 **Antigravity** (both `Antigravity.app` and the `agy` CLI) stores its MCP server list in
 `~/.gemini/config/mcp_config.json` and connects natively over Streamable HTTP.

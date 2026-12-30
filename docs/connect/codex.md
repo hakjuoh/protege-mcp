@@ -1,13 +1,13 @@
 ---
-title: OpenAI Codex
+title: Codex
 parent: Connecting a client
 nav_order: 2
 ---
 
-# OpenAI Codex (CLI, App & IDE Extension)
+# Codex (CLI, App & IDE Extension)
 {: .no_toc }
 
-[OpenAI Codex](https://github.com/openai/codex) — including the **Codex CLI** (`codex`), the
+[Codex](https://github.com/openai/codex) — including the **Codex CLI** (`codex`), the
 **Codex desktop app**, and the **Codex IDE extension** (VS Code / Cursor) — shares a single TOML
 configuration file (`~/.codex/config.toml`, or `.codex/config.toml` per trusted project) and
 connects natively over Streamable HTTP.

@@ -156,23 +156,23 @@ view at any time (this invalidates the old token immediately).
 
 ## Pick your client
 
-Products from the same vendor are grouped on a single page. On a single-user local machine (the
-default), connect directly to `http://127.0.0.1:8123/mcp` with no token or browser login required;
-add `Authorization: Bearer <TOKEN>` only if you bound a non-loopback interface.
+Related clients are grouped on a single page. On a single-user local machine (the default), connect
+directly to `http://127.0.0.1:8123/mcp` with no token or browser login required; add
+`Authorization: Bearer <TOKEN>` only if you bound a non-loopback interface.
 
-| Vendor / Client | Products covered | Guide |
+| Client | Products covered | Guide |
 | --- | --- | --- |
-| **Claude** (Anthropic) | Claude Code (`claude`), Claude Desktop | [Claude](claude.html) |
-| **OpenAI Codex** (OpenAI) | Codex CLI (`codex`), Codex app & IDE extension | [OpenAI Codex](codex.html) |
-| **Google** | Antigravity (app & `agy` CLI), Gemini CLI (`gemini`) | [Google (Antigravity & Gemini CLI)](google.html) |
+| **Claude** | Claude Code (`claude`), Claude Desktop | [Claude](claude.html) |
+| **Codex** | Codex CLI (`codex`), Codex app & IDE extension | [Codex](codex.html) |
+| **Antigravity & Gemini CLI** | Antigravity (app & `agy` CLI), Gemini CLI (`gemini`) | [Antigravity & Gemini CLI](google.html) |
 | **Cursor** | Cursor IDE, Cursor CLI | [Cursor](cursor.html) |
-| **VS Code & GitHub Copilot** (Microsoft / GitHub) | VS Code, GitHub Copilot CLI | [VS Code & GitHub Copilot](vs-code.html) |
+| **VS Code & GitHub Copilot** | VS Code, GitHub Copilot CLI | [VS Code & GitHub Copilot](vs-code.html) |
 | **OpenCode** | OpenCode CLI & desktop app (`opencode`) | [OpenCode](opencode.html) |
-| **Windsurf** (Cognition) | Windsurf IDE | [Windsurf](windsurf.html) |
+| **Windsurf** | Windsurf IDE, Devin Desktop & CLI (`devin`) | [Windsurf](windsurf.html) |
 | **Cline** | Cline IDE extension & CLI | [Cline](cline.html) |
 | **OpenClaw** | OpenClaw agent gateway (`openclaw`) | [OpenClaw](openclaw.html) |
-| **Hermes Agent** (Nous Research) | Hermes Agent (`hermes`) | [Hermes Agent](hermes.html) |
-| **Goose** (Block) | Goose desktop app & CLI (`goose`) | [Goose](goose.html) |
+| **Hermes Agent** | Hermes Agent (`hermes`) | [Hermes Agent](hermes.html) |
+| **Goose** | Goose desktop app & CLI (`goose`) | [Goose](goose.html) |
 
 {: .tip }
 > Prefer to stay inside Protégé entirely? The [**Ontology Assistant**](../ontology-assistant.html) tab

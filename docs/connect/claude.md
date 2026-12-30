@@ -7,7 +7,7 @@ nav_order: 1
 # Claude (Claude Code & Claude Desktop)
 {: .no_toc }
 
-Connect Anthropic's **Claude Code** (`claude` CLI and IDE extensions) or **Claude Desktop** to the
+Connect **Claude Code** (`claude` CLI and IDE extensions) or **Claude Desktop** to the
 local Protégé MCP server.
 {: .fs-6 .fw-300 }
 

@@ -7,7 +7,7 @@ nav_order: 10
 # Hermes Agent
 {: .no_toc }
 
-[Hermes Agent](https://hermesagent.com/) (by Nous Research) connects natively to Streamable HTTP
+[Hermes Agent](https://hermesagent.com/) connects natively to Streamable HTTP
 MCP servers.
 
 ## Loopback (default)

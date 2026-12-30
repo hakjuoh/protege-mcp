@@ -7,7 +7,7 @@ nav_order: 5
 # VS Code & GitHub Copilot
 {: .no_toc }
 
-Connect Microsoft's **Visual Studio Code** (built-in MCP support for GitHub Copilot Agent mode) or
+Connect **Visual Studio Code** (built-in MCP support for GitHub Copilot Agent mode) or
 the standalone **GitHub Copilot CLI** over Streamable HTTP.
 {: .fs-6 .fw-300 }
 

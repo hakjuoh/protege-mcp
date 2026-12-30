@@ -23,7 +23,7 @@ external client to configure.
 The **Ontology Assistant** is a chat tab and view built into the plugin.
 Instead of calling a model API directly, it **drives a coding-agent CLI you already have installed** —
 [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`),
-[OpenAI Codex](https://github.com/openai/codex) (`codex`),
+[Codex](https://github.com/openai/codex) (`codex`),
 [Antigravity CLI](https://antigravity.google/docs/cli/overview) (`agy`), or
 [OpenCode](https://opencode.ai/docs/) (`opencode`) — and points that CLI back at **this plugin's own MCP server**.
 

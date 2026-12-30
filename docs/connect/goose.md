@@ -7,7 +7,7 @@ nav_order: 11
 # Goose
 {: .no_toc }
 
-[Goose](https://block.github.io/goose/) (by Block, desktop app and CLI) connects natively to
+[Goose](https://block.github.io/goose/) (desktop app and CLI) connects natively to
 Streamable HTTP MCP servers (`type: streamable_http`).
 
 Configuration file locations:

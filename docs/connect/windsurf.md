@@ -7,7 +7,7 @@ nav_order: 7
 # Windsurf
 {: .no_toc }
 
-Windsurf (now transitioning to **Devin Desktop** / **Devin CLI** by Cognition) connects to
+Windsurf (now transitioning to **Devin Desktop** / **Devin CLI**) connects to
 Streamable HTTP MCP servers through `mcp_config.json`. Open it from the Cascade panel
 (**MCP servers ▸ Configure ▸ View raw config**) or from the Command Palette
 (**Windsurf: Configure MCP Servers**):
