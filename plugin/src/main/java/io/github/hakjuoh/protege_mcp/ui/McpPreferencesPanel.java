@@ -232,12 +232,11 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroupComponent(PreferencesRows.labelled(
                 "Output schema profile:", outputSchemaProfileCombo));
         panel.addHelpText(
-                "Read-only, write confirmation, loopback bearer-token enforcement, and the "
-                        + "no-policy path compatibility switch apply immediately, without a restart. "
+                "Read-only, write confirmation, and the no-policy path compatibility switch "
+                        + "apply immediately, without a restart. "
                         + "On loopback binds (127.0.0.1 / ::1), requests are protected by Host and "
                         + "Origin validation (blocking DNS rebinding and cross-origin browser "
-                        + "requests) and require no token by default for single-user convenience; "
-                        + "enable the bearer-token option on shared multi-user machines. Non-loopback "
+                        + "requests) and require no token on a single-user desktop. Non-loopback "
                         + "binds always require the static bearer token. "
                         + "Disable the compatibility switch to require a project policy before any "
                         + "caller-selected local path or document URL. "

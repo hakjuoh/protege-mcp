@@ -167,6 +167,23 @@ class McpPreferencesPanelTest {
         }
     }
 
+    @Test
+    void safetyHelpTextDoesNotReferenceRemovedLoopbackTokenToggle() throws Exception {
+        McpPreferencesPanel panel = new McpPreferencesPanel();
+        try {
+            panel.initialise();
+            String allHelp = textAreas(panel).stream()
+                    .map(JTextArea::getText)
+                    .reduce("", (a, b) -> a + "\n" + b);
+            assertFalse(allHelp.contains("loopback bearer-token enforcement"),
+                    "removed loopback token toggle must not appear in Safety help text");
+            assertFalse(allHelp.contains("enable the bearer-token option"),
+                    "removed loopback token toggle guidance must not appear in Safety help text");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     private static List<javax.swing.JComboBox<?>> comboBoxes(Component root) {
         List<javax.swing.JComboBox<?>> boxes = new ArrayList<>();
         collectComboBoxes(root, boxes);
