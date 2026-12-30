@@ -23,15 +23,18 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.networknt.schema.Error;
 import com.networknt.schema.ExecutionContext;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
@@ -52,6 +55,7 @@ final class ProjectPolicyDiscovery {
     private static final ObjectMapper YAML = PolicyYaml.readerMapper(
             (int) ProjectPolicyLoader.MAX_POLICY_BYTES);
     private static final Map<String, Object> SCHEMA = loadSchema();
+    private static final Set<String> KNOWN_SCHEMA_KEYS = collectSchemaPropertyKeys(SCHEMA);
     private static final SchemaRegistry SCHEMA_REGISTRY =
             SchemaRegistry.withDialect(Dialects.getDraft202012());
     private static final Schema VALIDATOR = compiledSchema(SCHEMA);
@@ -323,8 +327,10 @@ final class ProjectPolicyDiscovery {
                     Collections.emptyMap(), Collections.emptyMap(), issues);
         }
 
-        if (!schemaValid(VALIDATOR, parsed)) {
-            issues.add(error("schema_invalid", null,
+        Optional<String> schemaFailure = firstSchemaViolation(VALIDATOR, parsed);
+        if (schemaFailure.isPresent()) {
+            String violationPath = schemaFailure.get().isEmpty() ? null : schemaFailure.get();
+            issues.add(error("schema_invalid", violationPath,
                     "Policy does not conform to the project-policy schema."));
             return result(discovery.kind(), path, discovery.trustedRoot(), null,
                     Collections.emptyMap(), Collections.emptyMap(), issues);
@@ -548,10 +554,83 @@ final class ProjectPolicyDiscovery {
         return SCHEMA_REGISTRY.getSchema(JSON.valueToTree(schema));
     }
 
-    private static boolean schemaValid(Schema schema, Map<String, Object> value) {
-        return schema.validate(JSON.valueToTree(value),
-                (Consumer<ExecutionContext>) context -> context.setFailFast(true))
-                .isEmpty();
+    private static Optional<String> firstSchemaViolation(Schema schema, Map<String, Object> value) {
+        List<Error> errors = schema.validate(JSON.valueToTree(value),
+                (Consumer<ExecutionContext>) context -> context.setFailFast(true));
+        if (errors.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(safeSchemaPath(errors.get(0)));
+    }
+
+    private static String safeSchemaPath(Error error) {
+        if (error == null || error.getInstanceLocation() == null) {
+            return "";
+        }
+        String raw = String.valueOf(error.getInstanceLocation()).trim();
+        if (raw.isEmpty() || "$".equals(raw) || "/".equals(raw)) {
+            return "";
+        }
+        if (raw.startsWith("$.")) {
+            raw = raw.substring(2);
+        } else if (raw.startsWith("$")) {
+            raw = raw.substring(1);
+        }
+        if (raw.startsWith("/")) {
+            raw = raw.substring(1);
+        }
+        String normalized = raw.replace('/', '.');
+        String[] parts = normalized.split("\\.");
+        List<String> safe = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            if (part.matches("[0-9]+")) {
+                safe.add(part);
+                continue;
+            }
+            int bracket = part.indexOf('[');
+            String base = bracket >= 0 ? part.substring(0, bracket) : part;
+            String suffix = bracket >= 0 ? part.substring(bracket) : "";
+            if (!KNOWN_SCHEMA_KEYS.contains(base)
+                    || (!suffix.isEmpty() && !suffix.matches("(?:\\[[0-9]+\\])+"))) {
+                return "";
+            }
+            safe.add(part);
+        }
+        return String.join(".", safe);
+    }
+
+    private static Set<String> collectSchemaPropertyKeys(Map<String, Object> schema) {
+        Set<String> keys = new LinkedHashSet<>();
+        ArrayDeque<Object> stack = new ArrayDeque<>();
+        stack.push(schema);
+        while (!stack.isEmpty()) {
+            Object cur = stack.pop();
+            if (cur instanceof Map<?, ?> map) {
+                Object props = map.get("properties");
+                if (props instanceof Map<?, ?> propMap) {
+                    for (Object k : propMap.keySet()) {
+                        if (k instanceof String s && !s.isBlank()) {
+                            keys.add(s);
+                        }
+                    }
+                }
+                for (Object v : map.values()) {
+                    if (v instanceof Map<?, ?> || v instanceof Collection<?>) {
+                        stack.push(v);
+                    }
+                }
+            } else if (cur instanceof Collection<?> col) {
+                for (Object v : col) {
+                    if (v instanceof Map<?, ?> || v instanceof Collection<?>) {
+                        stack.push(v);
+                    }
+                }
+            }
+        }
+        return Collections.unmodifiableSet(keys);
     }
 
     private static boolean exceedsStructureBudget(Object root, int maximum) {

@@ -1636,6 +1636,13 @@ final class HeadlessSessionWorkspace {
         } catch (OWLOntologyCreationException e) {
             throw failure("load_failed",
                     "Could not initialize headless session workspace: " + e.getMessage(), false);
+        } catch (IOException e) {
+            String detail = e.getMessage();
+            throw failure("workspace_capture_failed",
+                    detail == null || detail.isBlank()
+                            ? "Could not capture headless ontology workspace."
+                            : detail,
+                    false);
         }
     }
 

@@ -1,14 +1,21 @@
 package io.github.hakjuoh.protege_mcp.sssom;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import io.github.hakjuoh.protege_mcp.contracts.Deadline;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import io.github.hakjuoh.protege_mcp.core.owl.PrefixExpansion;
+import io.github.hakjuoh.protege_mcp.reasoner.TrackingReasonerFactory;
 import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
@@ -20,14 +27,18 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 import org.semanticweb.owlapi.reasoner.InconsistentOntologyException;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
+import org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
+import org.semanticweb.owlapi.reasoner.ReasonerInterruptedException;
+import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
+import org.semanticweb.owlapi.reasoner.TimeOutException;
 
 /**
  * Isolated reasoner conflict checker for SSSOM triage ({@code semantic_check="reasoner"}):
  * evaluates candidate OWL and SKOS mapping bridges on an isolated copy of the active ontology
  * (never mutating the live model) to flag inconsistency, newly unsatisfiable classes, and
- * object/data property kind mismatches. Fails closed with a structured error finding if no
- * reasoner is available or if reasoning throws.
+ * object/data property kind mismatches. Enforces a bounded time budget and fails closed with
+ * structured findings on timeout, missing reasoner, or reasoning errors.
  */
 public final class SssomReasonerConflictChecker {
 
@@ -42,6 +53,8 @@ public final class SssomReasonerConflictChecker {
 
     /** Maximum number of mapping candidates merged into one isolated reasoning run (never silent). */
     public static final int MAX_TESTED_CANDIDATES = 200;
+    /** Default time budget for isolated reasoner conflict checking so large ontologies never hang. */
+    public static final long DEFAULT_TIMEOUT_MS = 30_000L;
     /** Maximum additional reasoner probes used to isolate offending mappings on inconsistency. */
     private static final int MAX_ISOLATION_PROBES = 16;
     /** Maximum isolated culprit subset size reported per mapping before falling back to a batch finding. */
@@ -68,16 +81,26 @@ public final class SssomReasonerConflictChecker {
 
     public static List<Map<String, Object>> check(OWLOntology activeOntology,
             List<MappingRecord> candidates, Map<String, String> prefixes, int maxFindings) {
-        return check(activeOntology, candidates, prefixes, MAX_TESTED_CANDIDATES, maxFindings, null);
+        return check(activeOntology, candidates, prefixes, MAX_TESTED_CANDIDATES, maxFindings, null,
+                DEFAULT_TIMEOUT_MS);
     }
 
     public static List<Map<String, Object>> check(OWLOntology activeOntology,
             List<MappingRecord> candidates, Map<String, String> prefixes, int maxTested, int maxFindings) {
-        return check(activeOntology, candidates, prefixes, maxTested, maxFindings, null);
+        return check(activeOntology, candidates, prefixes, maxTested, maxFindings, null,
+                DEFAULT_TIMEOUT_MS);
+    }
+
+    public static List<Map<String, Object>> check(OWLOntology activeOntology,
+            List<MappingRecord> candidates, Map<String, String> prefixes, int maxTested,
+            int maxFindings, OWLReasonerFactory reasonerFactory) {
+        return check(activeOntology, candidates, prefixes, maxTested, maxFindings, reasonerFactory,
+                DEFAULT_TIMEOUT_MS);
     }
 
     /**
-     * Evaluate candidate mappings on an isolated copy of {@code activeOntology}.
+     * Evaluate candidate mappings on an isolated copy of {@code activeOntology} within a bounded
+     * time budget.
      *
      * @param maxTested       maximum number of bridge candidates merged into the isolated ontology
      *                        (independent of {@code maxFindings} so truncation is always explicit)
@@ -85,13 +108,16 @@ public final class SssomReasonerConflictChecker {
      * @param reasonerFactory optional configured reasoner factory (used in live Protégé OSGi to
      *                        respect the selected reasoner and avoid cross-bundle classloading);
      *                        when {@code null}, falls back to the headless HermiT factory
+     * @param timeoutMs       positive wall-clock timeout budget in milliseconds
      */
     public static List<Map<String, Object>> check(OWLOntology activeOntology,
             List<MappingRecord> candidates, Map<String, String> prefixes, int maxTested,
-            int maxFindings, OWLReasonerFactory reasonerFactory) {
+            int maxFindings, OWLReasonerFactory reasonerFactory, long timeoutMs) {
         if (activeOntology == null || candidates == null || candidates.isEmpty()) {
             return List.of();
         }
+        long effectiveTimeoutMs = timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
+        Deadline deadline = Deadline.afterMillis(effectiveTimeoutMs);
         int eligible = 0;
         List<Map<String, Object>> findings = new ArrayList<>();
         try {
@@ -147,77 +173,172 @@ public final class SssomReasonerConflictChecker {
                 findings.add(truncated);
             }
 
-            // Classify the UNMODIFIED ontology first so a candidate is only blamed for what its bridge
-            // axioms newly cause, not for inconsistency / unsatisfiable classes that already existed.
-            Set<IRI> baselineUnsat = new LinkedHashSet<>();
-            OWLReasoner baseline = createReasoner(copy, reasonerFactory);
-            try {
-                if (!precomputeConsistent(baseline)) {
-                    Map<String, Object> f = new LinkedHashMap<>();
-                    f.put("severity", "warning");
-                    f.put("kind", "baseline_inconsistent_ontology");
-                    f.put("tested_count", tested.size());
-                    f.put("message", "The active ontology is already inconsistent before any candidate "
-                            + "mapping is applied, so the reasoner check cannot attribute conflicts to "
-                            + "the candidates. Repair the ontology first.");
-                    findings.add(f);
-                    return findings;
+            OWLReasonerFactory effectiveFactory = reasonerFactory != null
+                    ? reasonerFactory : reflectiveHermitFactory();
+            TrackingReasonerFactory tracking = new TrackingReasonerFactory(
+                    effectiveFactory,
+                    () -> new ReasonerInterruptedException("SSSOM reasoner conflict check timed out."));
+            List<Map<String, Object>> reasonerFindings = runWithTimeout(
+                    () -> evaluateWithReasoner(mgr, copy, baselineAxioms, tested, tracking,
+                            deadline, maxFindings),
+                    tracking, deadline, effectiveTimeoutMs, tested.size());
+            for (Map<String, Object> f : reasonerFindings) {
+                if (findings.size() >= maxFindings) {
+                    break;
                 }
-                for (OWLClass cls : baseline.getUnsatisfiableClasses().getEntitiesMinusBottom()) {
-                    baselineUnsat.add(cls.getIRI());
-                }
-            } finally {
-                baseline.dispose();
-            }
-
-            List<OWLAxiom> addedAll = applyBridges(mgr, copy, baselineAxioms, tested);
-            Set<IRI> newlyUnsat = new LinkedHashSet<>();
-            boolean mergedConsistent;
-            OWLReasoner reasoner = createReasoner(copy, reasonerFactory);
-            try {
-                mergedConsistent = precomputeConsistent(reasoner);
-                if (mergedConsistent) {
-                    for (OWLClass cls : reasoner.getUnsatisfiableClasses().getEntitiesMinusBottom()) {
-                        if (!cls.isOWLNothing() && !baselineUnsat.contains(cls.getIRI())) {
-                            newlyUnsat.add(cls.getIRI());
-                        }
-                    }
-                }
-            } finally {
-                reasoner.dispose();
-                removeAddedAxioms(mgr, copy, addedAll);
-            }
-
-            if (!mergedConsistent) {
-                reportInconsistency(mgr, copy, baselineAxioms, tested, reasonerFactory, maxFindings, findings);
-                return findings;
-            }
-            if (!newlyUnsat.isEmpty()) {
-                reportUnsatisfiableClasses(mgr, copy, baselineAxioms, baselineUnsat, tested, newlyUnsat,
-                        reasonerFactory, maxFindings, findings);
+                findings.add(f);
             }
         } catch (OWLOntologyCreationException | RuntimeException ex) {
             Map<String, Object> f = new LinkedHashMap<>();
             f.put("severity", "error");
             f.put("kind", "reasoner_check_error");
-            f.put("message", ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+            f.put("message", describeFailure(ex));
             findings.add(f);
         }
         return findings;
     }
 
+    private static List<Map<String, Object>> runWithTimeout(
+            java.util.concurrent.Callable<List<Map<String, Object>>> work,
+            TrackingReasonerFactory tracking, Deadline deadline, long totalBudgetMs, int testedCount) {
+        long remaining = deadline.remainingMillis();
+        if (remaining <= 0L) {
+            return List.of(timeoutFinding(testedCount, totalBudgetMs));
+        }
+        FutureTask<List<Map<String, Object>>> task = new FutureTask<>(work);
+        Thread worker = new Thread(task, "protege-mcp-sssom-reasoner");
+        worker.setDaemon(true);
+        worker.start();
+        try {
+            return task.get(remaining, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timeout) {
+            tracking.cancel();
+            task.cancel(true);
+            return List.of(timeoutFinding(testedCount, totalBudgetMs));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            tracking.cancel();
+            task.cancel(true);
+            return List.of(timeoutFinding(testedCount, totalBudgetMs));
+        } catch (ExecutionException exec) {
+            Throwable cause = exec.getCause();
+            if (isTimeoutOrCancel(cause)) {
+                return List.of(timeoutFinding(testedCount, totalBudgetMs));
+            }
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException(describeFailure(cause), cause);
+        } finally {
+            tracking.disposeAll();
+        }
+    }
+
+    private static List<Map<String, Object>> evaluateWithReasoner(OWLOntologyManager mgr,
+            OWLOntology copy, Set<OWLAxiom> baselineAxioms, List<ProjectedBridge> tested,
+            TrackingReasonerFactory tracking, Deadline deadline, int maxFindings) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        // Classify the UNMODIFIED ontology first so a candidate is only blamed for what its bridge
+        // axioms newly cause, not for inconsistency / unsatisfiable classes that already existed.
+        Set<IRI> baselineUnsat = new LinkedHashSet<>();
+        OWLReasoner baseline = createReasoner(copy, tracking, deadline);
+        try {
+            if (!precomputeConsistent(baseline)) {
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("severity", "warning");
+                f.put("kind", "baseline_inconsistent_ontology");
+                f.put("tested_count", tested.size());
+                f.put("message", "The active ontology is already inconsistent before any candidate "
+                        + "mapping is applied, so the reasoner check cannot attribute conflicts to "
+                        + "the candidates. Repair the ontology first.");
+                out.add(f);
+                return out;
+            }
+            for (OWLClass cls : baseline.getUnsatisfiableClasses().getEntitiesMinusBottom()) {
+                baselineUnsat.add(cls.getIRI());
+            }
+        } finally {
+            baseline.dispose();
+        }
+
+        List<OWLAxiom> addedAll = applyBridges(mgr, copy, baselineAxioms, tested);
+        Set<IRI> newlyUnsat = new LinkedHashSet<>();
+        boolean mergedConsistent;
+        OWLReasoner reasoner = createReasoner(copy, tracking, deadline);
+        try {
+            mergedConsistent = precomputeConsistent(reasoner);
+            if (mergedConsistent) {
+                for (OWLClass cls : reasoner.getUnsatisfiableClasses().getEntitiesMinusBottom()) {
+                    if (!cls.isOWLNothing() && !baselineUnsat.contains(cls.getIRI())) {
+                        newlyUnsat.add(cls.getIRI());
+                    }
+                }
+            }
+        } finally {
+            reasoner.dispose();
+            removeAddedAxioms(mgr, copy, addedAll);
+        }
+
+        if (!mergedConsistent) {
+            reportInconsistency(mgr, copy, baselineAxioms, tested, tracking, deadline, maxFindings, out);
+            return out;
+        }
+        if (!newlyUnsat.isEmpty()) {
+            reportUnsatisfiableClasses(mgr, copy, baselineAxioms, baselineUnsat, tested, newlyUnsat,
+                    tracking, deadline, maxFindings, out);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> timeoutFinding(int testedCount, long budgetMs) {
+        Map<String, Object> f = new LinkedHashMap<>();
+        f.put("severity", "warning");
+        f.put("kind", "reasoner_check_timeout");
+        f.put("tested_count", testedCount);
+        f.put("message", "Reasoner conflict check exceeded the " + budgetMs
+                + " ms time budget; narrow the preview (subject_prefix, min_confidence, cursor) "
+                + "before treating these candidates as reasoner-clean.");
+        return f;
+    }
+
+    private static boolean isTimeoutOrCancel(Throwable t) {
+        Throwable cur = t;
+        while (cur != null) {
+            if (cur instanceof TimeOutException
+                    || cur instanceof ReasonerInterruptedException
+                    || cur instanceof TimeoutException) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    private static String describeFailure(Throwable ex) {
+        Throwable cur = ex;
+        while (cur instanceof InvocationTargetException ite && ite.getCause() != null) {
+            cur = ite.getCause();
+        }
+        if (cur == null) {
+            return "Unknown reasoner failure.";
+        }
+        String msg = cur.getMessage();
+        return (msg == null || msg.isBlank()) ? cur.getClass().getSimpleName() : msg;
+    }
+
     private static void reportInconsistency(OWLOntologyManager mgr, OWLOntology copy,
             Set<OWLAxiom> baselineAxioms, List<ProjectedBridge> tested,
-            OWLReasonerFactory reasonerFactory, int maxFindings, List<Map<String, Object>> findings) {
+            TrackingReasonerFactory tracking, Deadline deadline, int maxFindings,
+            List<Map<String, Object>> findings) {
         if (findings.size() >= maxFindings) {
             return;
         }
         int[] probesLeft = { MAX_ISOLATION_PROBES };
-        List<ProjectedBridge> culprits = tested.size() <= 1
+        List<ProjectedBridge> culprits = tested.size() <= 1 || deadline.remainingMillis() < 250L
                 ? tested
                 : isolateConflictingSubset(mgr, copy, baselineAxioms, List.of(), tested,
-                        subset -> !isSubsetConsistent(mgr, copy, baselineAxioms, subset, reasonerFactory),
-                        probesLeft);
+                        subset -> !isSubsetConsistent(mgr, copy, baselineAxioms, subset, tracking, deadline),
+                        probesLeft, deadline);
         if (!culprits.isEmpty() && culprits.size() <= MAX_ATTRIBUTED_CULPRITS) {
             for (ProjectedBridge bridge : culprits) {
                 if (findings.size() >= maxFindings) {
@@ -253,8 +374,8 @@ public final class SssomReasonerConflictChecker {
 
     private static void reportUnsatisfiableClasses(OWLOntologyManager mgr, OWLOntology copy,
             Set<OWLAxiom> baselineAxioms, Set<IRI> baselineUnsat, List<ProjectedBridge> tested,
-            Set<IRI> newlyUnsat, OWLReasonerFactory reasonerFactory, int maxFindings,
-            List<Map<String, Object>> findings) {
+            Set<IRI> newlyUnsat, TrackingReasonerFactory tracking, Deadline deadline,
+            int maxFindings, List<Map<String, Object>> findings) {
         List<String> unsatList = newlyUnsat.stream().map(IRI::toString).limit(10).toList();
         int attributed = 0;
         for (ProjectedBridge bridge : tested) {
@@ -271,12 +392,12 @@ public final class SssomReasonerConflictChecker {
         }
         // Indirect unsatisfiability (e.g., property mapping making a third class unsatisfiable).
         int[] probesLeft = { MAX_ISOLATION_PROBES };
-        List<ProjectedBridge> culprits = tested.size() <= 1
+        List<ProjectedBridge> culprits = tested.size() <= 1 || deadline.remainingMillis() < 250L
                 ? tested
                 : isolateConflictingSubset(mgr, copy, baselineAxioms, List.of(), tested,
                         subset -> subsetCausesNewUnsat(mgr, copy, baselineAxioms, baselineUnsat, subset,
-                                reasonerFactory),
-                        probesLeft);
+                                tracking, deadline),
+                        probesLeft, deadline);
         if (!culprits.isEmpty() && culprits.size() <= MAX_ATTRIBUTED_CULPRITS) {
             for (ProjectedBridge bridge : culprits) {
                 if (findings.size() >= maxFindings) {
@@ -323,13 +444,14 @@ public final class SssomReasonerConflictChecker {
     /**
      * Bounded QuickXplain-style divide-and-conquer isolator returning a minimal subset of
      * {@code candidates} that triggers {@code fails} alongside {@code background}, stopping
-     * gracefully when {@code probesLeft[0]} reaches zero.
+     * gracefully when {@code probesLeft[0]} reaches zero or the time budget runs low.
      */
     private static List<ProjectedBridge> isolateConflictingSubset(
             OWLOntologyManager mgr, OWLOntology copy, Set<OWLAxiom> baselineAxioms,
             List<ProjectedBridge> background, List<ProjectedBridge> candidates,
-            java.util.function.Predicate<List<ProjectedBridge>> fails, int[] probesLeft) {
-        if (candidates.size() <= 1 || probesLeft[0] <= 0) {
+            java.util.function.Predicate<List<ProjectedBridge>> fails, int[] probesLeft,
+            Deadline deadline) {
+        if (candidates.size() <= 1 || probesLeft[0] <= 0 || deadline.remainingMillis() < 250L) {
             return candidates;
         }
         int mid = candidates.size() / 2;
@@ -339,21 +461,23 @@ public final class SssomReasonerConflictChecker {
         List<ProjectedBridge> bgPlusLeft = concat(background, left);
         probesLeft[0]--;
         if (fails.test(bgPlusLeft)) {
-            return isolateConflictingSubset(mgr, copy, baselineAxioms, background, left, fails, probesLeft);
+            return isolateConflictingSubset(mgr, copy, baselineAxioms, background, left, fails,
+                    probesLeft, deadline);
         }
-        if (probesLeft[0] <= 0) {
+        if (probesLeft[0] <= 0 || deadline.remainingMillis() < 250L) {
             return candidates;
         }
         List<ProjectedBridge> bgPlusRight = concat(background, right);
         probesLeft[0]--;
         if (fails.test(bgPlusRight)) {
-            return isolateConflictingSubset(mgr, copy, baselineAxioms, background, right, fails, probesLeft);
+            return isolateConflictingSubset(mgr, copy, baselineAxioms, background, right, fails,
+                    probesLeft, deadline);
         }
-        // Both halves are needed together: narrow right with left fixed, then narrow left with narrowed right.
         List<ProjectedBridge> neededRight = isolateConflictingSubset(
-                mgr, copy, baselineAxioms, bgPlusLeft, right, fails, probesLeft);
+                mgr, copy, baselineAxioms, bgPlusLeft, right, fails, probesLeft, deadline);
         List<ProjectedBridge> neededLeft = isolateConflictingSubset(
-                mgr, copy, baselineAxioms, concat(background, neededRight), left, fails, probesLeft);
+                mgr, copy, baselineAxioms, concat(background, neededRight), left, fails,
+                probesLeft, deadline);
         return concat(neededLeft, neededRight);
     }
 
@@ -366,9 +490,9 @@ public final class SssomReasonerConflictChecker {
 
     private static boolean isSubsetConsistent(OWLOntologyManager mgr, OWLOntology copy,
             Set<OWLAxiom> baselineAxioms, List<ProjectedBridge> subset,
-            OWLReasonerFactory reasonerFactory) {
+            TrackingReasonerFactory tracking, Deadline deadline) {
         List<OWLAxiom> added = applyBridges(mgr, copy, baselineAxioms, subset);
-        OWLReasoner reasoner = createReasoner(copy, reasonerFactory);
+        OWLReasoner reasoner = createReasoner(copy, tracking, deadline);
         try {
             return precomputeConsistent(reasoner);
         } finally {
@@ -379,9 +503,9 @@ public final class SssomReasonerConflictChecker {
 
     private static boolean subsetCausesNewUnsat(OWLOntologyManager mgr, OWLOntology copy,
             Set<OWLAxiom> baselineAxioms, Set<IRI> baselineUnsat, List<ProjectedBridge> subset,
-            OWLReasonerFactory reasonerFactory) {
+            TrackingReasonerFactory tracking, Deadline deadline) {
         List<OWLAxiom> added = applyBridges(mgr, copy, baselineAxioms, subset);
-        OWLReasoner reasoner = createReasoner(copy, reasonerFactory);
+        OWLReasoner reasoner = createReasoner(copy, tracking, deadline);
         try {
             if (!precomputeConsistent(reasoner)) {
                 return true;
@@ -594,23 +718,79 @@ public final class SssomReasonerConflictChecker {
         return PrefixExpansion.expandLenient(pred.trim(), prefixes, false);
     }
 
-    private static OWLReasoner createReasoner(OWLOntology copy, OWLReasonerFactory reasonerFactory) {
-        if (reasonerFactory != null) {
-            return reasonerFactory.createNonBufferingReasoner(copy);
+    private static OWLReasoner createReasoner(OWLOntology copy, TrackingReasonerFactory tracking,
+            Deadline deadline) {
+        long remaining = deadline.remainingPositiveMillis();
+        if (remaining <= 0L) {
+            throw new TimeOutException();
         }
-        return createHermitReasoner(copy);
+        return tracking.createNonBufferingReasoner(copy, new SimpleConfiguration(remaining));
     }
 
-    private static OWLReasoner createHermitReasoner(OWLOntology copy) {
+    private static OWLReasonerFactory reflectiveHermitFactory() {
+        final Class<?> hermitClass;
+        final Object factory;
         try {
-            Class<?> hermitClass = Class.forName("org.semanticweb.HermiT.ReasonerFactory");
-            Object factory = hermitClass.getDeclaredConstructor().newInstance();
-            return (OWLReasoner) hermitClass.getMethod("createReasoner", OWLOntology.class)
-                    .invoke(factory, copy);
+            hermitClass = Class.forName("org.semanticweb.HermiT.ReasonerFactory");
+            factory = hermitClass.getDeclaredConstructor().newInstance();
         } catch (Throwable ex) {
+            Throwable cause = ex instanceof InvocationTargetException ite && ite.getCause() != null
+                    ? ite.getCause() : ex;
             throw new IllegalStateException(
                     "HermiT DL reasoner is required for semantic_check='reasoner' but is unavailable: "
-                            + ex.getMessage(), ex);
+                            + describeFailure(cause), cause);
+        }
+        if (factory instanceof OWLReasonerFactory typed) {
+            return typed;
+        }
+        return new OWLReasonerFactory() {
+            @Override
+            public String getReasonerName() {
+                return "HermiT";
+            }
+
+            @Override
+            public OWLReasoner createNonBufferingReasoner(OWLOntology ontology) {
+                return invokeCreate(hermitClass, factory, ontology, null);
+            }
+
+            @Override
+            public OWLReasoner createReasoner(OWLOntology ontology) {
+                return invokeCreate(hermitClass, factory, ontology, null);
+            }
+
+            @Override
+            public OWLReasoner createNonBufferingReasoner(OWLOntology ontology,
+                    OWLReasonerConfiguration config) {
+                return invokeCreate(hermitClass, factory, ontology, config);
+            }
+
+            @Override
+            public OWLReasoner createReasoner(OWLOntology ontology,
+                    OWLReasonerConfiguration config) {
+                return invokeCreate(hermitClass, factory, ontology, config);
+            }
+        };
+    }
+
+    private static OWLReasoner invokeCreate(Class<?> hermitClass, Object factory,
+            OWLOntology ontology, OWLReasonerConfiguration config) {
+        try {
+            if (config != null) {
+                return (OWLReasoner) hermitClass.getMethod("createNonBufferingReasoner",
+                                OWLOntology.class, OWLReasonerConfiguration.class)
+                        .invoke(factory, ontology, config);
+            }
+            return (OWLReasoner) hermitClass.getMethod("createNonBufferingReasoner",
+                    OWLOntology.class).invoke(factory, ontology);
+        } catch (InvocationTargetException ite) {
+            Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("HermiT reasoner failed: " + describeFailure(cause), cause);
+        } catch (Throwable ex) {
+            throw new IllegalStateException("HermiT reasoner failed: " + describeFailure(ex), ex);
         }
     }
 

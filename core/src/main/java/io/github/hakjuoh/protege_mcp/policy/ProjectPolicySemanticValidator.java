@@ -161,15 +161,19 @@ final class ProjectPolicySemanticValidator {
         }
 
         Map<String, Object> metadata = JsonMaps.object(interoperability, "metadata");
-        // Bootstrap: a not-yet-created manifest is a pending asset, not an error,
-        // so resolve without the existence requirement and skip requireRegularFile.
+        boolean roCrateEnabled = Boolean.TRUE.equals(interoperability.get("ro_crate"));
+        boolean manifestOptional = deferInteropManifest || !roCrateEnabled;
+        // Bootstrap or ro_crate=false: resolve without failing when the manifest does not yet exist on disk,
+        // while still attaching and validating it whenever present.
         Path manifest = resolveAsset(rawString(metadata, "path"), projectRoot,
-                false, !deferInteropManifest, "interoperability.metadata.path", issues);
+                false, !manifestOptional, "interoperability.metadata.path", issues);
         if (manifest != null) {
-            if (deferInteropManifest) {
-                // Bootstrap: the manifest may not exist yet; generation creates it.
-                assets.put("interoperability_manifest", List.of(manifest));
-                return manifest;
+            if (manifestOptional) {
+                if (Files.isRegularFile(manifest) || deferInteropManifest) {
+                    assets.put("interoperability_manifest", List.of(manifest));
+                    return manifest;
+                }
+                return null;
             }
             if (requireRegularFile(manifest, "interoperability.metadata.path", issues)) {
                 assets.put("interoperability_manifest", List.of(manifest));

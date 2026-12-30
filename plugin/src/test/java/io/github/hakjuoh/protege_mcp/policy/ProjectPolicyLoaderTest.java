@@ -301,6 +301,46 @@ class ProjectPolicyLoaderTest {
     }
 
     @Test
+    void roCrateFalseAllowsMissingManifestWhenInteroperabilityStageNotRequired(@TempDir Path temp)
+            throws Exception {
+        Path project = temp.resolve("no-crate");
+        Files.createDirectories(project);
+        Files.writeString(project.resolve("ontology.ttl"),
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                        + "<https://example.org/ontology> a owl:Ontology .\n");
+        Path policyPath = project.resolve("policy.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: no-crate\n"
+                + "root_ontology: https://example.org/ontology\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                        .replace("ro_crate: true", "ro_crate: false")
+                + "validation:\n  required_stages: [structural]\n");
+
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
+        assertTrue(policy.valid(), () -> "ro_crate=false should not require on-disk crate: " + policy.issues());
+    }
+
+    @Test
+    void schemaInvalidReportsKnownPolicyFieldPathWithoutLeakingUnknownKeys(@TempDir Path temp)
+            throws Exception {
+        Path project = temp.resolve("bad-profile");
+        Files.createDirectories(project);
+        Path policyPath = project.resolve("policy.yaml");
+        Files.writeString(policyPath, "plugin_version: '>=0.9.0'\n"
+                + "project_id: bad-profile\n"
+                + "root_ontology: https://example.org/ontology\n"
+                + ProjectPolicyFixtures.interoperabilityYaml("ontology.ttl", "ro-crate-1.1")
+                        .replace("ontology-project/0.9", "wrong-profile/0.1"));
+
+        ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null);
+        assertFalse(policy.valid());
+        assertTrue(policy.issues().stream().anyMatch(issue ->
+                        "schema_invalid".equals(issue.code())
+                                && "interoperability.profile".equals(issue.path())),
+                () -> "expected known field path interoperability.profile in " + policy.issues());
+    }
+
+    @Test
     void commentsAndKeyOrderDoNotChangeEffectivePolicyDigest(@TempDir Path temp) throws Exception {
         Path one = temp.resolve("one.yaml");
         Path two = temp.resolve("two.yaml");

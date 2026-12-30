@@ -77,6 +77,18 @@ class MainTest {
             assertEquals("", err.toString(), () -> alias + " must leave stderr empty");
         }
 
+        // Subcommand --help / -h prints usage on stdout and exits 0.
+        for (String cmd : new String[] {"serve", "validate", "validate-policy", "diff", "release", "crate", "template"}) {
+            ByteArrayOutputStream subOut = new ByteArrayOutputStream();
+            ByteArrayOutputStream subErr = new ByteArrayOutputStream();
+            assertEquals(0, Main.run(new String[] {cmd, "--help"},
+                    new PrintStream(subOut), new PrintStream(subErr)),
+                    () -> cmd + " --help must exit 0");
+            assertTrue(subOut.toString().contains("Usage:"),
+                    () -> cmd + " --help prints usage on stdout");
+            assertEquals("", subErr.toString(), () -> cmd + " --help leaves stderr empty");
+        }
+
         // With an extra argument it is no longer an exact help request: it falls through to the
         // usage-on-stderr configuration error, like any other malformed invocation.
         ByteArrayOutputStream out = new ByteArrayOutputStream();

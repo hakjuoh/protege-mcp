@@ -127,13 +127,14 @@ class FolAbductionAndBridgeToolsTest {
         mgr.addAxiom(ont, df.getOWLDeclarationAxiom(root));
 
         java.util.Set<OWLClass> unionMembers = new java.util.LinkedHashSet<>();
-        for (int i = 0; i < 120; i++) {
-            OWLClass c = df.getOWLClass(IRI.create("https://example.org/large-fol#U" + i));
+        String longStem = "VeryLongComponentClassNameForOversizedFormulaTruncationCheck_";
+        for (int i = 0; i < 600; i++) {
+            OWLClass c = df.getOWLClass(IRI.create("https://example.org/large-fol#" + longStem + i));
             mgr.addAxiom(ont, df.getOWLDeclarationAxiom(c));
             unionMembers.add(c);
         }
-        // DisjointUnion of 120 classes renders > 32768 characters of pairwise disjoint clauses.
-        mgr.addAxiom(ont, df.getOWLDisjointUnionAxiom(root, unionMembers));
+        // EquivalentClasses union of 600 long-named classes renders > 32768 characters even with linear O(n) FOL.
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(root, df.getOWLObjectUnionOf(unionMembers)));
 
         java.util.Set<OWLClass> disjointMembers = new java.util.LinkedHashSet<>();
         disjointMembers.add(root);
@@ -154,7 +155,7 @@ class FolAbductionAndBridgeToolsTest {
         CallToolResult res = folSpec.callHandler().apply(ToolTestExchange.localAdmin(),
                 new CallToolRequest("validate_fol_alignment", Map.of(
                         "entity", root.getIRI().toString(),
-                        "fol_text", "∀x (Root(x) → U0(x))")));
+                        "fol_text", "∀x (Root(x) → " + longStem + "0(x))")));
         assertFalse(Boolean.TRUE.equals(res.isError()),
                 () -> "Oversized axiom should be truncated, not fail contract: " + res.structuredContent());
         Map<String, Object> body = (Map<String, Object>) res.structuredContent();

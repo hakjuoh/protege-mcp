@@ -194,24 +194,33 @@ final class SssomTriagePreviewer {
             result.put("next_cursor", nextCursor);
         }
         List<Map<String, Object>> allSemFindings = new ArrayList<>(structuralFindings);
-        if ("reasoner".equals(semCheck) && activeOntology != null) {
-            // Test everything the flow can promote: this page's recommended rows AND every member of the
-            // (filtered) conflict groups - the runner-ups a curator may pick, which are not in
-            // recommended_accept (and are all that exists with only_conflicts=true). The tested set is capped
-            // by the reasoning budget, NOT by max_conflicts (a page size).
-            Map<String, MappingRecord> toCheck = new LinkedHashMap<>();
-            for (SssomTriageMatcher.AnalyzedCandidate c : pageRecommended) {
-                toCheck.putIfAbsent(c.mappingId(), c.record());
-            }
-            for (SssomTriageMatcher.ConflictGroup group : filteredConflicts) {
-                for (SssomTriageMatcher.AnalyzedCandidate member : group.candidates()) {
-                    toCheck.putIfAbsent(member.mappingId(), member.record());
+        if ("reasoner".equals(semCheck)) {
+            if (activeOntology == null) {
+                Map<String, Object> missing = new LinkedHashMap<>();
+                missing.put("severity", "error");
+                missing.put("kind", "reasoner_check_error");
+                missing.put("message",
+                        "Active ontology is not loaded; reasoner conflict check could not run.");
+                allSemFindings.add(missing);
+            } else {
+                // Test everything the flow can promote: this page's recommended rows AND every member of the
+                // (filtered) conflict groups - the runner-ups a curator may pick, which are not in
+                // recommended_accept (and are all that exists with only_conflicts=true). The tested set is capped
+                // by the reasoning budget, NOT by max_conflicts (a page size).
+                Map<String, MappingRecord> toCheck = new LinkedHashMap<>();
+                for (SssomTriageMatcher.AnalyzedCandidate c : pageRecommended) {
+                    toCheck.putIfAbsent(c.mappingId(), c.record());
                 }
+                for (SssomTriageMatcher.ConflictGroup group : filteredConflicts) {
+                    for (SssomTriageMatcher.AnalyzedCandidate member : group.candidates()) {
+                        toCheck.putIfAbsent(member.mappingId(), member.record());
+                    }
+                }
+                allSemFindings.addAll(SssomReasonerConflictChecker.check(
+                        activeOntology, List.copyOf(toCheck.values()), candidatePrefixes,
+                        SssomReasonerConflictChecker.MAX_TESTED_CANDIDATES, MAX_SEMANTIC_FINDINGS,
+                        reasonerFactory));
             }
-            allSemFindings.addAll(SssomReasonerConflictChecker.check(
-                    activeOntology, List.copyOf(toCheck.values()), candidatePrefixes,
-                    SssomReasonerConflictChecker.MAX_TESTED_CANDIDATES, MAX_SEMANTIC_FINDINGS,
-                    reasonerFactory));
         }
         if (!allSemFindings.isEmpty() || "reasoner".equals(semCheck)) {
             result.put("semantic_findings", allSemFindings);

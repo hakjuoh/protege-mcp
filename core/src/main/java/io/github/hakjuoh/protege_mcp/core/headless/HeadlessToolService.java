@@ -547,21 +547,30 @@ public final class HeadlessToolService {
                             stringMap(args.get("prefix_map"), "prefix_map"),
                             importMode(requiredString(args, "mode")), validation, entities, guard);
                 }
-                case "preview_mapping_triage" -> SssomAlignmentTriageService.preview(store,
-                        candidateStore, validation, entities,
-                        intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
-                        intArg(args, "max_conflicts", SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS),
-                        new SssomAlignmentTriageService.PreviewOptions(
-                                string(args, "cursor"),
-                                dblArg(args, "min_confidence"),
-                                dblArg(args, "max_confidence"),
-                                string(args, "subject_prefix"),
-                                string(args, "object_prefix"),
-                                string(args, "predicate_id"),
-                                bool(args, "only_conflicts", false),
-                                bool(args, "include_entity_context", false),
-                                string(args, "semantic_check")),
-                        sessionWorkspace.activeOntologyOrNull());
+                case "preview_mapping_triage" -> {
+                    String semanticCheck = string(args, "semantic_check");
+                    boolean includeEntityContext = bool(args, "include_entity_context", false);
+                    boolean needsOntology = includeEntityContext
+                            || !"none".equalsIgnoreCase(semanticCheck);
+                    org.semanticweb.owlapi.model.OWLOntology triageOnt = needsOntology
+                            ? sessionWorkspace.activeOntology()
+                            : sessionWorkspace.activeOntologyOrNull();
+                    yield SssomAlignmentTriageService.preview(store,
+                            candidateStore, validation, entities,
+                            intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
+                            intArg(args, "max_conflicts", SssomAlignmentTriageService.DEFAULT_MAX_CONFLICTS),
+                            new SssomAlignmentTriageService.PreviewOptions(
+                                    string(args, "cursor"),
+                                    dblArg(args, "min_confidence"),
+                                    dblArg(args, "max_confidence"),
+                                    string(args, "subject_prefix"),
+                                    string(args, "object_prefix"),
+                                    string(args, "predicate_id"),
+                                    bool(args, "only_conflicts", false),
+                                    includeEntityContext,
+                                    semanticCheck),
+                            triageOnt);
+                }
                 case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
                         candidateStore, requiredString(args, "expected_mapping_revision"),
                         requiredString(args, "expected_candidate_revision"),

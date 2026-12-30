@@ -559,13 +559,19 @@ public final class LogicalRenderingService {
                     .map(e -> exprToFol(e, "x", 0, closure, unsupported)).toList();
             String unionFormula = "(" + exprToFol(du.getOWLClass(), "x", 0, closure, unsupported)
                     + " ↔ (" + String.join(" ∨ ", disj) + "))";
+            if (disj.size() < 2) {
+                return "∀x " + unionFormula;
+            }
+            if (disj.size() > MAX_EXPLICIT_PAIRWISE_DISJOINT) {
+                return "∀x (" + unionFormula + " ∧ " + pairwiseDisjointFol(disj) + ")";
+            }
             List<String> pairs = new ArrayList<>();
             for (int i = 0; i < disj.size(); i++) {
                 for (int j = i + 1; j < disj.size(); j++) {
                     pairs.add("¬(" + disj.get(i) + " ∧ " + disj.get(j) + ")");
                 }
             }
-            return "∀x (" + unionFormula + (pairs.isEmpty() ? "" : " ∧ " + String.join(" ∧ ", pairs)) + ")";
+            return "∀x (" + unionFormula + " ∧ " + String.join(" ∧ ", pairs) + ")";
         }
         if (ax instanceof OWLObjectPropertyDomainAxiom dom) {
             return "∀x ∀y (" + objPropAtomFol(dom.getProperty(), "x", "y", closure) + " → "
@@ -764,9 +770,15 @@ public final class LogicalRenderingService {
         return null;
     }
 
+    /** Maximum operand count expanded into explicit O(n^2) pairwise conjunctions in FOL. */
+    private static final int MAX_EXPLICIT_PAIRWISE_DISJOINT = 6;
+
     private static String pairwiseDisjointFol(List<String> atoms) {
         if (atoms.size() == 2) {
             return "¬(" + atoms.get(0) + " ∧ " + atoms.get(1) + ")";
+        }
+        if (atoms.size() > MAX_EXPLICIT_PAIRWISE_DISJOINT) {
+            return "pairwise_disjoint(" + String.join(", ", atoms) + ")";
         }
         List<String> pairs = new ArrayList<>();
         for (int i = 0; i < atoms.size(); i++) {
@@ -1180,6 +1192,45 @@ public final class LogicalRenderingService {
     }
 
     private static String pred(String raw) {
-        return raw == null ? "Term" : raw.trim().replaceAll("[^A-Za-z0-9_]", "_");
+        if (raw == null) {
+            return "Term";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return "Term";
+        }
+        String sanitized = trimmed.replaceAll("[^A-Za-z0-9_]", "_");
+        if (containsAlphanumeric(sanitized)) {
+            return sanitized;
+        }
+        return switch (trimmed) {
+            case "<=" -> "le";
+            case ">=" -> "ge";
+            case "!=", "<>" -> "neq";
+            case "==", "=" -> "eq";
+            case "<" -> "lt";
+            case ">" -> "gt";
+            case "+" -> "plus";
+            case "-" -> "minus";
+            case "*" -> "times";
+            case "/" -> "div";
+            default -> {
+                StringBuilder hex = new StringBuilder("sym");
+                for (int i = 0; i < trimmed.length(); i++) {
+                    hex.append('_').append(Integer.toHexString(trimmed.charAt(i)));
+                }
+                yield hex.toString();
+            }
+        };
+    }
+
+    private static boolean containsAlphanumeric(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+                return true;
+            }
+        }
+        return false;
     }
 }

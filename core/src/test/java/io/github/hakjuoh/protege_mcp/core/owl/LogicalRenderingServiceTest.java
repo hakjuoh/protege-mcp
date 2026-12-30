@@ -213,4 +213,44 @@ class LogicalRenderingServiceTest {
                 dtDef, closure, LogicalRenderingService.FOL_STYLE_DEFINITION_BODY);
         assertEquals("(integer(v) ∧ v ≥ 18)", rdtBody.get("fol"));
     }
+
+    @Test
+    void boundsLargeDisjointFolExpansionAndSanitizesSymbolicPredicates() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/large#";
+        OWLOntology ont = mgr.createOntology(IRI.create("http://example.org/large"));
+
+        // 8-class DisjointClasses uses O(n) pairwise_disjoint(...) notation instead of 28-term O(n^2) expansion
+        java.util.Set<OWLClass> eight = new java.util.LinkedHashSet<>();
+        for (int i = 1; i <= 8; i++) {
+            eight.add(df.getOWLClass(IRI.create(ns + "C" + i)));
+        }
+        var dj8 = df.getOWLDisjointClassesAxiom(eight);
+        mgr.addAxiom(ont, dj8);
+
+        // Symbolic operator labels (e.g. SUMO "<=", "!=") never collapse into identical "__"
+        OWLObjectProperty leProp = df.getOWLObjectProperty(IRI.create(ns + "op_le"));
+        OWLObjectProperty neqProp = df.getOWLObjectProperty(IRI.create(ns + "op_neq"));
+        OWLClass entity = df.getOWLClass(IRI.create(ns + "Entity"));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), leProp.getIRI(), df.getOWLLiteral("<=")));
+        mgr.addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), neqProp.getIRI(), df.getOWLLiteral("!=")));
+        var domLe = df.getOWLObjectPropertyDomainAxiom(leProp, entity);
+        var domNeq = df.getOWLObjectPropertyDomainAxiom(neqProp, entity);
+        mgr.addAxiom(ont, domLe);
+        mgr.addAxiom(ont, domNeq);
+
+        var closure = ont.getImportsClosure();
+        Map<String, Object> r8 = LogicalRenderingService.renderAxiom(dj8, closure);
+        String fol8 = String.valueOf(r8.get("fol"));
+        assertTrue(fol8.startsWith("∀x pairwise_disjoint("), fol8);
+        assertTrue(fol8.contains("C1(x)") && fol8.contains("C8(x)"), fol8);
+
+        String folLe = String.valueOf(LogicalRenderingService.renderAxiom(domLe, closure).get("fol"));
+        String folNeq = String.valueOf(LogicalRenderingService.renderAxiom(domNeq, closure).get("fol"));
+        assertEquals("∀x ∀y (le(x, y) → Entity(x))", folLe);
+        assertEquals("∀x ∀y (neq(x, y) → Entity(x))", folNeq);
+    }
 }

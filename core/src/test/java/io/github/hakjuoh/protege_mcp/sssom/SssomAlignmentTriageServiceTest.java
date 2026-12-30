@@ -991,5 +991,46 @@ class SssomAlignmentTriageServiceTest {
         Map<String, Object> preview = reasonerPreview("reasoner-skos-schema", List.of(
                 row("ex:skos-clean", NS + "A", "skos:exactMatch", NS + "B", "0.95")), ontology, false);
         assertSchema("preview_mapping_triage", preview);
+
+        // 7. Timeout budget produces a structured reasoner_check_timeout warning instead of hanging
+        org.semanticweb.owlapi.reasoner.OWLReasonerFactory slowFactory =
+                new org.semanticweb.owlapi.reasoner.OWLReasonerFactory() {
+                    @Override public String getReasonerName() { return "Slow"; }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createNonBufferingReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o) {
+                        throw new org.semanticweb.owlapi.reasoner.TimeOutException();
+                    }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o) {
+                        throw new org.semanticweb.owlapi.reasoner.TimeOutException();
+                    }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createNonBufferingReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o,
+                            org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration cfg) {
+                        throw new org.semanticweb.owlapi.reasoner.TimeOutException();
+                    }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o,
+                            org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration cfg) {
+                        throw new org.semanticweb.owlapi.reasoner.TimeOutException();
+                    }
+                };
+        List<Map<String, Object>> timeoutFindings = SssomReasonerConflictChecker.check(
+                ontology,
+                List.of(classMapping("ex:slow", NS + "A", "skos:exactMatch", NS + "B")),
+                Map.of(), 200, 200, slowFactory, 100L);
+        assertEquals(1, timeoutFindings.size(), timeoutFindings::toString);
+        assertEquals("reasoner_check_timeout", timeoutFindings.get(0).get("kind"));
+        assertEquals("warning", timeoutFindings.get(0).get("severity"));
+
+        // 8. Preview with semantic_check="reasoner" and null activeOntology fails closed (never silent [])
+        Map<String, Object> missingOntPreview = reasonerPreview("reasoner-missing-ont", List.of(
+                row("ex:null-ont", NS + "A", "skos:exactMatch", NS + "B", "0.95")), null, false);
+        List<Map<String, Object>> missingFindings =
+                (List<Map<String, Object>>) missingOntPreview.get("semantic_findings");
+        assertTrue(missingFindings != null && missingFindings.stream().anyMatch(
+                f -> "reasoner_check_error".equals(f.get("kind"))),
+                () -> "missing ontology must fail closed: " + missingFindings);
+        assertSchema("preview_mapping_triage", missingOntPreview);
     }
 }
