@@ -112,6 +112,8 @@ final class HeadlessSessionWorkspace {
     private final Supplier<FilesystemProjectWorkspace> fsWorkspaces;
     private final HeadlessCompetencyQuestionStore competencyQuestions =
             new HeadlessCompetencyQuestionStore();
+    private final HeadlessChangeSetStore changeSets;
+    private final HeadlessSessionHistory history = new HeadlessSessionHistory();
     private final AtomicLong sessionRevision = new AtomicLong(1);
 
     private ProjectPolicy loadedPolicy;
@@ -140,6 +142,7 @@ final class HeadlessSessionWorkspace {
         this.reasonerFactory = reasonerFactory;
         this.clock = clock;
         this.fsWorkspaces = fsWorkspaces;
+        this.changeSets = new HeadlessChangeSetStore(clock);
     }
 
     OWLOntology activeOntology() throws IOException {
@@ -593,6 +596,9 @@ final class HeadlessSessionWorkspace {
         activeOntology = keptActive ? prevActive : primaryManaged;
         activeDocumentPath = documentPaths.getOrDefault(activeOntology, targetFile);
         if (reloaded || added > 0 || !keptActive) {
+            if (reloaded || dirtyDiscarded) {
+                history.clear();
+            }
             invalidateClassification();
             sessionRevision.incrementAndGet();
         }
@@ -1354,6 +1360,12 @@ final class HeadlessSessionWorkspace {
     }
 
     Map<String, Object> previewChangeSet(Map<String, Object> args) throws IOException {
+        return previewChangeSet(args, null, null);
+    }
+
+    Map<String, Object> previewChangeSet(Map<String, Object> args,
+            HeadlessChangeSetStore.TemplateSourcePin templatePin,
+            Map<String, Object> extraTemplateFields) throws IOException {
         ensureLoaded();
         Object rawOps = args.get("operations");
         if (!(rawOps instanceof List<?> opList) || opList.isEmpty()) {
@@ -1380,6 +1392,8 @@ final class HeadlessSessionWorkspace {
         List<Map<String, Object>> opRows = new ArrayList<>();
         List<OWLAxiom> addedAxioms = new ArrayList<>();
         List<OWLAxiom> removedAxioms = new ArrayList<>();
+        List<Map<String, Object>> replayOps = new ArrayList<>(opList.size());
+        List<String> resolvedSignature = new ArrayList<>(opList.size());
         int noOps = 0;
 
         OWLOntologyManager isolatedMgr = OwlManagers.create();
@@ -1391,32 +1405,8 @@ final class HeadlessSessionWorkspace {
                     + e.getMessage(), false);
         }
 
-        Map<IRI, Set<org.semanticweb.owlapi.model.EntityType<?>>> batchDeclared = new LinkedHashMap<>();
-        if (!strict) {
-            for (Object rawOp : opList) {
-                if (!(rawOp instanceof Map<?, ?> m)) continue;
-                Object rawOpType = m.get("op");
-                String opKind = rawOpType instanceof String s ? s.trim().toLowerCase(Locale.ROOT) : "add";
-                if (!"add".equals(opKind)) continue;
-                Object axType = m.get("axiom_type");
-                if (!(axType instanceof String s) || !"declaration".equalsIgnoreCase(s.trim())) continue;
-                Object entRef = m.get("entity");
-                Object entType = m.get("entity_type");
-                if (!(entRef instanceof String er) || !(entType instanceof String et)) continue;
-                try {
-                    @SuppressWarnings("unchecked")
-                    OWLAxiom declAx = HeadlessAxiomBuilder.build(isolatedRoot, isolatedRoot.getImportsClosure(),
-                            (Map<String, Object>) m, false);
-                    if (declAx instanceof org.semanticweb.owlapi.model.OWLDeclarationAxiom da) {
-                        OWLEntity de = da.getEntity();
-                        batchDeclared.computeIfAbsent(de.getIRI(), ignored -> new LinkedHashSet<>())
-                                .add(de.getEntityType());
-                    }
-                } catch (RuntimeException ignored) {
-                    // Individual operation errors are reported cleanly during main loop.
-                }
-            }
-        }
+        Map<IRI, Set<org.semanticweb.owlapi.model.EntityType<?>>> batchDeclared =
+                collectBatchDeclarations(isolatedRoot, opList, strict);
 
         int adds = 0;
         int removes = 0;
@@ -1427,9 +1417,11 @@ final class HeadlessSessionWorkspace {
             }
             @SuppressWarnings("unchecked")
             Map<String, Object> opMap = (Map<String, Object>) map;
+            replayOps.add(new LinkedHashMap<>(opMap));
             String op = optEnum(opMap, "op", "add", Set.of("add", "remove"));
             OWLAxiom axiom = HeadlessAxiomBuilder.build(isolatedRoot,
                     isolatedRoot.getImportsClosure(), opMap, strict, batchDeclared);
+            resolvedSignature.add(op + "|" + axiom);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("index", i);
             row.put("op", op);
@@ -1469,16 +1461,30 @@ final class HeadlessSessionWorkspace {
                 isolatedRoot, requestedGates, requestedTimeout);
         List<String> reasons = new ArrayList<>();
         String gateStatus = String.valueOf(preflight.get("gate"));
+        boolean requiresInconsistencyConfirmation = false;
         if (!"pass".equals(gateStatus)) {
-            reasons.add("preflight_gate_" + gateStatus);
+            if (isOnlyReasonerInconsistentWithBaseline(preflight, requestedTimeout)) {
+                requiresInconsistencyConfirmation = true;
+                preflight.put("baseline_inconsistent", true);
+            } else {
+                reasons.add("preflight_gate_" + gateStatus);
+            }
         }
         boolean satisfiability = satisfiabilityChecked(preflight);
         boolean committable = reasons.isEmpty();
 
-        OntologyFingerprint beforeFp = OntologyFingerprints.compute(activeOntology);
-        ModelRevision baseRev = new ModelRevision(workspaceId, sessionRevision.get(),
-                beforeFp.semanticFingerprint(), beforeFp.documentFingerprint());
+        ModelRevision baseRev = currentRevision();
         OWLOntologyID oid = activeOntology.getOntologyID();
+
+        String kind = templatePin != null
+                ? HeadlessChangeSetStore.KIND_TEMPLATE
+                : HeadlessChangeSetStore.KIND_OPERATIONS;
+        String policyDigest = loadedPolicy != null ? loadedPolicy.digest() : null;
+        HeadlessChangeSetStore.Entry entry = changeSets.store(
+                kind, ttlSeconds, oid, baseRev, policyDigest, committable, reasons,
+                requiresInconsistencyConfirmation, addedAxioms, removedAxioms,
+                replayOps, strict, requestedGates, requestedTimeout, includeImpact,
+                resolvedSignature, templatePin, extraTemplateFields);
 
         Map<String, Object> activeObj = new LinkedHashMap<>();
         activeObj.put("iri", oid.getOntologyIRI().isPresent() ? oid.getOntologyIRI().get().toString() : null);
@@ -1493,36 +1499,556 @@ final class HeadlessSessionWorkspace {
         summary.put("errors", 0);
 
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("change_set_id", "headless-preview-" + UUID.randomUUID());
+        out.put("change_set_id", entry.id);
         out.put("committable", committable);
         out.put("committable_reasons", reasons);
+        out.put("requires_inconsistency_confirmation", requiresInconsistencyConfirmation);
         out.put("satisfiability_checked", satisfiability);
         if (!satisfiability) {
             out.put("satisfiability_note", "The preflight gate did not produce a reasoner verdict.");
         }
-        out.put("expires_at", Instant.now(clock).plusSeconds(ttlSeconds).toString());
+        out.put("expires_at", entry.expiresAt.toString());
         out.put("ttl_seconds", ttlSeconds);
         out.put("normalized_changes", plannedChanges.size());
         out.put("summary", summary);
         out.put("include_impact", includeImpact);
         out.put("policy_loaded", loadedPolicy != null && loadedPolicy.loaded());
-        if (loadedPolicy != null && loadedPolicy.digest() != null) {
-            out.put("policy_digest", loadedPolicy.digest());
+        if (policyDigest != null) {
+            out.put("policy_digest", policyDigest);
         }
         out.put("snapshot_consistent", true);
         out.put("live_mutated", false);
         out.put("active_ontology", activeObj);
-        out.put("base_revision", Map.of(
-                "workspace_id", baseRev.workspaceId(),
-                "session_revision", baseRev.sessionRevision(),
-                "semantic_fingerprint", baseRev.semanticFingerprint(),
-                "document_fingerprint", baseRev.documentFingerprint()));
+        out.put("base_revision", revisionMap(baseRev));
         out.put("preflight", preflight);
         if ("asserted".equals(includeImpact)) {
             out.put("impact", impactSummary(syntacticImpact, baseClosure));
             out.put("operations", opRows);
         }
         return out;
+    }
+
+    boolean discardChangeSetById(String id) {
+        return changeSets.discard(id);
+    }
+
+    Map<String, Object> commitChangeSet(Map<String, Object> args) throws IOException {
+        ensureLoaded();
+        String id = reqNonBlank(args, "change_set_id");
+        Map<String, Object> expectedRevMap = object(args.get("expected_revision"));
+        if (expectedRevMap.isEmpty()) {
+            throw failure("invalid_request", "commit_change_set requires 'expected_revision'.", false);
+        }
+        String confirmPolicyDigest = optText(args, "confirm_policy_digest");
+        boolean confirmInconsistency = bool(args, "confirm_preexisting_inconsistency", false);
+
+        HeadlessChangeSetStore.Entry entry = changeSets.lookup(id);
+        if (entry == null || entry.discarded) {
+            throw failure("unknown_change_set",
+                    "Change set '" + id + "' does not exist or was discarded.", false);
+        }
+        if (entry.committed) {
+            throw failure("change_set_already_committed",
+                    "Change set '" + id + "' was already committed.", false);
+        }
+        if (entry.isExpired(changeSets.now())) {
+            changeSets.discard(id);
+            throw failure("change_set_expired",
+                    "Change set '" + id + "' expired at " + entry.expiresAt + "; preview again.", false);
+        }
+        if (!entry.committable) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("error_code", "change_set_not_committable");
+            details.put("committable_reasons", entry.committableReasons);
+            details.put("effects_prevented", true);
+            throw new HeadlessExecutionException("change_set_not_committable",
+                    "Change set '" + id + "' is not committable: " + entry.committableReasons,
+                    details, false, null);
+        }
+        if (entry.requiresInconsistencyConfirmation && !confirmInconsistency) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("error_code", "inconsistency_confirmation_required");
+            details.put("requires_inconsistency_confirmation", true);
+            details.put("effects_prevented", true);
+            throw new HeadlessExecutionException("inconsistency_confirmation_required",
+                    "Preview was flagged with requires_inconsistency_confirmation=true; pass "
+                            + "confirm_preexisting_inconsistency=true only after explicit confirmation.",
+                    details, false, null);
+        }
+        if (entry.templatePin != null) {
+            Map<String, Object> drift = entry.templatePin.verifyUnchanged(projectRoot);
+            if (drift != null) {
+                throw new HeadlessExecutionException("template_source_conflict",
+                        String.valueOf(drift.get("reason")), drift, false, null);
+            }
+        }
+        String currentPolicyDigest = loadedPolicy != null ? loadedPolicy.digest() : null;
+        if (confirmPolicyDigest != null && !confirmPolicyDigest.equals(currentPolicyDigest)) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("error_code", "policy_digest_mismatch");
+            details.put("expected_policy_digest", confirmPolicyDigest);
+            details.put("current_policy_digest", currentPolicyDigest);
+            details.put("effects_prevented", true);
+            throw new HeadlessExecutionException("policy_digest_mismatch",
+                    "confirm_policy_digest does not match the active project policy digest.",
+                    details, false, null);
+        }
+
+        ModelRevision current = currentRevision();
+        if (!matchesRevision(expectedRevMap, current) || !entry.baseRevision.equals(current)) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("error_code", "revision_conflict");
+            details.put("expected_revision", expectedRevMap);
+            details.put("base_revision", revisionMap(entry.baseRevision));
+            details.put("current_revision", revisionMap(current));
+            details.put("effects_prevented", true);
+            throw new HeadlessExecutionException("revision_conflict",
+                    "Active ontology revision changed since preview; call rebase_change_set or preview again.",
+                    details, true, null);
+        }
+
+        List<OWLOntologyChange> toApply = new ArrayList<>();
+        List<OWLAxiom> actuallyAdded = new ArrayList<>();
+        List<OWLAxiom> actuallyRemoved = new ArrayList<>();
+        Set<OWLOntology> closure = activeOntology.getImportsClosure();
+        var df = manager.getOWLDataFactory();
+        Set<OWLEntity> toDeclare = new LinkedHashSet<>();
+
+        for (OWLAxiom ax : entry.addedAxioms) {
+            if (!activeOntology.containsAxiom(ax)) {
+                toApply.add(new AddAxiom(activeOntology, ax));
+                actuallyAdded.add(ax);
+                if (!entry.strict) {
+                    for (OWLEntity ent : ax.getSignature()) {
+                        if (!ent.isBuiltIn() && !isDeclaredInClosure(ent, closure)) {
+                            toDeclare.add(ent);
+                        }
+                    }
+                }
+            }
+        }
+        for (OWLEntity ent : toDeclare) {
+            OWLAxiom decl = df.getOWLDeclarationAxiom(ent);
+            if (!activeOntology.containsAxiom(decl) && !actuallyAdded.contains(decl)) {
+                toApply.add(new AddAxiom(activeOntology, decl));
+                actuallyAdded.add(decl);
+            }
+        }
+        for (OWLAxiom ax : entry.removedAxioms) {
+            if (activeOntology.containsAxiom(ax)) {
+                toApply.add(new RemoveAxiom(activeOntology, ax));
+                actuallyRemoved.add(ax);
+            }
+        }
+
+        if (!toApply.isEmpty()) {
+            manager.applyChanges(toApply);
+            String txLabel = HeadlessChangeSetStore.KIND_TEMPLATE.equals(entry.kind)
+                    ? "commit template change set " + entry.id
+                    : "commit change set " + entry.id;
+            history.record(new HeadlessSessionHistory.Transaction(
+                    txLabel, activeOntology.getOntologyID(), actuallyAdded, actuallyRemoved));
+            dirtyIds.add(activeOntology.getOntologyID());
+            sessionRevision.incrementAndGet();
+            invalidateClassification();
+        }
+        entry.committed = true;
+
+        ModelRevision updated = currentRevision();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("change_set_id", entry.id);
+        out.put("committed", true);
+        out.put("applied_changes", toApply.size());
+        out.put("added_axioms", actuallyAdded.size());
+        out.put("removed_axioms", actuallyRemoved.size());
+        out.put("base_revision", revisionMap(entry.baseRevision));
+        out.put("new_revision", revisionMap(updated));
+        out.put("undo_depth", history.undoDepth());
+        out.put("can_undo", history.canUndo());
+        out.put("can_redo", history.canRedo());
+        out.put("dirty", dirtyIds.contains(activeOntology.getOntologyID()));
+        return out;
+    }
+
+    Map<String, Object> discardChangeSet(Map<String, Object> args) {
+        String id = reqNonBlank(args, "change_set_id");
+        boolean discarded = changeSets.discard(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("change_set_id", id);
+        out.put("discarded", discarded);
+        if (!discarded) {
+            out.put("error_code", "unknown_change_set");
+        }
+        return out;
+    }
+
+    Map<String, Object> rebaseChangeSet(Map<String, Object> args) throws IOException {
+        ensureLoaded();
+        String id = reqNonBlank(args, "change_set_id");
+        int ttlSeconds = integer(args, "ttl_seconds", 900, 1, 3_600);
+        HeadlessChangeSetStore.Entry source = changeSets.lookup(id);
+        if (source == null || source.discarded) {
+            throw failure("unknown_change_set",
+                    "Change set '" + id + "' does not exist or was discarded.", false);
+        }
+        if (source.committed) {
+            throw failure("change_set_already_committed",
+                    "Change set '" + id + "' was already committed and cannot be rebased.", false);
+        }
+        if (source.isExpired(changeSets.now())) {
+            changeSets.discard(id);
+            throw failure("change_set_expired",
+                    "Change set '" + id + "' expired at " + source.expiresAt + "; preview again.", false);
+        }
+        if (source.templatePin != null) {
+            Map<String, Object> drift = source.templatePin.verifyUnchanged(projectRoot);
+            if (drift != null) {
+                throw new HeadlessExecutionException("template_source_conflict",
+                        String.valueOf(drift.get("reason")), drift, false, null);
+            }
+        }
+
+        // Re-resolve operations against current ontology without mutating live state.
+        OWLOntologyManager probeMgr = OwlManagers.create();
+        OWLOntology probeRoot;
+        try {
+            probeRoot = cloneClosure(probeMgr, activeOntology, activeOntology.getImportsClosure());
+        } catch (OWLOntologyCreationException e) {
+            throw failure("rebase_failed", "Could not clone closure for rebase: " + e.getMessage(), false);
+        }
+        Map<IRI, Set<org.semanticweb.owlapi.model.EntityType<?>>> batchDeclared =
+                collectBatchDeclarations(probeRoot, source.replayOperations, source.strict);
+        List<String> currentResolved = new ArrayList<>(source.replayOperations.size());
+        try {
+            for (Map<String, Object> opMap : source.replayOperations) {
+                String op = optEnum(opMap, "op", "add", Set.of("add", "remove"));
+                OWLAxiom axiom = HeadlessAxiomBuilder.build(probeRoot,
+                        probeRoot.getImportsClosure(), opMap, source.strict, batchDeclared);
+                currentResolved.add(op + "|" + axiom);
+            }
+        } catch (RuntimeException reResolveErr) {
+            Map<String, Object> failed = new LinkedHashMap<>();
+            failed.put("change_set_id", source.id);
+            failed.put("rebased", false);
+            failed.put("error_code", "rebase_failed");
+            failed.put("reason", reResolveErr.getMessage() == null
+                    ? reResolveErr.getClass().getSimpleName() : reResolveErr.getMessage());
+            failed.put("base_revision", revisionMap(source.baseRevision));
+            failed.put("current_revision", revisionMap(currentRevision()));
+            return failed;
+        }
+
+        if (!currentResolved.equals(source.resolvedSignature)) {
+            List<Map<String, Object>> conflicts = new ArrayList<>();
+            int total = 0;
+            int count = Math.max(source.resolvedSignature.size(), currentResolved.size());
+            for (int i = 0; i < count; i++) {
+                String was = i < source.resolvedSignature.size() ? source.resolvedSignature.get(i) : null;
+                String now = i < currentResolved.size() ? currentResolved.get(i) : null;
+                if (java.util.Objects.equals(was, now)) continue;
+                total++;
+                if (conflicts.size() < 25) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("position", i);
+                    row.put("was", was);
+                    row.put("now", now);
+                    conflicts.add(row);
+                }
+            }
+            OWLOntologyID oid = activeOntology.getOntologyID();
+            Map<String, Object> activeObj = new LinkedHashMap<>();
+            activeObj.put("iri", oid.getOntologyIRI().isPresent() ? oid.getOntologyIRI().get().toString() : null);
+            activeObj.put("version_iri", oid.getVersionIRI().isPresent() ? oid.getVersionIRI().get().toString() : null);
+            Map<String, Object> conflictOut = new LinkedHashMap<>();
+            conflictOut.put("change_set_id", source.id);
+            conflictOut.put("rebased", false);
+            conflictOut.put("error_code", "rebase_conflict");
+            conflictOut.put("reason", "Re-resolution at the current revision produced a different result; "
+                    + "review the differing positions, then preview the corrected request explicitly.");
+            conflictOut.put("conflicts", conflicts);
+            conflictOut.put("total_conflicts", total);
+            if (total > conflicts.size()) {
+                conflictOut.put("conflicts_truncated", true);
+            }
+            conflictOut.put("active_ontology", activeObj);
+            conflictOut.put("base_revision", revisionMap(source.baseRevision));
+            conflictOut.put("current_revision", revisionMap(currentRevision()));
+            return conflictOut;
+        }
+
+        Map<String, Object> replayArgs = new LinkedHashMap<>();
+        replayArgs.put("operations", source.replayOperations);
+        replayArgs.put("strict", source.strict);
+        if (!source.requestedGates.isEmpty()) {
+            replayArgs.put("gates", source.requestedGates);
+        }
+        if (source.requestedTimeout != null) {
+            replayArgs.put("timeout_ms", source.requestedTimeout);
+        }
+        replayArgs.put("include_impact", source.includeImpact);
+        replayArgs.put("ttl_seconds", ttlSeconds);
+
+        Map<String, Object> rebased = new LinkedHashMap<>(
+                previewChangeSet(replayArgs, source.templatePin, source.extraTemplateFields));
+        rebased.put("rebased", true);
+        rebased.put("previous_change_set_id", source.id);
+        rebased.put("resolution_verified", true);
+        return rebased;
+    }
+
+    Map<String, Object> undoChange(Map<String, Object> args) throws IOException {
+        ensureLoaded();
+        if (bool(args, "peek", false)) {
+            return history.peekUndo(activeOntology.getImportsClosure());
+        }
+        HeadlessSessionHistory.StepOutcome step = history.undo(manager, activeOntology);
+        if (step == null) {
+            throw failure("nothing_to_undo", "Nothing to undo.", false);
+        }
+        dirtyIds.add(activeOntology.getOntologyID());
+        sessionRevision.incrementAndGet();
+        invalidateClassification();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("undone", true);
+        out.put("message", "Undid the last change (" + step.label() + ").");
+        out.put("axioms_before", step.axiomsBefore());
+        out.put("axioms_after", step.axiomsAfter());
+        out.put("net_axiom_change", step.axiomsAfter() - step.axiomsBefore());
+        out.put("undo_depth", step.undoDepth());
+        out.put("can_undo", step.canUndo());
+        out.put("can_redo", step.canRedo());
+        out.put("dirty", dirtyIds.contains(activeOntology.getOntologyID()));
+        out.put("new_revision", revisionMap(currentRevision()));
+        return out;
+    }
+
+    Map<String, Object> redoChange() throws IOException {
+        ensureLoaded();
+        HeadlessSessionHistory.StepOutcome step = history.redo(manager, activeOntology);
+        if (step == null) {
+            throw failure("nothing_to_redo", "Nothing to redo.", false);
+        }
+        dirtyIds.add(activeOntology.getOntologyID());
+        sessionRevision.incrementAndGet();
+        invalidateClassification();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("redone", true);
+        out.put("message", "Redid the last undone change (" + step.label() + ").");
+        out.put("axioms_before", step.axiomsBefore());
+        out.put("axioms_after", step.axiomsAfter());
+        out.put("net_axiom_change", step.axiomsAfter() - step.axiomsBefore());
+        out.put("undo_depth", step.undoDepth());
+        out.put("can_undo", step.canUndo());
+        out.put("can_redo", step.canRedo());
+        out.put("dirty", dirtyIds.contains(activeOntology.getOntologyID()));
+        out.put("new_revision", revisionMap(currentRevision()));
+        return out;
+    }
+
+    Map<String, Object> saveOntology(Map<String, Object> args) throws IOException {
+        ensureLoaded();
+        String pathArg = optText(args, "path");
+        String formatArg = optText(args, "format");
+        boolean all = bool(args, "all", false);
+        boolean verifyRoundTrip = bool(args, "verify_round_trip", false);
+        boolean atomic = bool(args, "atomic", false);
+        boolean backup = bool(args, "backup", false);
+        boolean policyBootstrap = bool(args, "policy_bootstrap", false);
+        String onLossy = optEnum(args, "on_lossy", "warn", Set.of("warn", "fail"));
+
+        if (policyBootstrap && pathArg == null) {
+            throw failure("invalid_request",
+                    "'policy_bootstrap' requires an explicit 'path'.", false);
+        }
+
+        if (all && (pathArg != null || formatArg != null)) {
+            throw failure("invalid_request",
+                    "'all' saves every dirty ontology to its existing document and cannot be combined with 'path' or 'format'.",
+                    false);
+        }
+        io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat explicitFormat = null;
+        if (formatArg != null) {
+            try {
+                explicitFormat = io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat.parse(formatArg);
+            } catch (IllegalArgumentException invalid) {
+                throw failure("invalid_request", invalid.getMessage(), false);
+            }
+        }
+        HeadlessOntologySaver.Options saveOpts = new HeadlessOntologySaver.Options(
+                explicitFormat, verifyRoundTrip, atomic, backup, onLossy);
+
+        if (all) {
+            List<Map<String, Object>> savedRows = new ArrayList<>();
+            List<String> skipped = new ArrayList<>();
+            for (OWLOntology ont : new ArrayList<>(manager.getOntologies())) {
+                if (!dirtyIds.contains(ont.getOntologyID())) continue;
+                Path target = documentPaths.get(ont);
+                if (target == null) {
+                    skipped.add(ontologyLabel(ont.getOntologyID()));
+                    continue;
+                }
+                HeadlessOntologySaver.SaveOutcome outcome = saveOneOntology(ont, target, saveOpts);
+                dirtyIds.remove(ont.getOntologyID());
+                savedRows.add(outcome.toMap());
+            }
+            if (!savedRows.isEmpty()) {
+                sessionRevision.incrementAndGet();
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("saved", true);
+            out.put("all", true);
+            out.put("saved_count", savedRows.size());
+            out.put("saved_ontologies", savedRows);
+            out.put("skipped", skipped);
+            out.put("dirty", dirtyIds.contains(activeOntology.getOntologyID()));
+            out.put("new_revision", revisionMap(currentRevision()));
+            return out;
+        }
+
+        Path targetPath;
+        if (pathArg != null) {
+            try {
+                targetPath = HeadlessOntologySaver.resolveConfinedDestination(projectRoot, pathArg);
+            } catch (IOException escape) {
+                throw failure("path_outside_project", escape.getMessage(), false);
+            }
+        } else if (activeDocumentPath != null) {
+            targetPath = activeDocumentPath;
+        } else {
+            throw failure("no_document_path",
+                    "Active ontology has no bound local document path; pass a project-relative 'path'.",
+                    false);
+        }
+
+        HeadlessOntologySaver.SaveOutcome outcome = saveOneOntology(activeOntology, targetPath, saveOpts);
+        activeDocumentPath = outcome.path();
+        documentPaths.put(activeOntology, outcome.path());
+        dirtyIds.remove(activeOntology.getOntologyID());
+        sessionRevision.incrementAndGet();
+
+        Map<String, Object> out = new LinkedHashMap<>(outcome.toMap());
+        out.put("dirty", false);
+        out.put("new_revision", revisionMap(currentRevision()));
+        return out;
+    }
+
+    private HeadlessOntologySaver.SaveOutcome saveOneOntology(OWLOntology ont, Path target,
+            HeadlessOntologySaver.Options saveOpts) throws IOException {
+        try {
+            return HeadlessOntologySaver.save(manager, ont, projectRoot, target, saveOpts);
+        } catch (HeadlessOntologySaver.LossyFormatException lossy) {
+            throw new HeadlessExecutionException("lossy_format_refused",
+                    lossy.getMessage(), lossy.details(), false, lossy);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
+    }
+
+    private ModelRevision currentRevision() {
+        OntologyFingerprint fp = OntologyFingerprints.compute(activeOntology);
+        return new ModelRevision(workspaceId, sessionRevision.get(),
+                fp.semanticFingerprint(), fp.documentFingerprint());
+    }
+
+    private static Map<String, Object> revisionMap(ModelRevision rev) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("workspace_id", rev.workspaceId());
+        m.put("session_revision", rev.sessionRevision());
+        m.put("semantic_fingerprint", rev.semanticFingerprint());
+        m.put("document_fingerprint", rev.documentFingerprint());
+        return m;
+    }
+
+    private static boolean matchesRevision(Map<String, Object> expected, ModelRevision actual) {
+        Object ws = expected.get("workspace_id");
+        Object sr = expected.get("session_revision");
+        Object sf = expected.get("semantic_fingerprint");
+        Object df = expected.get("document_fingerprint");
+        if (!(ws instanceof String wsStr) || !(sr instanceof Number srNum)
+                || !(sf instanceof String sfStr) || !(df instanceof String dfStr)) {
+            return false;
+        }
+        return actual.workspaceId().equals(wsStr)
+                && actual.sessionRevision() == srNum.longValue()
+                && actual.semanticFingerprint().equals(sfStr)
+                && actual.documentFingerprint().equals(dfStr);
+    }
+
+    private static boolean isDeclaredInClosure(OWLEntity entity, Set<OWLOntology> closure) {
+        for (OWLOntology ont : closure) {
+            if (ont.isDeclared(entity)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Map<IRI, Set<org.semanticweb.owlapi.model.EntityType<?>>> collectBatchDeclarations(
+            OWLOntology isolatedRoot, List<?> opList, boolean strict) {
+        Map<IRI, Set<org.semanticweb.owlapi.model.EntityType<?>>> batchDeclared = new LinkedHashMap<>();
+        if (strict) {
+            return batchDeclared;
+        }
+        for (Object rawOp : opList) {
+            if (!(rawOp instanceof Map<?, ?> m)) continue;
+            Object rawOpType = m.get("op");
+            String opKind = rawOpType instanceof String s ? s.trim().toLowerCase(Locale.ROOT) : "add";
+            if (!"add".equals(opKind)) continue;
+            Object axType = m.get("axiom_type");
+            if (!(axType instanceof String s) || !"declaration".equalsIgnoreCase(s.trim())) continue;
+            Object entRef = m.get("entity");
+            Object entType = m.get("entity_type");
+            if (!(entRef instanceof String) || !(entType instanceof String)) continue;
+            try {
+                @SuppressWarnings("unchecked")
+                OWLAxiom declAx = HeadlessAxiomBuilder.build(isolatedRoot, isolatedRoot.getImportsClosure(),
+                        (Map<String, Object>) m, false);
+                if (declAx instanceof org.semanticweb.owlapi.model.OWLDeclarationAxiom da) {
+                    OWLEntity de = da.getEntity();
+                    batchDeclared.computeIfAbsent(de.getIRI(), ignored -> new LinkedHashSet<>())
+                            .add(de.getEntityType());
+                }
+            } catch (RuntimeException ignored) {
+                // Individual operation errors are reported cleanly during main loop.
+            }
+        }
+        return batchDeclared;
+    }
+
+    private boolean isOnlyReasonerInconsistentWithBaseline(Map<String, Object> preflight,
+            Integer requestedTimeout) {
+        if (!(preflight.get("stages") instanceof List<?> stageList)) {
+            return false;
+        }
+        boolean reasonerFailedInconsistent = false;
+        for (Object item : stageList) {
+            if (!(item instanceof Map<?, ?> row)) continue;
+            String stage = String.valueOf(row.get("stage"));
+            String status = String.valueOf(row.get("status"));
+            if ("reasoner".equals(stage)) {
+                if (!"fail".equals(status)) return false;
+                if (row.get("details") instanceof Map<?, ?> details
+                        && Boolean.FALSE.equals(details.get("consistent"))) {
+                    reasonerFailedInconsistent = true;
+                } else {
+                    return false;
+                }
+            } else if ("fail".equals(status) || "error".equals(status)) {
+                return false;
+            }
+        }
+        if (!reasonerFailedInconsistent) {
+            return false;
+        }
+        try {
+            int timeoutMs = requestedTimeout != null ? requestedTimeout : 120_000;
+            QcStageExecution baseReason = HeadlessQcStageService.reason(
+                    activeOntology, reasonerFactory, null, timeoutMs, 5, null, false).execution();
+            return baseReason.details() != null
+                    && Boolean.FALSE.equals(baseReason.details().get("consistent"));
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     private Map<String, Object> runPreflightGates(OWLOntology isolatedRoot,
@@ -1602,8 +2128,10 @@ final class HeadlessSessionWorkspace {
             }
         }
         if (stages.contains("structural")) {
+            io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structural =
+                    io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.structuralSettings(loadedPolicy);
             executions.add(StructuralQcService.evaluate(
-                    isolatedRoot, closure, Set.of(), Map.of(), true,
+                    isolatedRoot, closure, structural.disabled(), structural.severityOverrides(), true,
                     io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(loadedPolicy))
                     .execution());
         }
@@ -1697,6 +2225,18 @@ final class HeadlessSessionWorkspace {
             targetMgr.addAxioms(copy, src.getAxioms());
             src.getAnnotations().forEach(ann ->
                     targetMgr.applyChange(new AddOntologyAnnotation(copy, ann)));
+            OWLDocumentFormat srcFmt = src.getOWLOntologyManager().getOntologyFormat(src);
+            if (srcFmt instanceof PrefixDocumentFormat srcPrefix) {
+                OWLDocumentFormat dstFmt = targetMgr.getOntologyFormat(copy);
+                if (dstFmt instanceof PrefixDocumentFormat dstPrefix) {
+                    dstPrefix.copyPrefixesFrom(srcPrefix);
+                } else {
+                    org.semanticweb.owlapi.formats.TurtleDocumentFormat ttl =
+                            new org.semanticweb.owlapi.formats.TurtleDocumentFormat();
+                    ttl.copyPrefixesFrom(srcPrefix);
+                    targetMgr.setOntologyFormat(copy, ttl);
+                }
+            }
             clones.put(src, copy);
             if (src.equals(root)) {
                 clonedRoot = copy;

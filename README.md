@@ -19,7 +19,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 | [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
 | [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 118 tools by category. |
 | [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template export/inspect/compile, RO-Crate inspect/manage/validate/generate, releases, diffs, and the 57-tool stdio MCP server without Protégé. |
+| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template inspect/preview/compile/apply/export, RO-Crate inspect/manage/validate/generate, releases, diffs, and the 63-tool stdio MCP server without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
 | [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy discovery and validation, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | General-purpose RO-Crate 1.0–1.3 authoring, OWL bridging, offline SHACL validation, ZIP/BagIt-ZIP packaging, and W3C RDFC-1.0 dataset identity. |
@@ -32,7 +32,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 ## Highlights
 
 - **118 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
-  ontology (plus **57 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
+  ontology (plus **63 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
   discover installed Protégé plugins, edit, bulk-refactor, audit modeling quality and FOL alignment, diagnose missing inferences, compile
   cross-framework bridges, author ABox fixtures and verification suites, author/dry-run/execute SWRL rules and SQWRL queries, run SPARQL 1.1 and
   SHACL, export and compile bidirectional templates, author/bridge/validate/archive RO-Crates, triage SSSOM mappings, and reason.

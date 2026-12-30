@@ -12,7 +12,7 @@ All **118 tools** the MCP server exposes, ordered by everyday ontology-engineeri
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version {{ site.version }} exposes **118 live tools, 15 prompts, 4 on-demand guide resources, and 57
+Version {{ site.version }} exposes **118 live tools, 15 prompts, 4 on-demand guide resources, and 63
 headless `stdio` tools** using MCP Java SDK 2.0.1 and the MCP 2025-11-25 tool contract: standard boolean
 `ToolAnnotations` classify read-only, destructive, idempotent, and open-world behavior, while each tool and
 input-property description carries its exact workflow, argument mapping, and recovery guidance.
@@ -48,7 +48,7 @@ Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and t
 
 | Profile | Scope & mutability | Intended use |
 | --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (118 live tools; 57 headless stdio tools). | General interactive authoring and administration. |
+| `full` *(default)* | Complete registered tool surface (118 live tools; 63 headless stdio tools). | General interactive authoring and administration. |
 | `authoring` | Navigation, grounding, safe editing, templates, reasoning, SWRL/SQWRL rules, `list_plugins`, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/policy-authoring/RO-Crate/release tools. | Day-to-day ontology curation with smaller schema overhead. |
 | `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, `validate_rules`, `list_plugins`, SPARQL QC, governance/CQ/SHACL/policy/release-gate/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
 | `read-only` | All `qc-only` tools plus `get_ui_context`, `list_rules`, `run_sqwrl_query`, `list_swrl_builtins`, external-term inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |

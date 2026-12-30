@@ -16,8 +16,14 @@ class HeadlessToolCatalogTest {
 
     @Test
     void supportedAndUnavailableNamesPartitionTheLiveCatalogExactly() {
-        assertEquals(57, HeadlessToolCatalog.definitions().size());
+        assertEquals(63, HeadlessToolCatalog.definitions().size());
         assertFalse(HeadlessToolCatalog.supportedNames().contains("generate_project_crate"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("commit_change_set"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("discard_change_set"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("rebase_change_set"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("undo_change"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("redo_change"));
+        assertTrue(HeadlessToolCatalog.supportedNames().contains("save_ontology"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("inspect_crate"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("manage_crate"));
         assertTrue(HeadlessToolCatalog.supportedNames().contains("validate_crate"));

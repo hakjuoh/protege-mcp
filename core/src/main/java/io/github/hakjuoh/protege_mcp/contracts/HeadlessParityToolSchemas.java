@@ -30,6 +30,12 @@ public final class HeadlessParityToolSchemas {
             "validate_ontology",
             "semantic_diff",
             "preview_change_set",
+            "commit_change_set",
+            "discard_change_set",
+            "rebase_change_set",
+            "undo_change",
+            "redo_change",
+            "save_ontology",
             "list_competency_questions",
             "add_competency_question",
             "remove_competency_question",
@@ -105,7 +111,30 @@ public final class HeadlessParityToolSchemas {
             case "preview_change_set" ->
                     "Normalize structured operations, apply them only to an isolated private "
                             + "snapshot, compute asserted impact, and run policy/default preflight "
-                            + "QC without mutating session state or disk artifacts.";
+                            + "QC without mutating session state or disk artifacts; caches the "
+                            + "preview for commit_change_set, rebase_change_set, or discard_change_set.";
+            case "commit_change_set" ->
+                    "Atomically commit an earlier committable preview (from preview_change_set or "
+                            + "preview_ontology_template) into the headless session workspace and "
+                            + "push one atomic transaction onto the session Undo stack. Validates "
+                            + "expected_revision, policy digest, and pinned template source digests.";
+            case "discard_change_set" ->
+                    "Explicitly remove an uncommitted cached preview from the headless session "
+                            + "without mutating any ontology state.";
+            case "rebase_change_set" ->
+                    "Deterministically re-resolve a cached preview against the current session "
+                            + "revision and re-run isolated preflight gates, failing closed with "
+                            + "rebase_conflict or template_source_conflict on drift.";
+            case "undo_change" ->
+                    "Undo the last committed atomic change-set transaction on the headless session "
+                            + "Undo stack, or pass peek=true to inspect the next undo without mutating.";
+            case "redo_change" ->
+                    "Redo the last undone atomic change-set transaction on the headless session "
+                            + "Redo stack.";
+            case "save_ontology" ->
+                    "Save the active (or all dirty) session ontology to a project-confined path "
+                            + "with optional format conversion, lossy-format checks, verified "
+                            + "round-trip serialization, .bak backup, and atomic replacement.";
             case "list_competency_questions" ->
                     "List every competency question found in the project's ROBOT-compatible SPARQL "
                             + "directory (robot-sparql-dir *.rq files), with optional filters and coverage checks.";
@@ -281,6 +310,37 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("ttl_seconds", Map.of("type", "integer", "minimum", 1, "maximum", 3_600,
                             "description", "Preview lifetime in seconds (default 900)."))),
                     List.of("operations"));
+            case "commit_change_set" -> object(Map.ofEntries(
+                    Map.entry("change_set_id", str("Preview id returned by preview_change_set or preview_ontology_template.")),
+                    Map.entry("confirm_policy_digest", str("Optional policy digest pinned by the caller.")),
+                    Map.entry("confirm_preexisting_inconsistency",
+                            bool("Set true only after explicit confirmation when preview returned requires_inconsistency_confirmation=true.")),
+                    Map.entry("expected_revision", revisionInputSchema())),
+                    List.of("change_set_id", "expected_revision"));
+            case "discard_change_set" -> object(Map.of(
+                    "change_set_id", str("Preview id returned by preview_change_set or preview_ontology_template.")),
+                    List.of("change_set_id"));
+            case "rebase_change_set" -> object(Map.of(
+                    "change_set_id", str("Cached preview id to rebase against the current session revision."),
+                    "ttl_seconds", Map.of("type", "integer", "minimum", 1, "maximum", 3_600,
+                            "description", "Cache lifetime of the new rebased preview in seconds (1-3600, default 900).")),
+                    List.of("change_set_id"));
+            case "undo_change" -> object(Map.of(
+                    "peek", bool("Inspect the next-undo transaction without undoing it (default false).")),
+                    List.of());
+            case "redo_change" -> object(Map.of(), List.of());
+            case "save_ontology" -> object(Map.ofEntries(
+                    Map.entry("path", str("Optional project-confined file path to save to (save-as).")),
+                    Map.entry("format", enumStr("Optional explicit serialization format.",
+                            List.of("rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo"))),
+                    Map.entry("all", bool("Save every dirty ontology to its existing project document (default false).")),
+                    Map.entry("verify_round_trip", bool("Reload and verify normalized identity before replacing the target (default false).")),
+                    Map.entry("atomic", bool("Require atomic target replacement; implies verify_round_trip.")),
+                    Map.entry("backup", bool("Copy an existing target to <path>.bak before replacement; implies verify_round_trip.")),
+                    Map.entry("on_lossy", enumStr("How to handle lossy serialization formats: warn (default) or fail.",
+                            List.of("warn", "fail"))),
+                    Map.entry("policy_bootstrap", bool("Live Protégé invalid-policy bootstrap option (requires explicit path; headless sessions always run under a valid pinned policy)."))),
+                    List.of());
             case "list_competency_questions" -> object(Map.of(
                     "tags", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Filter to CQs containing all of these tags."),
@@ -674,6 +734,123 @@ public final class HeadlessParityToolSchemas {
                             "summary", "preflight", "committable_reasons",
                             "satisfiability_checked", "policy_loaded",
                             "snapshot_consistent", "live_mutated"));
+            case "commit_change_set" -> object(Map.ofEntries(
+                    Map.entry("change_set_id", strType()),
+                    Map.entry("committed", boolType()),
+                    Map.entry("applied_changes", intType()),
+                    Map.entry("added_axioms", intType()),
+                    Map.entry("removed_axioms", intType()),
+                    Map.entry("base_revision", revisionOutputSchema()),
+                    Map.entry("new_revision", revisionOutputSchema()),
+                    Map.entry("undo_depth", intType()),
+                    Map.entry("can_undo", boolType()),
+                    Map.entry("can_redo", boolType()),
+                    Map.entry("dirty", boolType())),
+                    List.of("change_set_id", "committed", "applied_changes",
+                            "base_revision", "new_revision", "undo_depth",
+                            "can_undo", "can_redo", "dirty"));
+            case "discard_change_set" -> object(Map.of(
+                    "change_set_id", strType(),
+                    "discarded", boolType(),
+                    "error_code", strType()),
+                    List.of("change_set_id", "discarded"));
+            case "rebase_change_set" -> object(Map.ofEntries(
+                    Map.entry("change_set_id", strType()),
+                    Map.entry("rebased", boolType()),
+                    Map.entry("previous_change_set_id", strType()),
+                    Map.entry("resolution_verified", boolType()),
+                    Map.entry("error_code", strType()),
+                    Map.entry("reason", strType()),
+                    Map.entry("conflicts", arr(object(Map.of(
+                            "position", intType(),
+                            "was", nullableStr(),
+                            "now", nullableStr()),
+                            List.of("position", "was", "now")))),
+                    Map.entry("total_conflicts", intType()),
+                    Map.entry("conflicts_truncated", boolType()),
+                    Map.entry("committable", boolType()),
+                    Map.entry("expires_at", strType()),
+                    Map.entry("ttl_seconds", intType()),
+                    Map.entry("active_ontology", object(Map.of(
+                            "iri", nullableStr(),
+                            "version_iri", nullableStr()),
+                            List.of("iri", "version_iri"))),
+                    Map.entry("base_revision", revisionOutputSchema()),
+                    Map.entry("current_revision", revisionOutputSchema()),
+                    Map.entry("normalized_changes", intType()),
+                    Map.entry("include_impact", strType()),
+                    Map.entry("operations", arr(object(Map.of(
+                            "index", intType(),
+                            "op", strType(),
+                            "axiom", axiomJsonSchema(),
+                            "effect", strType()),
+                            List.of("index", "op", "axiom", "effect")))),
+                    Map.entry("impact", impactSchema()),
+                    Map.entry("summary", object(Map.of(
+                            "requested_operations", intType(),
+                            "normalized_changes", intType(),
+                            "adds", intType(),
+                            "removes", intType(),
+                            "no_ops", intType(),
+                            "errors", intType()),
+                            List.of("requested_operations", "normalized_changes",
+                                    "adds", "removes", "no_ops", "errors"))),
+                    Map.entry("preflight", preflightSchema()),
+                    Map.entry("committable_reasons", arr(strType())),
+                    Map.entry("requires_inconsistency_confirmation", boolType()),
+                    Map.entry("satisfiability_checked", boolType()),
+                    Map.entry("satisfiability_note", strType()),
+                    Map.entry("policy_loaded", boolType()),
+                    Map.entry("policy_digest", strType()),
+                    Map.entry("snapshot_consistent", boolType()),
+                    Map.entry("live_mutated", boolType())),
+                    List.of("change_set_id", "rebased", "base_revision"));
+            case "undo_change" -> object(Map.ofEntries(
+                    Map.entry("peek", boolType()),
+                    Map.entry("undone", boolType()),
+                    Map.entry("message", strType()),
+                    Map.entry("axioms_before", intType()),
+                    Map.entry("axioms_after", intType()),
+                    Map.entry("net_axiom_change", intType()),
+                    Map.entry("undo_depth", intType()),
+                    Map.entry("can_undo", boolType()),
+                    Map.entry("can_redo", boolType()),
+                    Map.entry("dirty", boolType()),
+                    Map.entry("new_revision", revisionOutputSchema()),
+                    Map.entry("next_undo", openJsonObject())),
+                    List.of("undo_depth", "can_undo", "can_redo"));
+            case "redo_change" -> object(Map.ofEntries(
+                    Map.entry("redone", boolType()),
+                    Map.entry("message", strType()),
+                    Map.entry("axioms_before", intType()),
+                    Map.entry("axioms_after", intType()),
+                    Map.entry("net_axiom_change", intType()),
+                    Map.entry("undo_depth", intType()),
+                    Map.entry("can_undo", boolType()),
+                    Map.entry("can_redo", boolType()),
+                    Map.entry("dirty", boolType()),
+                    Map.entry("new_revision", revisionOutputSchema())),
+                    List.of("redone", "message", "axioms_before", "axioms_after",
+                            "net_axiom_change", "undo_depth", "can_undo", "can_redo",
+                            "dirty", "new_revision"));
+            case "save_ontology" -> object(Map.ofEntries(
+                    Map.entry("saved", boolType()),
+                    Map.entry("all", boolType()),
+                    Map.entry("saved_count", intType()),
+                    Map.entry("saved_ontologies", arr(openJsonObject())),
+                    Map.entry("skipped", arr(strType())),
+                    Map.entry("path", strType()),
+                    Map.entry("format", strType()),
+                    Map.entry("bytes", intType()),
+                    Map.entry("sha256", strType()),
+                    Map.entry("verified_round_trip", boolType()),
+                    Map.entry("round_trip_class", strType()),
+                    Map.entry("backup_path", strType()),
+                    Map.entry("lossy_format_warning", openJsonObject()),
+                    Map.entry("obo_compatibility", openJsonObject()),
+                    Map.entry("dirty", boolType()),
+                    Map.entry("new_revision", revisionOutputSchema())),
+                    List.of("saved", "dirty", "new_revision"));
             case "list_competency_questions" -> object(Map.of(
                     "count", intType(),
                     "conventions_found", arr(strType()),
@@ -908,6 +1085,26 @@ public final class HeadlessParityToolSchemas {
                 Map.entry("validation_snapshot", openJsonObject()),
                 Map.entry("details", openJsonObject())),
                 List.of("gate", "policy_loaded", "semantic_fingerprint", "stages", "findings"));
+    }
+
+    private static Map<String, Object> revisionInputSchema() {
+        return object(Map.of(
+                "workspace_id", str("Per-backend workspace UUID."),
+                "session_revision", integer("Monotonic workspace event counter."),
+                "semantic_fingerprint", str("Canonical semantic SHA-256."),
+                "document_fingerprint", str("Canonical document SHA-256.")),
+                List.of("workspace_id", "session_revision",
+                        "semantic_fingerprint", "document_fingerprint"));
+    }
+
+    private static Map<String, Object> revisionOutputSchema() {
+        return object(Map.of(
+                "workspace_id", strType(),
+                "session_revision", intType(),
+                "semantic_fingerprint", strType(),
+                "document_fingerprint", strType()),
+                List.of("workspace_id", "session_revision",
+                        "semantic_fingerprint", "document_fingerprint"));
     }
 
     private static Map<String, Object> object(Map<String, Object> properties, List<String> required) {

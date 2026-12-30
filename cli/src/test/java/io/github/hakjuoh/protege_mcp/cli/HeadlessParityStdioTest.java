@@ -118,9 +118,15 @@ class HeadlessParityStdioTest {
 
             req.println("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
             JsonNode listed = JSON.readTree(resp.readLine());
-            assertEquals(57, listed.path("result").path("tools").size());
+            assertEquals(63, listed.path("result").path("tools").size());
             Set<String> names = new LinkedHashSet<>();
             listed.path("result").path("tools").forEach(n -> names.add(n.path("name").asText()));
+            assertTrue(names.contains("commit_change_set"));
+            assertTrue(names.contains("discard_change_set"));
+            assertTrue(names.contains("rebase_change_set"));
+            assertTrue(names.contains("undo_change"));
+            assertTrue(names.contains("redo_change"));
+            assertTrue(names.contains("save_ontology"));
             assertTrue(names.contains("inspect_crate"));
             assertTrue(names.contains("manage_crate"));
             assertTrue(names.contains("validate_crate"));

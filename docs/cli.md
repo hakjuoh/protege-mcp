@@ -22,9 +22,11 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar validate-policy --project .
 java -jar protege-mcp-cli-{{ site.version }}-all.jar validate --project .protege-mcp/project.yaml [--format json|markdown|junit|sarif] [--output-json FILE] [--output-junit FILE] [--output-sarif FILE] [--output-markdown FILE] [--parallel N] [--graph-mode auto|asserted|entailed|both] [--obfuscate] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar release --project .protege-mcp/project.yaml [--dry-run] [--output DIR] [--baseline MANIFEST] [--created-at UTC] [--limit N] [--no-network] [--no-external]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar diff --left previous.ttl --right current.ttl [--mode asserted|inferred|both] [--include-imports] [--policy FILE] [--limit N] [--timeout-ms MS] [--check] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template inspect --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--verify] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template preview --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--gates LIST] [--strict] [--timeout-ms MS] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr [--source FILE] [--output FILE] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template apply --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--gates LIST] [--strict] [--timeout-ms MS] [--output FILE] [--ontology-format FMT] [--backup] [--dry-run] [--no-network]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar template export --project FILE --format robot|ottr --source FILE [--from-format auto] [--library FILE] [--root-class IRI] [--entities LIST] [--include-imports] [--verify] [--split-instances] [--delimiter tsv|csv] [--ottr-library-mode MODE] [--output FILE] [--instances-output FILE] [--overwrite] [--no-network]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar crate inspect --path DIR_OR_ARCHIVE [--ontology FILE] [--include-graph] [--entity-id ID]... [--entity-type TYPE] [--limit N]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar crate validate --path DIR_OR_ARCHIVE [--version 1.0|1.1|1.2|1.3] [--no-strict-files] [--shacl FILE] [--ontology FILE] [--check-ontology-terms] [--project FILE] [--check-project-profile] [--limit N]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar crate manage --path DIR [--mode upsert|replace] [--version 1.0|1.1|1.2|1.3] [--root-id ID] [--name TEXT] [--description TEXT] [--license VALUE] [--main-entity ID] [--created-at UTC] [--profile URI]... [--context VALUE]... [--attach PATH]... [--attach-recursive DIR]... [--ontology FILE] [--bind-vocab] [--overlay] [--overlay-profile project|release|none] [--root-artifact PATH] [--project FILE] [--write] [--no-preview] [--archive FILE] [--archive-format zip|bagit-zip]
@@ -82,14 +84,24 @@ paths, sizes, and hashes are verified before comparison.
 `template inspect` parses an stOTTR (using the Lutra-conformant expander
 and bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard library) or ROBOT TSV/CSV template,
 resolves prefixes and optional external `--library` definitions, and reports template structure, row/entity
-counts, and source-located diagnostic findings.
+counts, optional round-trip verification against the project ontology (`--verify`), and source-located diagnostic findings.
+
+`template preview` compiles an stOTTR or ROBOT template against the project ontology and runs the same
+isolated preflight gates (`reasoner`, `profile`, `governance`, `structural`) and entity-reuse analysis as
+`preview_ontology_template` without mutating disk files. Exits `0` when `committable=true` and `1` otherwise.
 
 `template compile` deterministically compiles an stOTTR or ROBOT template into normalized
 ontology change operations (`add`, `declaration`, `subclass_of`, `annotation_assertion`, etc.). When
 `--output` is provided and `--dry-run` is not set, writes the operations artifact to disk with atomic safety.
 
-`template export` deterministically serializes a parsed template or ontology pattern extraction into
-stOTTR (`ottr`) or ROBOT (`robot`) output (supporting cross-format conversion `ROBOT <-> stOTTR`).
+`template apply` runs the same isolated preflight gates as `template preview` and, only when `committable=true`
+and `--dry-run` is not set, applies the compiled template operations and atomically writes the updated
+ontology after verified round-trip serialization (with optional `--backup`, `--output`, and `--ontology-format`).
+If any preflight gate fails, it exits `1` with `effects_prevented=true` and leaves the ontology untouched.
+
+`template export` deterministically serializes a parsed template or ontology pattern extraction (`--root-class`,
+`--entities`, `--include-imports`, `--verify`) into stOTTR (`ottr`) or ROBOT (`robot`) output (supporting
+cross-format conversion `ROBOT <-> stOTTR`, `--split-instances`, `--delimiter`, and `--ottr-library-mode`).
 
 `crate inspect`, `crate validate`, and `crate manage` expose the full general-purpose RO-Crate 1.0–1.3 lifecycle without requiring `.protege-mcp/project.yaml`:
 
@@ -101,7 +113,7 @@ stOTTR (`ottr`) or ROBOT (`robot`) output (supporting cross-format conversion `R
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**57 tools** under the default
+only the project-confined headless operations that share completed core services (**63 tools** under the default
 `full` tool profile):
 
 - `get_headless_capabilities`
@@ -147,7 +159,13 @@ only the project-confined headless operations that share completed core services
 - `get_explanations`
 - `validate_ontology`
 - `semantic_diff`
-- `preview_change_set` (isolated private snapshot preview only; live/disk state is never mutated)
+- `preview_change_set` (isolated private snapshot preview cached for commit, rebase, or discard)
+- `commit_change_set` (atomic session commit with revision CAS, template drift detection, and session Undo push)
+- `discard_change_set` (discard an uncommitted cached preview)
+- `rebase_change_set` (deterministic re-resolution and fresh preflight against the current session revision)
+- `undo_change` (atomic session Undo, or `peek=true` to inspect without mutating)
+- `redo_change` (atomic session Redo)
+- `save_ontology` (project-confined ontology save with format selection, lossy-format checks, optional verified round-trip, `.bak` backup, and atomic replacement)
 - `add_competency_question`
 - `list_competency_questions`
 - `remove_competency_question`
@@ -164,7 +182,7 @@ only the project-confined headless operations that share completed core services
 
 Call `get_headless_capabilities` to inspect the effective capability profile, active `tool_profile` (negotiated per session via `initialize._meta.tool_profile` or `capabilities.experimental["protege-mcp/tool-profile"]` within `--tool-profile` ceiling), protocol limits,
 the supported set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, Swing widgets,
-dialogs, live Protégé window switching, and live Undo/commit tools (`commit_change_set`, `apply_changes`, `save_ontology`,
+dialogs, live Protégé window switching, and live-only direct editing/admin tools (`create_entity`, `apply_changes`,
 `close_ontology`, etc.) are never simulated headlessly and remain omitted from `tools/list`.
 
 The stdio server also advertises the MCP **prompts** and **resources** capabilities from the shared core catalog:
@@ -179,13 +197,14 @@ The stdio server also advertises the MCP **prompts** and **resources** capabilit
   guides (`protege://guides/exploration`, `protege://guides/authoring`, `protege://guides/verification`, and
   `protege://guides/alignment-release`) with the same content as the live server. Note that the guides document
   the full catalog and therefore reference some live-only tools (such as `get_ui_context` and
-  `commit_change_set`) that are absent from headless `tools/list`.
+  `create_entity`) that are absent from headless `tools/list`.
 
 The process is always offline (`network="allow"` fails closed) and confines every caller-supplied document, baseline, and output
 path beneath the fixed project root. `prepare_release` and `export_audit_log` default to `dry_run=true`;
-an explicit false value uses the same checksum/drift/atomic-replacement safeguards as their CLI commands. `load_ontology` and
-`preview_change_set` operate solely on the in-memory headless session workspace or isolated private snapshots without mutating
-on-disk ontology files. The server serializes workspace operations within one session, rejects inbound JSON-RPC lines over
+an explicit false value uses the same checksum/drift/atomic-replacement safeguards as their CLI commands. `load_ontology`,
+`preview_change_set`, `commit_change_set`, `rebase_change_set`, `undo_change`, and `redo_change` operate on the in-memory
+headless session workspace or isolated private snapshots without mutating on-disk ontology files until `save_ontology`
+is called explicitly (confined beneath the canonical project root). The server serializes workspace operations within one session, rejects inbound JSON-RPC lines over
 1 MiB and outbound lines over 8 MiB, and writes only protocol messages to stdout. Startup, configuration, and transport failures
 go to stderr.
 
@@ -198,7 +217,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the 57 supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the 63 supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
 restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
@@ -240,8 +259,8 @@ plain ontology-file operand is unchanged.
 
 The headless CLI performs no network access — project imports resolve only through project-confined local
 module and catalog mappings, while asserted `diff` never dereferences imports. `--no-network` is
-accepted on `validate`, `release`, `diff`, `template inspect`, `template compile`, and
-`template export` as a redundant affirmation of `network=deny` and is recorded in the output.
+accepted on `validate`, `release`, `diff`, `template inspect`, `template preview`, `template compile`,
+`template apply`, and `template export` as a redundant affirmation of `network=deny` and is recorded in the output.
 
 ### `--no-external`
 

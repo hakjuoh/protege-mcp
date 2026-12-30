@@ -42,7 +42,7 @@ The absence of a vendor adapter was verified in the current source: no TopBraid,
 PoolParty, GraphDB, Stardog, or Semaphore client is present. The headless CLI supports policy/full-QC
 validation, reasoner/rule inspection, inference materialization, SSSOM mapping management, catalog-backed
 import resolution, general RO-Crate inspection/management/validation/archiving, release gate/preparation,
-asserted/manifest-backed diff, and 57 project tools over stdio; none is a remote-platform publishing command.
+asserted/manifest-backed diff, and 63 project tools over stdio; none is a remote-platform publishing command.
 
 ## Recommended integration shape
 

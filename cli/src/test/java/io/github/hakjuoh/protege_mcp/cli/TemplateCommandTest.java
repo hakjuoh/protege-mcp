@@ -230,6 +230,180 @@ class TemplateCommandTest {
         assertTrue(json.contains("\"compiled\" : false"));
     }
 
+    @Test
+    void previewAndApplyTemplateWithPreflightGatesAndBackup() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("preview-apply"));
+        Path policy = writeReasonerProject(project, "preview-apply");
+        Path tsv = project.resolve("devices.tsv");
+        Files.writeString(tsv, """
+                # prefix ex: <https://example.org/root#>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent
+                ID\tA rdfs:label\tSC %
+                ex:Sensor\tSensor\tex:Device
+                """, StandardCharsets.UTF_8);
+
+        // 1. Preview passes isolated preflight gates without mutating ontology.ttl.
+        String beforeDisk = Files.readString(project.resolve("ontology.ttl"));
+        ByteArrayOutputStream prevOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream prevErr = new ByteArrayOutputStream();
+        int prevCode = Main.run(new String[] {
+                "template", "preview", "--source", tsv.toString(),
+                "--project", policy.toString(), "--no-network"
+        }, new PrintStream(prevOut), new PrintStream(prevErr));
+        assertEquals(0, prevCode, "stderr: " + prevErr + "\nstdout: " + prevOut);
+        assertTrue(prevOut.toString().contains("\"committable\" : true"), prevOut.toString());
+        assertEquals(beforeDisk, Files.readString(project.resolve("ontology.ttl")));
+
+        // 2. Dry-run apply validates without writing.
+        ByteArrayOutputStream dryOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream dryErr = new ByteArrayOutputStream();
+        int dryCode = Main.run(new String[] {
+                "template", "apply", "--source", tsv.toString(),
+                "--project", policy.toString(), "--dry-run"
+        }, new PrintStream(dryOut), new PrintStream(dryErr));
+        assertEquals(0, dryCode, "stderr: " + dryErr);
+        assertTrue(dryOut.toString().contains("\"applied\" : false"));
+        assertTrue(dryOut.toString().contains("\"dry_run\" : true"));
+        assertEquals(beforeDisk, Files.readString(project.resolve("ontology.ttl")));
+
+        // 3. Real apply with --backup writes verified ontology + .bak.
+        ByteArrayOutputStream applyOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream applyErr = new ByteArrayOutputStream();
+        int applyCode = Main.run(new String[] {
+                "template", "apply", "--source", tsv.toString(),
+                "--project", policy.toString(), "--backup", "--no-network"
+        }, new PrintStream(applyOut), new PrintStream(applyErr));
+        assertEquals(0, applyCode, "stderr: " + applyErr + "\nstdout: " + applyOut);
+        assertTrue(applyOut.toString().contains("\"applied\" : true"), applyOut.toString());
+        assertTrue(Files.exists(project.resolve("ontology.ttl.bak")));
+        String afterDisk = Files.readString(project.resolve("ontology.ttl"));
+        assertTrue(afterDisk.contains("Sensor"), afterDisk);
+
+        // 4. Inspect with --verify verifies round-trip against the updated ontology.
+        ByteArrayOutputStream verifyOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream verifyErr = new ByteArrayOutputStream();
+        int verifyCode = Main.run(new String[] {
+                "template", "inspect", "--source", tsv.toString(),
+                "--project", policy.toString(), "--verify"
+        }, new PrintStream(verifyOut), new PrintStream(verifyErr));
+        assertEquals(0, verifyCode, "stderr: " + verifyErr);
+        assertTrue(verifyOut.toString().contains("\"verification\""), verifyOut.toString());
+        assertTrue(verifyOut.toString().contains("\"verified_entities\" : 1"), verifyOut.toString());
+    }
+
+    @Test
+    void applyRefusesWhenPreflightFailsAndLeavesOntologyUnchanged() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("apply-refuse"));
+        Path policy = writeReasonerProject(project, "apply-refuse");
+        // Subclass of two disjoint classes makes ex:Broken unsatisfiable -> reasoner fails.
+        Path badTsv = project.resolve("bad.tsv");
+        Files.writeString(badTsv, """
+                # prefix ex: <https://example.org/root#>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent1\tParent2
+                ID\tA rdfs:label\tSC %\tSC %
+                ex:Broken\tBroken\tex:Device\tex:Process
+                """, StandardCharsets.UTF_8);
+
+        String beforeDisk = Files.readString(project.resolve("ontology.ttl"));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "template", "apply", "--source", badTsv.toString(),
+                "--project", policy.toString()
+        }, new PrintStream(out), new PrintStream(err));
+
+        assertEquals(1, code, "expected preflight failure, stdout: " + out);
+        assertTrue(out.toString().contains("\"applied\" : false"), out.toString());
+        assertTrue(out.toString().contains("\"effects_prevented\" : true"), out.toString());
+        assertEquals(beforeDisk, Files.readString(project.resolve("ontology.ttl")));
+    }
+
+    @Test
+    void exportExtractsOntologyInstancesAndVerifiesRoundTrip() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("export-extract"));
+        Path policy = writeReasonerProject(project, "export-extract");
+        Path seedTsv = project.resolve("seed.tsv");
+        Files.writeString(seedTsv, """
+                # prefix ex: <https://example.org/root#>
+                # prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+                ID\tLabel\tParent
+                ID\tA rdfs:label\tSC %
+                ex:Camera\tCamera\tex:Device
+                """, StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {
+                "template", "export", "--source", seedTsv.toString(),
+                "--format", "robot", "--project", policy.toString(),
+                "--root-class", "https://example.org/root#Device", "--verify"
+        }, new PrintStream(out), new PrintStream(err));
+
+        assertEquals(0, code, "stderr: " + err + "\nstdout: " + out);
+        String json = out.toString();
+        assertTrue(json.contains("\"exported\" : true"), json);
+        assertTrue(json.contains("\"extraction_summary\""), json);
+        assertTrue(json.contains("\"verification\""), json);
+        assertTrue(json.contains("Thermometer"), json);
+    }
+
+    private static Path writeReasonerProject(Path root, String projectId) throws Exception {
+        Path policy = root.resolve("project.yaml");
+        Files.writeString(policy, """
+                plugin_version: '>=0.9.0'
+                project_id: %s
+                root_ontology: https://example.org/root
+                interoperability:
+                  profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
+                  root_artifact: ontology.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                reasoning:
+                  reasoner: HermiT
+                  owl_profile: DL
+                validation:
+                  required_stages: [reasoner, profile, governance, structural]
+                  fail_on: error
+                """.formatted(projectId), StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("ontology.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <https://example.org/root#> .
+                <https://example.org/root> a owl:Ontology .
+                ex:Device a owl:Class ;
+                  rdfs:label "Device" ;
+                  owl:disjointWith ex:Process .
+                ex:Process a owl:Class ;
+                  rdfs:label "Process" .
+                ex:Thermometer a owl:Class ;
+                  rdfs:label "Thermometer" ;
+                  rdfs:subClassOf ex:Device .
+                """, StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("ro-crate-metadata.json"), """
+                {
+                  "@context": "https://w3id.org/ro/crate/1.3/context",
+                  "@graph": [
+                    {"@id":"ro-crate-metadata.json","@type":"CreativeWork",
+                     "about":{"@id":"./"},"conformsTo":{"@id":"https://w3id.org/ro/crate/1.3"}},
+                    {"@id":"./","@type":"Dataset","name":"Template CLI reasoner project",
+                     "description":"Template command reasoner test project.","datePublished":"2026-07-15",
+                     "license":"https://www.apache.org/licenses/LICENSE-2.0","identifier":"%s",
+                     "conformsTo":{"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9"},
+                     "mainEntity":{"@id":"ontology.ttl"},"hasPart":{"@id":"ontology.ttl"}},
+                    {"@id":"https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9",
+                     "@type":["CreativeWork","Profile"],"name":"Protégé MCP project profile"},
+                    {"@id":"ontology.ttl","@type":"File","encodingFormat":"text/turtle",
+                     "about":{"@id":"https://example.org/root"}},
+                    {"@id":"https://example.org/root","@type":"Dataset",
+                     "conformsTo":{"@id":"https://www.w3.org/TR/owl2-overview/"}}
+                  ]
+                }
+                """.formatted(projectId), StandardCharsets.UTF_8);
+        return policy;
+    }
+
     private static Path writeProject(Path root, String projectId) throws Exception {
         Path policy = root.resolve("project.yaml");
         Files.writeString(policy, """

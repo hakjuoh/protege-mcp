@@ -196,6 +196,8 @@ public final class HeadlessToolService {
                         "sparql_query", "load_ontology", "run_reasoner",
                         "get_unsatisfiable_classes", "get_explanations",
                         "validate_ontology", "semantic_diff", "preview_change_set",
+                        "commit_change_set", "discard_change_set", "rebase_change_set",
+                        "undo_change", "redo_change", "save_ontology",
                         "list_competency_questions", "add_competency_question",
                         "remove_competency_question", "run_competency_questions" -> executeParity(tool, args);
                 case "analyze_cq_coverage" -> HeadlessSuiteAuthoringHandler.analyzeCqCoverage(
@@ -347,7 +349,7 @@ public final class HeadlessToolService {
         result.put("network", "deny");
         result.put("external_paths", "deny");
         result.put("gui", false);
-        result.put("undo", false);
+        result.put("undo", true);
         result.put("tool_profile", toolProfile.id());
         result.put("effective_capabilities", effectiveCapabilities.stream().sorted().toList());
         result.put("max_inbound_message_bytes", maxInboundBytes);
@@ -387,6 +389,12 @@ public final class HeadlessToolService {
                 case "validate_ontology" -> sessionWorkspace.validateOntology(args);
                 case "semantic_diff" -> sessionWorkspace.semanticDiff(args);
                 case "preview_change_set" -> sessionWorkspace.previewChangeSet(args);
+                case "commit_change_set" -> sessionWorkspace.commitChangeSet(args);
+                case "discard_change_set" -> sessionWorkspace.discardChangeSet(args);
+                case "rebase_change_set" -> sessionWorkspace.rebaseChangeSet(args);
+                case "undo_change" -> sessionWorkspace.undoChange(args);
+                case "redo_change" -> sessionWorkspace.redoChange();
+                case "save_ontology" -> sessionWorkspace.saveOntology(args);
                 case "list_competency_questions" -> sessionWorkspace.listCompetencyQuestions(args);
                 case "add_competency_question" -> sessionWorkspace.addCompetencyQuestion(args);
                 case "remove_competency_question" -> sessionWorkspace.removeCompetencyQuestion(args);
@@ -1001,23 +1009,44 @@ public final class HeadlessToolService {
                         details, false, null);
             }
 
+            List<Map<String, Object>> libDigests = new ArrayList<>();
+            for (var lib : resolved.input().libraries()) {
+                libDigests.add(Map.of("name", lib.name(), "digest", lib.digest()));
+            }
+            HeadlessChangeSetStore.TemplateSourcePin sourcePin = new HeadlessChangeSetStore.TemplateSourcePin(
+                    resolved.sourceFile(),
+                    resolved.input().sourceLabel(),
+                    resolved.sourceFileDigest(),
+                    resolved.fileLibraryDigests(),
+                    codec.id(),
+                    compiled.compilerVersion());
+
             Map<String, Object> previewArgs = new LinkedHashMap<>(args);
             previewArgs.put("operations", compiled.operations());
             Map<String, Object> previewResult = new LinkedHashMap<>(
-                    sessionWorkspace.previewChangeSet(previewArgs));
+                    sessionWorkspace.previewChangeSet(previewArgs, sourcePin, null));
             // Align with live preview_ontology_template contract (strip preview_change_set-only keys).
             previewResult.remove("ttl_seconds");
             previewResult.remove("active_ontology");
             previewResult.remove("impact");
 
+            if (sourcePin.hasPinnedFiles() && resolved.projectRoot() != null) {
+                Map<String, Object> drift = sourcePin.verifyUnchanged(resolved.projectRoot());
+                if (drift != null) {
+                    Object csId = previewResult.get("change_set_id");
+                    if (csId instanceof String idStr) {
+                        sessionWorkspace.discardChangeSetById(idStr);
+                    }
+                    throw new HeadlessExecutionException("template_source_conflict",
+                            "Template source or library changed while preview preflight was running.",
+                            drift, false, null);
+                }
+            }
+
             io.github.hakjuoh.protege_mcp.template.codec.EntityReuseAnalyzer.Report reuse =
                     io.github.hakjuoh.protege_mcp.template.codec.EntityReuseAnalyzer.analyze(
                             sessionWorkspace.activeOntologyOrNull(), compiled.operations());
 
-            List<Map<String, Object>> libDigests = new ArrayList<>();
-            for (var lib : resolved.input().libraries()) {
-                libDigests.add(Map.of("name", lib.name(), "digest", lib.digest()));
-            }
             previewResult.put("source", resolved.input().sourceLabel());
             previewResult.put("format", codec.id());
             previewResult.put("template_digest", compiled.templateDigest());
@@ -1042,7 +1071,10 @@ public final class HeadlessToolService {
 
     private record TemplateInputResolution(
             io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput input,
-            Path projectRoot) {
+            Path projectRoot,
+            Path sourceFile,
+            String sourceFileDigest,
+            Map<Path, String> fileLibraryDigests) {
     }
 
     @SuppressWarnings("unchecked")
@@ -1083,6 +1115,7 @@ public final class HeadlessToolService {
         }
 
         List<io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource> libs = new ArrayList<>();
+        Map<Path, String> fileLibraryDigests = new LinkedHashMap<>();
         for (Object libItem : rawLibs) {
             if (libItem instanceof String libPathStr && !libPathStr.isBlank()) {
                 Path libPath = confinedExistingFile(libPathStr, root);
@@ -1090,6 +1123,7 @@ public final class HeadlessToolService {
                         root, libPath, TemplateLimits.MAX_SOURCE_BYTES);
                 libs.add(io.github.hakjuoh.protege_mcp.template.codec.TemplateLibrarySource
                         .fromBytes(libPathStr, cap.bytes()));
+                fileLibraryDigests.put(libPath, cap.sha256());
             } else if (libItem instanceof Map<?, ?> libMap) {
                 String libName = libMap.get("name") instanceof String s && !s.isBlank() ? s : "<inline-library>";
                 String libContent = libMap.get("content") instanceof String s ? s : "";
@@ -1114,14 +1148,14 @@ public final class HeadlessToolService {
             return new TemplateInputResolution(
                     io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput.fromBundle(
                             "<inline>", bundle, bindings, targetOntology),
-                    root);
+                    root, null, null, fileLibraryDigests);
         }
         if (contentArg != null) {
             return new TemplateInputResolution(
                     new io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput(
                             "<inline>", contentArg.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                             null, null, libs, bindings, targetOntology),
-                    root);
+                    root, null, null, fileLibraryDigests);
         }
         Path sourcePath = confinedExistingFile(sourceArg, root);
         SecureProjectFileReader.Captured captured = SecureProjectFileReader.capture(
@@ -1129,7 +1163,7 @@ public final class HeadlessToolService {
         return new TemplateInputResolution(
                 new io.github.hakjuoh.protege_mcp.template.codec.TemplateSourceInput(
                         sourceArg, captured.bytes(), null, null, libs, bindings, targetOntology),
-                root);
+                root, sourcePath, captured.sha256(), fileLibraryDigests);
     }
 
     private static Map<String, String> collectTemplatePrefixes(
