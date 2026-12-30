@@ -177,8 +177,24 @@ public final class MappingTools {
                             resolved.validation, resolved.entities, guard);
                 }
                 case "preview_mapping_triage" -> {
-                    org.semanticweb.owlapi.model.OWLOntology ont = context.access()
-                            .compute(org.protege.editor.owl.model.OWLModelManager::getActiveOntology);
+                    String semanticCheck = Tools.optString(args, "semantic_check");
+                    boolean useReasoner = "reasoner".equalsIgnoreCase(semanticCheck);
+                    Object[] snapshot = context.access().compute(mm -> {
+                        org.semanticweb.owlapi.model.OWLOntology isolated =
+                                copyClosureSnapshot(mm.getActiveOntology());
+                        IsolatedReasonerSpec spec = useReasoner
+                                ? IsolatedReasonerSpec.capture(mm.getOWLReasonerManager()) : null;
+                        return new Object[] { isolated, spec };
+                    });
+                    org.semanticweb.owlapi.model.OWLOntology isolatedOnt =
+                            (org.semanticweb.owlapi.model.OWLOntology) snapshot[0];
+                    IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snapshot[1];
+                    org.semanticweb.owlapi.reasoner.OWLReasonerFactory reasonerFactory = null;
+                    if (useReasoner) {
+                        reasonerFactory = spec != null
+                                ? spec.configuredFactory()
+                                : missingReasonerFactory();
+                    }
                     yield SssomAlignmentTriageService.preview(store,
                             candidateStore, resolved.validation, resolved.entities,
                             intArg(args, "limit", SssomAlignmentTriageService.DEFAULT_PREVIEW_LIMIT),
@@ -193,8 +209,8 @@ public final class MappingTools {
                                     Tools.optString(args, "predicate_id"),
                                     Tools.optBool(args, "only_conflicts", false),
                                     Tools.optBool(args, "include_entity_context", false),
-                                    Tools.optString(args, "semantic_check")),
-                            ont);
+                                    semanticCheck),
+                            isolatedOnt, reasonerFactory);
                 }
                 case "commit_mapping_triage" -> SssomAlignmentTriageService.commit(store,
                         candidateStore, Tools.reqString(args, "expected_mapping_revision"),
@@ -540,6 +556,66 @@ public final class MappingTools {
         } catch (IllegalArgumentException e) {
             throw new ToolArgException(e.getMessage());
         }
+    }
+
+    private static org.semanticweb.owlapi.model.OWLOntology copyClosureSnapshot(
+            org.semanticweb.owlapi.model.OWLOntology active) {
+        try {
+            org.semanticweb.owlapi.model.OWLOntologyManager mgr =
+                    io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.create();
+            org.semanticweb.owlapi.model.OWLOntologyID id = active.getOntologyID();
+            org.semanticweb.owlapi.model.OWLOntology copy = mgr.createOntology(
+                    id == null || id.isAnonymous()
+                            ? new org.semanticweb.owlapi.model.OWLOntologyID() : id);
+            for (org.semanticweb.owlapi.model.OWLOntology ont : active.getImportsClosure()) {
+                mgr.addAxioms(copy, ont.getAxioms());
+            }
+            return copy;
+        } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException e) {
+            throw new IllegalStateException(
+                    "Could not snapshot active ontology for mapping triage: " + e.getMessage(), e);
+        }
+    }
+
+    private static org.semanticweb.owlapi.reasoner.OWLReasonerFactory missingReasonerFactory() {
+        return new org.semanticweb.owlapi.reasoner.OWLReasonerFactory() {
+            @Override
+            public String getReasonerName() {
+                return "none";
+            }
+
+            @Override
+            public org.semanticweb.owlapi.reasoner.OWLReasoner createNonBufferingReasoner(
+                    org.semanticweb.owlapi.model.OWLOntology ontology) {
+                throw noReasonerSelected();
+            }
+
+            @Override
+            public org.semanticweb.owlapi.reasoner.OWLReasoner createReasoner(
+                    org.semanticweb.owlapi.model.OWLOntology ontology) {
+                throw noReasonerSelected();
+            }
+
+            @Override
+            public org.semanticweb.owlapi.reasoner.OWLReasoner createNonBufferingReasoner(
+                    org.semanticweb.owlapi.model.OWLOntology ontology,
+                    org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration config) {
+                throw noReasonerSelected();
+            }
+
+            @Override
+            public org.semanticweb.owlapi.reasoner.OWLReasoner createReasoner(
+                    org.semanticweb.owlapi.model.OWLOntology ontology,
+                    org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration config) {
+                throw noReasonerSelected();
+            }
+
+            private IllegalStateException noReasonerSelected() {
+                return new IllegalStateException(
+                        "No reasoner is selected in Protégé. Use set_reasoner (or the Reasoner menu) "
+                                + "before running preview_mapping_triage with semantic_check='reasoner'.");
+            }
+        };
     }
 
     private static ToolArgException toolFailure(SssomStoreException failure) {

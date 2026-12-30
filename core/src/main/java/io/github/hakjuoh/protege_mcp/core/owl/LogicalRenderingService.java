@@ -30,6 +30,7 @@ import org.semanticweb.owlapi.model.OWLDataPropertyRangeAxiom;
 import org.semanticweb.owlapi.model.OWLDataRange;
 import org.semanticweb.owlapi.model.OWLDataSomeValuesFrom;
 import org.semanticweb.owlapi.model.OWLDataUnionOf;
+import org.semanticweb.owlapi.model.OWLDatatypeDefinitionAxiom;
 import org.semanticweb.owlapi.model.OWLDatatypeRestriction;
 import org.semanticweb.owlapi.model.OWLDifferentIndividualsAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
@@ -332,6 +333,9 @@ public final class LogicalRenderingService {
         if (ax instanceof OWLDisjointClassesAxiom dj) {
             List<String> parts = dj.getClassExpressionsAsList().stream()
                     .map(e -> exprToEnglish(e, closure, unsupported)).toList();
+            if (parts.size() > 2) {
+                return "The classes " + String.join(", ", parts) + " are pairwise disjoint.";
+            }
             return "No entity is simultaneously " + String.join(" and ", parts) + ".";
         }
         if (ax instanceof OWLDisjointUnionAxiom du) {
@@ -388,11 +392,17 @@ public final class LogicalRenderingService {
         if (ax instanceof OWLDisjointObjectPropertiesAxiom djp) {
             List<String> parts = djp.getProperties().stream()
                     .map(p -> objPropName(p, closure)).toList();
+            if (parts.size() > 2) {
+                return "The object properties " + String.join(", ", parts) + " are pairwise disjoint.";
+            }
             return "No pair of entities is related by both " + String.join(" and ", parts) + ".";
         }
         if (ax instanceof OWLDisjointDataPropertiesAxiom djp) {
             List<String> parts = djp.getProperties().stream()
                     .map(p -> dataPropName(p, closure, unsupported)).toList();
+            if (parts.size() > 2) {
+                return "The data properties " + String.join(", ", parts) + " are pairwise disjoint.";
+            }
             return "No entity has the same literal value for both " + String.join(" and ", parts) + ".";
         }
         if (ax instanceof OWLInverseObjectPropertiesAxiom inv) {
@@ -470,6 +480,10 @@ public final class LogicalRenderingService {
         if (ax instanceof OWLFunctionalDataPropertyAxiom fdp) {
             return dataPropName(fdp.getProperty(), closure, unsupported) + " is functional.";
         }
+        if (ax instanceof OWLDatatypeDefinitionAxiom dtDef) {
+            return "Datatype " + labelOrShortForm(dtDef.getDatatype(), closure)
+                    + " is defined as " + dataRangeToEnglish(dtDef.getDataRange(), unsupported) + ".";
+        }
         if (ax instanceof SWRLRule rule) {
             List<String> body = rule.getBody().stream()
                     .map(a -> swrlAtomToEnglish(a, closure, unsupported)).toList();
@@ -506,6 +520,9 @@ public final class LogicalRenderingService {
             } else if (ax instanceof OWLSubClassOfAxiom sc && !sc.getSubClass().isAnonymous()
                     && (focusEntity == null || sc.getSubClass().equals(focusEntity))) {
                 return exprToFol(sc.getSuperClass(), "x", 0, closure, unsupported);
+            } else if (ax instanceof OWLDatatypeDefinitionAxiom dtDef
+                    && (focusEntity == null || dtDef.getDatatype().equals(focusEntity))) {
+                return dataRangeToFol(dtDef.getDataRange(), "v", unsupported);
             }
         }
         if (ax instanceof OWLSubClassOfAxiom sc) {
@@ -530,10 +547,10 @@ public final class LogicalRenderingService {
         if (ax instanceof OWLDisjointClassesAxiom dj) {
             List<OWLClassExpression> list = dj.getClassExpressionsAsList();
             if (list.size() >= 2) {
-                List<String> conj = list.stream()
+                List<String> atoms = list.stream()
                         .map(e -> exprToFol(e, "x", 0, closure, unsupported))
                         .toList();
-                return "∀x ¬(" + String.join(" ∧ ", conj) + ")";
+                return "∀x " + pairwiseDisjointFol(atoms);
             }
         }
         if (ax instanceof OWLDisjointUnionAxiom du) {
@@ -615,12 +632,16 @@ public final class LogicalRenderingService {
         if (ax instanceof OWLDisjointObjectPropertiesAxiom djp) {
             List<String> atoms = djp.getProperties().stream()
                     .map(p -> objPropAtomFol(p, "x", "y", closure)).toList();
-            return "∀x ∀y ¬(" + String.join(" ∧ ", atoms) + ")";
+            if (atoms.size() >= 2) {
+                return "∀x ∀y " + pairwiseDisjointFol(atoms);
+            }
         }
         if (ax instanceof OWLDisjointDataPropertiesAxiom djp) {
             List<String> atoms = djp.getProperties().stream()
                     .map(p -> pred(dataPropName(p, closure, unsupported)) + "(x, v)").toList();
-            return "∀x ∀v ¬(" + String.join(" ∧ ", atoms) + ")";
+            if (atoms.size() >= 2) {
+                return "∀x ∀v " + pairwiseDisjointFol(atoms);
+            }
         }
         if (ax instanceof OWLInverseObjectPropertiesAxiom inv) {
             return "∀x ∀y (" + objPropAtomFol(inv.getFirstProperty(), "x", "y", closure)
@@ -720,6 +741,10 @@ public final class LogicalRenderingService {
             String p = pred(dataPropName(fdp.getProperty(), closure, unsupported));
             return "∀x ∀v1 ∀v2 ((" + p + "(x, v1) ∧ " + p + "(x, v2)) → v1 = v2)";
         }
+        if (ax instanceof OWLDatatypeDefinitionAxiom dtDef) {
+            return "∀v (" + pred(labelOrShortForm(dtDef.getDatatype(), closure)) + "(v) ↔ "
+                    + dataRangeToFol(dtDef.getDataRange(), "v", unsupported) + ")";
+        }
         if (ax instanceof SWRLRule rule) {
             Set<String> vars = new LinkedHashSet<>();
             rule.getBody().forEach(a -> collectSwrlVars(a, vars));
@@ -737,6 +762,19 @@ public final class LogicalRenderingService {
             return quant + "(" + bodyExpr + " → " + headExpr + ")";
         }
         return null;
+    }
+
+    private static String pairwiseDisjointFol(List<String> atoms) {
+        if (atoms.size() == 2) {
+            return "¬(" + atoms.get(0) + " ∧ " + atoms.get(1) + ")";
+        }
+        List<String> pairs = new ArrayList<>();
+        for (int i = 0; i < atoms.size(); i++) {
+            for (int j = i + 1; j < atoms.size(); j++) {
+                pairs.add("¬(" + atoms.get(i) + " ∧ " + atoms.get(j) + ")");
+            }
+        }
+        return "(" + String.join(" ∧ ", pairs) + ")";
     }
 
     private static String exprToEnglish(OWLClassExpression expr, Set<OWLOntology> closure,

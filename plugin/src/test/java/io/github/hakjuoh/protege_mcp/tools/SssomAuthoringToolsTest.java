@@ -152,6 +152,55 @@ class SssomAuthoringToolsTest {
         assertFalse(Files.exists(project.resolve(".protege-mcp/mappings.sssom.tsv.tmp")));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void liveTriageReasonerCheckFailsClosedWithoutSelectedReasoner(@TempDir Path temporary)
+            throws Exception {
+        Path project = Files.createDirectories(temporary.resolve("project-no-reasoner"));
+        String policy = ProjectPolicyFixtures.minimalPolicy("mapping-reasoner", ONTOLOGY)
+                + "prefixes:\n  skos: http://www.w3.org/2004/02/skos/core#\n"
+                + "mappings:\n  path: .protege-mcp/mappings.sssom.tsv\n"
+                + "validation:\n  required_stages: [structural]\n";
+        ProjectPolicyFixtures.writePolicy(project.resolve(".protege-mcp/project.yaml"), policy);
+        Files.writeString(project.resolve("ontology.ttl"), "# fixture\n");
+
+        OWLOntologyManager man = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = man.getOWLDataFactory();
+        OWLOntology ont = man.createOntology(IRI.create(ONTOLOGY));
+        IRI a = IRI.create(ONTOLOGY + "#A");
+        IRI b = IRI.create(ONTOLOGY + "#B");
+        man.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(a)));
+        man.addAxiom(ont, df.getOWLDeclarationAxiom(df.getOWLClass(b)));
+        man.setOntologyDocumentIRI(ont, IRI.create(project.resolve("ontology.ttl").toUri()));
+
+        OntologyAccess access = HeadlessAccess.over(FakeModelManager.withNoReasonerSelected(ont));
+        McpServerController controller = new McpServerController(access);
+        ToolContext ctx = new ToolContext(access, controller);
+
+        Map<String, Object> empty = structured(call(ctx, "preview_mapping_triage", Map.of()));
+        String candRev = String.valueOf(empty.get("candidate_revision"));
+        CallToolResult staged = call(ctx, "stage_mapping_candidates", Map.of(
+                "expected_candidate_revision", candRev,
+                "mode", "replace",
+                "mapping_set_id", "https://example.org/mappings",
+                "license", "https://creativecommons.org/licenses/by/4.0/",
+                "records", List.of(Map.of(
+                        "subject_id", ONTOLOGY + "#A",
+                        "predicate_id", "skos:exactMatch",
+                        "object_id", ONTOLOGY + "#B",
+                        "mapping_justification", "semapv:ManualMappingCuration")),
+                "confirm", true));
+        assertFalse(Boolean.TRUE.equals(staged.isError()), () -> String.valueOf(staged.structuredContent()));
+
+        Map<String, Object> preview = structured(call(ctx, "preview_mapping_triage", Map.of(
+                "semantic_check", "reasoner")));
+        List<Map<String, Object>> findings = (List<Map<String, Object>>) preview.get("semantic_findings");
+        assertTrue(findings != null && findings.stream().anyMatch(
+                f -> "reasoner_check_error".equals(f.get("kind"))
+                        && String.valueOf(f.get("message")).contains("No reasoner is selected")),
+                () -> "expected clean fail-closed reasoner_check_error: " + findings);
+    }
+
     private static CallToolResult call(ToolContext context, String name,
             Map<String, Object> arguments) {
         ToolRegistry registry = new ToolRegistry();

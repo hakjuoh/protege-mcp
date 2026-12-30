@@ -19,6 +19,7 @@ import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.parameters.Imports;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
 import io.github.hakjuoh.protege_mcp.contracts.Digests;
@@ -45,6 +46,16 @@ final class SssomTriagePreviewer {
             SssomMappingStore candidateStore, SssomValidationPolicy policy,
             SssomEntityIndex entities, int limit, int maxConflicts,
             SssomAlignmentTriageService.PreviewOptions options, OWLOntology activeOntology)
+            throws IOException {
+        return preview(canonicalStore, candidateStore, policy, entities, limit, maxConflicts,
+                options, activeOntology, null);
+    }
+
+    static Map<String, Object> preview(SssomMappingStore canonicalStore,
+            SssomMappingStore candidateStore, SssomValidationPolicy policy,
+            SssomEntityIndex entities, int limit, int maxConflicts,
+            SssomAlignmentTriageService.PreviewOptions options, OWLOntology activeOntology,
+            OWLReasonerFactory reasonerFactory)
             throws IOException {
         int boundedLimit = boundedRange(
                 limit, 1, SssomAlignmentTriageService.MAX_PREVIEW_LIMIT, "limit");
@@ -199,7 +210,8 @@ final class SssomTriagePreviewer {
             }
             allSemFindings.addAll(SssomReasonerConflictChecker.check(
                     activeOntology, List.copyOf(toCheck.values()), candidatePrefixes,
-                    SssomReasonerConflictChecker.MAX_TESTED_CANDIDATES, MAX_SEMANTIC_FINDINGS));
+                    SssomReasonerConflictChecker.MAX_TESTED_CANDIDATES, MAX_SEMANTIC_FINDINGS,
+                    reasonerFactory));
         }
         if (!allSemFindings.isEmpty() || "reasoner".equals(semCheck)) {
             result.put("semantic_findings", allSemFindings);

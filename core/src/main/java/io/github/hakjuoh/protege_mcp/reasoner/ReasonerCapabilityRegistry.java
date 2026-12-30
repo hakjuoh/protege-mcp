@@ -1,10 +1,11 @@
 package io.github.hakjuoh.protege_mcp.reasoner;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Exact-profile registry for the three reasoner builds reviewed for version 0.8.0. */
+/** Exact-profile registry for reviewed reasoner builds and configurations. */
 public final class ReasonerCapabilityRegistry {
 
     private static final String HERMIT_VERSION = "1.3.8.431";
@@ -170,12 +171,44 @@ public final class ReasonerCapabilityRegistry {
 
     private static ReasonerCapabilityReport unknown(ReasonerIdentity identity) {
         String evidence = "Unreviewed reasoner profile tuple.";
+        List<String> incompatibilities = new ArrayList<>();
+        incompatibilities.add("Unknown profiles are never treated as supporting an absent capability.");
+        incompatibilities.add("Custom and side-effecting built-ins remain unsupported.");
+        incompatibilities.add(diagnoseUnmatchedIdentity(identity));
         return new ReasonerCapabilityReport(identity, "unknown",
                 statuses(owlVocabulary(), CapabilityStatus.UNKNOWN, evidence),
                 statuses(ruleVocabulary(), CapabilityStatus.UNKNOWN, evidence),
                 statuses(atomVocabulary(), CapabilityStatus.UNKNOWN, evidence),
-                List.of("Unknown profiles are never treated as supporting an absent capability.",
-                        "Custom and side-effecting built-ins remain unsupported."));
+                incompatibilities);
+    }
+
+    private static String diagnoseUnmatchedIdentity(ReasonerIdentity identity) {
+        ReviewedVariant closest = null;
+        List<String> closestDiffs = null;
+        for (ReviewedVariant variant : REVIEWED) {
+            if (!variant.factoryClass.equals(identity.factoryClass())
+                    && !variant.factoryId.equals(identity.factoryId())) {
+                continue;
+            }
+            List<String> diffs = variant.mismatchedFields(identity);
+            if (closest == null || diffs.size() < closestDiffs.size()) {
+                closest = variant;
+                closestDiffs = diffs;
+            }
+        }
+        if (closest == null) {
+            return "Factory class '" + identity.factoryClass()
+                    + "' is outside the reviewed reasoner families (HermiT, ELK, OWLAPI Structural).";
+        }
+        String label = switch (closest.kind) {
+            case HERMIT -> "HermiT";
+            case ELK -> "ELK";
+            case STRUCTURAL -> "OWLAPI Structural";
+        };
+        return "Closest reviewed profile (" + label + " " + closest.version
+                + ", factory_id=" + closest.factoryId
+                + ", configuration_profile=" + closest.configurationProfile
+                + ") differed on: " + String.join(", ", closestDiffs) + ".";
     }
 
     private static Profile hermit() {
@@ -332,18 +365,30 @@ public final class ReasonerCapabilityRegistry {
         }
 
         boolean matches(ReasonerIdentity identity) {
-            return factoryId.equals(identity.factoryId())
-                    && factoryClass.equals(identity.factoryClass())
-                    && factoryDigest.equals(identity.factoryBinaryDigest())
-                    && codeDigest.equals(identity.reviewedCodeDigest())
-                    && codeScopes.equals(identity.reviewedCodeScopes())
-                    && codeClassCount == identity.reviewedCodeClassCount()
-                    && version.equals(identity.implementationVersion())
-                    && configurationClass.equals(identity.configurationClass())
-                    && configurationBinaryDigest.equals(identity.configurationBinaryDigest())
-                    && configurationProfile.equals(identity.configurationProfile())
-                    && semanticDigest.equals(identity.semanticConfigurationDigest())
-                    && bufferingMode.equals(identity.bufferingMode());
+            return mismatchedFields(identity).isEmpty();
+        }
+
+        List<String> mismatchedFields(ReasonerIdentity identity) {
+            List<String> diffs = new ArrayList<>();
+            if (!factoryId.equals(identity.factoryId())) diffs.add("factory_id");
+            if (!factoryClass.equals(identity.factoryClass())) diffs.add("factory_class");
+            if (!factoryDigest.equals(identity.factoryBinaryDigest())) diffs.add("factory_binary_digest");
+            if (!codeDigest.equals(identity.reviewedCodeDigest())) diffs.add("reviewed_code_digest");
+            if (!codeScopes.equals(identity.reviewedCodeScopes())) diffs.add("reviewed_code_scopes");
+            if (codeClassCount != identity.reviewedCodeClassCount()) diffs.add("reviewed_code_class_count");
+            if (!version.equals(identity.implementationVersion())) diffs.add("implementation_version");
+            if (!configurationClass.equals(identity.configurationClass())) diffs.add("configuration_class");
+            if (!configurationBinaryDigest.equals(identity.configurationBinaryDigest())) {
+                diffs.add("configuration_binary_digest");
+            }
+            if (!configurationProfile.equals(identity.configurationProfile())) {
+                diffs.add("configuration_profile");
+            }
+            if (!semanticDigest.equals(identity.semanticConfigurationDigest())) {
+                diffs.add("semantic_configuration_digest");
+            }
+            if (!bufferingMode.equals(identity.bufferingMode())) diffs.add("buffering_mode");
+            return diffs;
         }
     }
 

@@ -884,4 +884,112 @@ class SssomAlignmentTriageServiceTest {
         assertEquals(Boolean.TRUE, second.get("committed"));
         assertEquals(3, second.get("canonical_record_count"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reasonerCheckCoversSkosPropertyIndividualMappingsIsolatesCulpritsAndUsesInjectedFactory()
+            throws Exception {
+        var manager = org.semanticweb.owlapi.apibinding.OWLManager.createOWLOntologyManager();
+        var df = manager.getOWLDataFactory();
+        var ontology = manager.createOntology(org.semanticweb.owlapi.model.IRI.create(NS + "rich"));
+        var a = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "A"));
+        var b = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "B"));
+        var c = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "C"));
+        var holder = df.getOWLClass(org.semanticweb.owlapi.model.IRI.create(NS + "Holder"));
+        var p1 = df.getOWLObjectProperty(org.semanticweb.owlapi.model.IRI.create(NS + "p1"));
+        var p2 = df.getOWLObjectProperty(org.semanticweb.owlapi.model.IRI.create(NS + "p2"));
+        var dp = df.getOWLDataProperty(org.semanticweb.owlapi.model.IRI.create(NS + "dp"));
+        var i1 = df.getOWLNamedIndividual(org.semanticweb.owlapi.model.IRI.create(NS + "i1"));
+        var i2 = df.getOWLNamedIndividual(org.semanticweb.owlapi.model.IRI.create(NS + "i2"));
+        for (var e : List.of(a, b, c, holder, p1, p2, dp, i1, i2)) {
+            manager.addAxiom(ontology, df.getOWLDeclarationAxiom(e));
+        }
+        manager.addAxiom(ontology, df.getOWLDisjointClassesAxiom(a, b));
+        manager.addAxiom(ontology, df.getOWLDifferentIndividualsAxiom(i1, i2));
+        manager.addAxiom(ontology, df.getOWLDisjointObjectPropertiesAxiom(p1, p2));
+        manager.addAxiom(ontology, df.getOWLSubClassOfAxiom(holder,
+                df.getOWLObjectSomeValuesFrom(p1, a)));
+
+        // 1. SKOS exactMatch projects to EquivalentClasses with projected_owl_axiom & review_required=true
+        List<Map<String, Object>> skosFindings = SssomReasonerConflictChecker.check(
+                ontology,
+                List.of(classMapping("ex:skos-1", NS + "A", "skos:exactMatch", NS + "B")),
+                Map.of(), 200);
+        assertEquals(1, skosFindings.size(), skosFindings::toString);
+        assertEquals("unsatisfiable_class_on_merge", skosFindings.get(0).get("kind"));
+        assertEquals("EquivalentClasses", skosFindings.get(0).get("projected_owl_axiom"));
+        assertEquals(true, skosFindings.get(0).get("review_required"));
+
+        // 2. owl:sameAs inconsistency is isolated to the specific offending mapping among benign ones
+        List<Map<String, Object>> sameAsFindings = SssomReasonerConflictChecker.check(
+                ontology,
+                List.of(
+                        classMapping("ex:benign-1", NS + "C", "rdfs:subClassOf", NS + "A"),
+                        classMapping("ex:bad-same", NS + "i1", "owl:sameAs", NS + "i2"),
+                        classMapping("ex:benign-2", NS + "C", "skos:broadMatch", NS + "A")),
+                Map.of(), 200);
+        assertEquals(1, sameAsFindings.size(), sameAsFindings::toString);
+        assertEquals("inconsistent_ontology_on_merge", sameAsFindings.get(0).get("kind"));
+        assertEquals("ex:bad-same", sameAsFindings.get(0).get("mapping_id"));
+
+        // 3. Object-vs-data property mismatch is flagged cleanly
+        List<Map<String, Object>> kindMismatch = SssomReasonerConflictChecker.check(
+                ontology,
+                List.of(classMapping("ex:prop-bad", NS + "p1", "owl:equivalentProperty", NS + "dp")),
+                Map.of(), 200);
+        assertEquals(1, kindMismatch.size(), kindMismatch::toString);
+        assertEquals("property_kind_mismatch", kindMismatch.get(0).get("kind"));
+
+        // 4. Property equivalence between disjoint object properties makes Holder indirectly unsatisfiable
+        List<Map<String, Object>> propUnsat = SssomReasonerConflictChecker.check(
+                ontology,
+                List.of(classMapping("ex:prop-clash", NS + "p1", "owl:equivalentProperty", NS + "p2")),
+                Map.of(), 200);
+        assertEquals(1, propUnsat.size(), propUnsat::toString);
+        assertEquals("unsatisfiable_class_on_merge", propUnsat.get(0).get("kind"));
+        assertEquals("ex:prop-clash", propUnsat.get(0).get("mapping_id"));
+        assertTrue(((List<String>) propUnsat.get(0).get("unsatisfiable_classes"))
+                .contains(NS + "Holder"), propUnsat::toString);
+
+        // 5. Injected OWLReasonerFactory is invoked instead of reflective HermiT lookup
+        java.util.concurrent.atomic.AtomicInteger factoryCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var hermit = new org.semanticweb.HermiT.ReasonerFactory();
+        org.semanticweb.owlapi.reasoner.OWLReasonerFactory trackingFactory =
+                new org.semanticweb.owlapi.reasoner.OWLReasonerFactory() {
+                    @Override public String getReasonerName() { return hermit.getReasonerName(); }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createNonBufferingReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o) {
+                        factoryCalls.incrementAndGet();
+                        return hermit.createNonBufferingReasoner(o);
+                    }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o) {
+                        factoryCalls.incrementAndGet();
+                        return hermit.createReasoner(o);
+                    }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createNonBufferingReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o,
+                            org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration cfg) {
+                        factoryCalls.incrementAndGet();
+                        return hermit.createNonBufferingReasoner(o, cfg);
+                    }
+                    @Override public org.semanticweb.owlapi.reasoner.OWLReasoner createReasoner(
+                            org.semanticweb.owlapi.model.OWLOntology o,
+                            org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration cfg) {
+                        factoryCalls.incrementAndGet();
+                        return hermit.createReasoner(o, cfg);
+                    }
+                };
+        List<Map<String, Object>> injectedFindings = SssomReasonerConflictChecker.check(
+                ontology,
+                List.of(classMapping("ex:skos-2", NS + "A", "skos:exactMatch", NS + "B")),
+                Map.of(), 200, 200, trackingFactory);
+        assertTrue(factoryCalls.get() >= 2, "expected injected factory to run baseline + merged");
+        assertEquals("unsatisfiable_class_on_merge", injectedFindings.get(0).get("kind"));
+
+        // 6. Preview output with SKOS projected findings conforms strictly to SssomToolSchemas
+        Map<String, Object> preview = reasonerPreview("reasoner-skos-schema", List.of(
+                row("ex:skos-clean", NS + "A", "skos:exactMatch", NS + "B", "0.95")), ontology, false);
+        assertSchema("preview_mapping_triage", preview);
+    }
 }

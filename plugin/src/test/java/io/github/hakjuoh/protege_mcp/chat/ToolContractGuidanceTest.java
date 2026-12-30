@@ -85,8 +85,8 @@ class ToolContractGuidanceTest {
                 Map.of("providers", java.util.List.of(
                         Map.of("id", "bioportal", "profile", "ontoportal", "enabled", true,
                                 "origin_alias", "bioportal", "credential_id", "bioportal"),
-                        Map.of("id", "argoportal", "profile", "ontoportal", "enabled", true,
-                                "origin_alias", "argoportal", "credential_id", "argoportal"),
+                        Map.of("id", "agroportal", "profile", "ontoportal", "enabled", true,
+                                "origin_alias", "agroportal", "credential_id", "agroportal"),
                         Map.of("id", "embl-ebi", "profile", "ols4", "enabled", true,
                                 "origin_alias", "embl-ebi")))));
 

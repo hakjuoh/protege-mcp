@@ -151,4 +151,66 @@ class LogicalRenderingServiceTest {
         assertTrue(String.valueOf(LogicalRenderingService.renderAxiom(swrlSame, closure).get("fol"))
                 .contains("x = y"));
     }
+
+    @Test
+    void rendersPairwiseDisjointnessForThreeOrMoreEntitiesAndDatatypeDefinitions() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/disjoint#";
+        OWLOntology ont = mgr.createOntology(IRI.create("http://example.org/disjoint"));
+
+        OWLClass a = df.getOWLClass(IRI.create(ns + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(ns + "B"));
+        OWLClass c = df.getOWLClass(IRI.create(ns + "C"));
+        OWLObjectProperty p1 = df.getOWLObjectProperty(IRI.create(ns + "p1"));
+        OWLObjectProperty p2 = df.getOWLObjectProperty(IRI.create(ns + "p2"));
+        OWLObjectProperty p3 = df.getOWLObjectProperty(IRI.create(ns + "p3"));
+        OWLDataProperty d1 = df.getOWLDataProperty(IRI.create(ns + "d1"));
+        OWLDataProperty d2 = df.getOWLDataProperty(IRI.create(ns + "d2"));
+        OWLDataProperty d3 = df.getOWLDataProperty(IRI.create(ns + "d3"));
+        var adultAge = df.getOWLDatatype(IRI.create(ns + "AdultAge"));
+
+        var dj2 = df.getOWLDisjointClassesAxiom(a, b);
+        var dj3 = df.getOWLDisjointClassesAxiom(a, b, c);
+        var djp3 = df.getOWLDisjointObjectPropertiesAxiom(p1, p2, p3);
+        var djd3 = df.getOWLDisjointDataPropertiesAxiom(d1, d2, d3);
+        var dtDef = df.getOWLDatatypeDefinitionAxiom(adultAge,
+                df.getOWLDatatypeMinInclusiveRestriction(18));
+
+        for (var ax : List.of(dj2, dj3, djp3, djd3, dtDef)) {
+            mgr.addAxiom(ont, ax);
+        }
+        var closure = ont.getImportsClosure();
+
+        // 2-class disjointness stays compact
+        Map<String, Object> r2 = LogicalRenderingService.renderAxiom(dj2, closure);
+        assertEquals("∀x ¬(A(x) ∧ B(x))", r2.get("fol"));
+        assertEquals("No entity is simultaneously A and B.", r2.get("semi_formal"));
+
+        // 3-class disjointness uses pairwise negation (not ¬(A ∧ B ∧ C))
+        Map<String, Object> r3 = LogicalRenderingService.renderAxiom(dj3, closure);
+        assertEquals("∀x (¬(A(x) ∧ B(x)) ∧ ¬(A(x) ∧ C(x)) ∧ ¬(B(x) ∧ C(x)))", r3.get("fol"));
+        assertTrue(String.valueOf(r3.get("semi_formal")).contains("pairwise disjoint"));
+
+        // 3-property disjointness uses pairwise negation for both object and data properties
+        Map<String, Object> rp3 = LogicalRenderingService.renderAxiom(djp3, closure);
+        assertEquals("∀x ∀y (¬(p1(x, y) ∧ p2(x, y)) ∧ ¬(p1(x, y) ∧ p3(x, y)) ∧ ¬(p2(x, y) ∧ p3(x, y)))",
+                rp3.get("fol"));
+        assertTrue(String.valueOf(rp3.get("semi_formal")).contains("pairwise disjoint"));
+
+        Map<String, Object> rd3 = LogicalRenderingService.renderAxiom(djd3, closure);
+        assertEquals("∀x ∀v (¬(d1(x, v) ∧ d2(x, v)) ∧ ¬(d1(x, v) ∧ d3(x, v)) ∧ ¬(d2(x, v) ∧ d3(x, v)))",
+                rd3.get("fol"));
+        assertTrue(String.valueOf(rd3.get("semi_formal")).contains("pairwise disjoint"));
+
+        // DatatypeDefinition renders cleanly in both quantified and definition_body styles
+        Map<String, Object> rdt = LogicalRenderingService.renderAxiom(dtDef, closure);
+        assertEquals(List.of(), rdt.get("unsupported_constructs"));
+        assertEquals("∀v (AdultAge(v) ↔ (integer(v) ∧ v ≥ 18))", rdt.get("fol"));
+        assertTrue(String.valueOf(rdt.get("semi_formal")).contains("AdultAge is defined as"));
+
+        Map<String, Object> rdtBody = LogicalRenderingService.renderAxiom(
+                dtDef, closure, LogicalRenderingService.FOL_STYLE_DEFINITION_BODY);
+        assertEquals("(integer(v) ∧ v ≥ 18)", rdtBody.get("fol"));
+    }
 }

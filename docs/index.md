@@ -71,7 +71,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
   `get_entity_context` `entities[]` with full OWL 2 DL & SWRL logical renderings, `fol_style`, and inferred
   visual edges), govern SSSOM 1.0 mappings with reasoner-backed conflict checks and isolated triage,
   inspect OLS4 or experimental OntoPortal terms through BioPortal, AgroPortal, IndustryPortal, MatPortal,
-  or custom compatible endpoints, validate SWRL rules against an exact reasoner profile, preview bounded
+  or custom compatible endpoints, validate SWRL rules against reviewed exact reasoner profiles, preview bounded
   inferences, and run cancellable owner-scoped jobs where the live plugin supports them.
 - **Govern your project.** Audit modelling patterns (`SubClassOf`, `EquivalentClasses`, `twin_patterns[]`,
   `variable_filler_patterns`, `composite_class_profiles`), **11 built-in structural checks + 28 deterministic

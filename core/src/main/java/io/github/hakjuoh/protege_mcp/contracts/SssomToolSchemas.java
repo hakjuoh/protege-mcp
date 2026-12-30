@@ -440,6 +440,8 @@ public final class SssomToolSchemas {
         properties.put("message", string(0, 65_536));
         properties.put("tested_count", integer(0, 100_000));
         properties.put("unsatisfiable_classes", array(string(1, 65_536), 50));
+        properties.put("projected_owl_axiom", string(1, 512));
+        properties.put("review_required", Map.of("type", "boolean"));
         return object(properties, List.of("severity", "kind"));
     }
 

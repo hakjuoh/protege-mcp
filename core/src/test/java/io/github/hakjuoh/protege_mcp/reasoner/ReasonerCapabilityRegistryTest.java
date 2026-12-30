@@ -177,6 +177,32 @@ class ReasonerCapabilityRegistryTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void unknownProfilesReportExactMismatchedFieldsOrUnreviewedFamily() {
+        ReasonerCapabilityReport wrongVersion = registry.report(identity(
+                "org.semanticweb.HermiT", "1.3.8.999",
+                "org.semanticweb.HermiT.Configuration"));
+        assertEquals("unknown", wrongVersion.profileStatus());
+        List<String> versionIssues = (List<String>) wrongVersion.toMap().get("known_incompatibilities");
+        assertTrue(versionIssues.stream().anyMatch(
+                s -> s.contains("Closest reviewed profile (HermiT") && s.contains("implementation_version")),
+                versionIssues::toString);
+
+        ReasonerCapabilityReport unreviewedFamily = registry.report(identity(
+                "example.PelletReasonerFactory", "2.4.0", "example.Configuration"));
+        assertEquals("unknown", unreviewedFamily.profileStatus());
+        List<String> familyIssues = (List<String>) unreviewedFamily.toMap().get("known_incompatibilities");
+        assertTrue(familyIssues.stream().anyMatch(
+                s -> s.contains("outside the reviewed reasoner families")),
+                familyIssues::toString);
+
+        ToolSchemaValidator.Compiled schema = ToolSchemaValidator.compile(
+                ReasonerToolSchemas.output("get_reasoner_capabilities"));
+        assertEquals(List.of(), schema.violations(wrongVersion.toMap()));
+        assertEquals(List.of(), schema.violations(unreviewedFamily.toMap()));
+    }
+
+    @Test
     void customBuiltinsAreUnsupportedEvenForUnknownProfiles() {
         ReasonerCapabilityReport unknown = registry.report(identity(
                 "example.UnknownFactory", "9.9.9", "example.Configuration"));

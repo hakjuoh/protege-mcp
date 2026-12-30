@@ -4603,7 +4603,7 @@
                 "properties": {
                   "providers": {
                     "type": "array",
-                    "description": "Complete provider declaration list. For built-in owner bindings use {id: bioportal, profile: ontoportal, enabled: true, origin_alias: bioportal, credential_id: bioportal}, {id: argoportal, profile: ontoportal, enabled: true, origin_alias: argoportal, credential_id: argoportal}, and {id: embl-ebi, profile: ols4, enabled: true, origin_alias: embl-ebi}. Preserve differently named custom binding references exactly instead of guessing them.",
+                    "description": "Complete provider declaration list. For built-in owner bindings use {id: bioportal, profile: ontoportal, enabled: true, origin_alias: bioportal, credential_id: bioportal}, {id: agroportal, profile: ontoportal, enabled: true, origin_alias: agroportal, credential_id: agroportal}, and {id: embl-ebi, profile: ols4, enabled: true, origin_alias: embl-ebi} (IndustryPortal and MatPortal presets also use profile: ontoportal). Preserve differently named custom binding references exactly instead of guessing them.",
                     "maxItems": 16,
                     "uniqueItems": true,
                     "items": {
@@ -4629,7 +4629,7 @@
                             "ols4",
                             "ontoportal"
                           ],
-                          "description": "BioPortal and ArgoPortal/AgroPortal use ontoportal; EMBL-EBI OLS uses ols4."
+                          "description": "BioPortal, AgroPortal, IndustryPortal, and MatPortal use ontoportal; EMBL-EBI OLS uses ols4."
                         },
                         "enabled": {
                           "type": "boolean"

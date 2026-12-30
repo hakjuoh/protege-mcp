@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.semanticweb.owlapi.model.OWLOntology;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 
@@ -162,8 +163,18 @@ public final class SssomAlignmentTriageService {
             SssomEntityIndex entities, int limit, int maxConflicts,
             PreviewOptions options, OWLOntology activeOntology)
             throws IOException {
+        return preview(canonicalStore, candidateStore, policy, entities,
+                limit, maxConflicts, options, activeOntology, null);
+    }
+
+    public static Map<String, Object> preview(SssomMappingStore canonicalStore,
+            SssomMappingStore candidateStore, SssomValidationPolicy policy,
+            SssomEntityIndex entities, int limit, int maxConflicts,
+            PreviewOptions options, OWLOntology activeOntology,
+            OWLReasonerFactory reasonerFactory)
+            throws IOException {
         return SssomTriagePreviewer.preview(canonicalStore, candidateStore, policy, entities,
-                limit, maxConflicts, options, activeOntology);
+                limit, maxConflicts, options, activeOntology, reasonerFactory);
     }
 
     /** Atomically promote accepted staged candidates and discard rejected candidates under dual CAS. */

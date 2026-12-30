@@ -139,8 +139,8 @@ class WriteProjectPolicyTest {
         Map<String, Object> providers = Map.of("providers", List.of(
                 Map.of("id", "bioportal", "profile", "ontoportal", "enabled", true,
                         "origin_alias", "bioportal", "credential_id", "bioportal"),
-                Map.of("id", "argoportal", "profile", "ontoportal", "enabled", true,
-                        "origin_alias", "argoportal", "credential_id", "argoportal"),
+                Map.of("id", "agroportal", "profile", "ontoportal", "enabled", true,
+                        "origin_alias", "agroportal", "credential_id", "agroportal"),
                 Map.of("id", "embl-ebi", "profile", "ols4", "enabled", true,
                         "origin_alias", "embl-ebi")));
 
@@ -158,7 +158,7 @@ class WriteProjectPolicyTest {
         String yaml = Files.readString(policyPath);
         assertTrue(yaml.startsWith("# Protégé MCP project policy (plugin >=0.9.0)"), yaml);
         assertTrue(yaml.contains("id: \"bioportal\""), yaml);
-        assertTrue(yaml.contains("id: \"argoportal\""), yaml);
+        assertTrue(yaml.contains("id: \"agroportal\""), yaml);
         assertTrue(yaml.contains("id: \"embl-ebi\""), yaml);
         assertFalse(Files.exists(temp.resolve("ro-crate-metadata.json")));
 
@@ -168,7 +168,7 @@ class WriteProjectPolicyTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> effectiveProviders = (List<Map<String, Object>>)
                 ((Map<String, Object>) policy.effective().get("external_terms")).get("providers");
-        assertEquals(List.of("bioportal", "argoportal", "embl-ebi"),
+        assertEquals(List.of("bioportal", "agroportal", "embl-ebi"),
                 effectiveProviders.stream().map(row -> row.get("id")).toList());
     }
 
