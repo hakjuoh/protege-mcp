@@ -153,4 +153,112 @@ class CoverageAuditServiceTest {
         assertEquals(1, uncovered.size(), uncovered::toString);
         assertEquals(NS + "Lonely", uncovered.get(0).get("iri"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void auditsTboxAxiomCoverageForDefinedClassesAndNegativeConstraints() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/tboxcov"));
+
+        OWLClass widget = df.getOWLClass(IRI.create(NS + "Widget"));
+        OWLClass batch = df.getOWLClass(IRI.create(NS + "Batch"));
+        OWLClass specialWidget = df.getOWLClass(IRI.create(NS + "SpecialWidget"));
+        OWLObjectProperty hasBatch = df.getOWLObjectProperty(IRI.create(NS + "hasBatch"));
+
+        for (var e : List.of(widget, batch, specialWidget, hasBatch)) {
+            mgr.addAxiom(ont, df.getOWLDeclarationAxiom(e));
+        }
+        // Defined class
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(
+                specialWidget,
+                df.getOWLObjectIntersectionOf(widget, df.getOWLObjectSomeValuesFrom(hasBatch, batch))));
+        // Negative constraints: pairwise disjointness + functional property + max cardinality
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(widget, batch));
+        mgr.addAxiom(ont, df.getOWLFunctionalObjectPropertyAxiom(hasBatch));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(widget,
+                df.getOWLObjectMaxCardinality(1, hasBatch, batch)));
+        // Schema axiom
+        mgr.addAxiom(ont, df.getOWLObjectPropertyDomainAxiom(hasBatch, widget));
+
+        // 1. With only a single-class conflict fixture (touching only Widget, not Batch) and no CQ/test for SpecialWidget:
+        //    DisjointClasses(Widget, Batch) must NOT be falsely counted as covered; SpecialWidget defined class is untested.
+        Path partialConflict = temp.resolve("partial-conflict.ttl");
+        Files.writeString(partialConflict, """
+                @prefix ex: <https://example.org/cov#> .
+                ex:w1 a ex:Widget .
+                """);
+        Map<String, Object> partial = CoverageAuditService.analyze(
+                ont,
+                List.of(),
+                Map.of("ex", NS),
+                List.of(),
+                List.of(),
+                List.of(new SuiteFixtureInput("conflict-partial", List.of(partialConflict))),
+                Options.defaults());
+
+        Map<String, Object> partialSummary = (Map<String, Object>) partial.get("summary");
+        assertEquals(5, partialSummary.get("total_tbox_axioms"));
+        assertEquals(1, partialSummary.get("defined_class_axioms_total"));
+        assertEquals(0, partialSummary.get("defined_class_axioms_covered"));
+        assertEquals(3, partialSummary.get("negative_constraint_axioms_total"));
+        assertEquals(1, partialSummary.get("negative_constraint_axioms_covered")); // max-card on Widget covered
+        assertEquals(1, partialSummary.get("schema_axioms_total"));
+        assertEquals(1, partialSummary.get("schema_axioms_covered"));
+
+        Map<String, Object> partialAx = (Map<String, Object>) partial.get("axiom_coverage");
+        List<Map<String, Object>> untestedDefined =
+                (List<Map<String, Object>>) partialAx.get("untested_defined_classes");
+        List<Map<String, Object>> untestedNeg =
+                (List<Map<String, Object>>) partialAx.get("untested_negative_constraints");
+        assertEquals(1, untestedDefined.size());
+        assertEquals("EquivalentClasses", untestedDefined.get(0).get("axiom_type"));
+        assertEquals(2, untestedNeg.size());
+        assertTrue(untestedNeg.stream().anyMatch(m -> "DisjointClasses".equals(m.get("axiom_type"))));
+        assertTrue(untestedNeg.stream().anyMatch(m -> "FunctionalObjectProperty".equals(m.get("axiom_type"))));
+        assertEquals(true, partial.get("review_required"));
+
+        // 2. Now add positive fixture covering SpecialWidget and a conflict fixture touching Widget, Batch, and hasBatch.
+        Path posFixture = temp.resolve("pos-defined.ttl");
+        Files.writeString(posFixture, """
+                @prefix ex: <https://example.org/cov#> .
+                ex:sw1 a ex:SpecialWidget .
+                """);
+        Path fullConflict = temp.resolve("full-conflict.ttl");
+        Files.writeString(fullConflict, """
+                @prefix ex: <https://example.org/cov#> .
+                ex:bad a ex:Widget, ex:Batch ;
+                  ex:hasBatch ex:b1, ex:b2 .
+                """);
+
+        Map<String, Object> full = CoverageAuditService.analyze(
+                ont,
+                List.of(),
+                Map.of("ex", NS),
+                List.of(),
+                List.of(new SuiteFixtureInput("pos-defined", List.of(posFixture))),
+                List.of(new SuiteFixtureInput("conflict-full", List.of(fullConflict))),
+                Options.defaults());
+
+        Map<String, Object> fullSummary = (Map<String, Object>) full.get("summary");
+        assertEquals(5, fullSummary.get("total_tbox_axioms"));
+        assertEquals(5, fullSummary.get("covered_tbox_axioms"));
+        assertEquals(1.0, ((Number) fullSummary.get("tbox_axiom_coverage_ratio")).doubleValue(), 1e-6);
+        assertEquals(1, fullSummary.get("defined_class_axioms_covered"));
+        assertEquals(3, fullSummary.get("negative_constraint_axioms_covered"));
+        assertEquals(false, full.get("review_required"));
+
+        Map<String, Object> fullAx = (Map<String, Object>) full.get("axiom_coverage");
+        assertTrue(((List<?>) fullAx.get("untested_defined_classes")).isEmpty());
+        assertTrue(((List<?>) fullAx.get("untested_negative_constraints")).isEmpty());
+        List<Map<String, Object>> byType = (List<Map<String, Object>>) fullAx.get("by_axiom_type");
+        assertFalse(byType.isEmpty());
+
+        // Validate against strict JSON Schema contract
+        List<String> violations = io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator
+                .compile(io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas
+                        .output("analyze_cq_coverage"))
+                .violations(full);
+        assertTrue(violations.isEmpty(), () -> "Schema violations: " + violations);
+    }
 }

@@ -154,7 +154,13 @@ public final class HeadlessToolCatalog {
                         "graph_mode", Map.of("type", "string",
                                 "enum", List.of("auto", "asserted", "entailed", "both"),
                                 "description", "Graph evaluation mode for CQs and SHACL (default auto)."),
-                        "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from the report.")),
+                        "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from the report."),
+                        "include_quality_smells", bool("Override validation.structural.include_quality_smells to evaluate all 28 deterministic modeling quality smells."),
+                        "parallel", Map.of("type", "integer", "minimum", 1, "maximum", 64,
+                                "description", "Worker concurrency for independent QC stages and validation suites (default 1, bounded to available CPUs, max 16)."),
+                        "report_formats", Map.of("type", "array",
+                                "items", Map.of("type", "string", "enum", List.of("json", "markdown", "junit", "sarif")),
+                                "description", "Optional additional single-run report renderings attached under 'reports' (json, markdown, junit, sarif).")),
                         List.of())));
         definitions.add(definition("run_release_gate",
                 "Run the complete offline release gate and build a bounded preview without writing. "

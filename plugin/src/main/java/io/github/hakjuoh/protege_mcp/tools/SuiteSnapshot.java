@@ -144,6 +144,10 @@ final class SuiteSnapshot {
         return new SuiteSnapshot(shared.withDlError(error));
     }
 
+    SuiteSnapshot withMaterializedTurtle() {
+        return new SuiteSnapshot(shared.withMaterializedTurtle());
+    }
+
     OWLOntology assertedOntology() {
         return shared.assertedOntology();
     }

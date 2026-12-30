@@ -29,10 +29,12 @@ public final class CoverageAuditToolSchemas {
 
     public static String description(String name) {
         requireName(name);
-        return "Compute a bounded traceability matrix across the owned TBox signature (classes, "
-                + "object properties, and data properties) versus competency questions, SHACL shapes, "
-                + "positive test suites, and negative conflict suites. Surfaces uncovered classes "
-                + "and properties, draft competency questions, and orphaned related_entities.";
+        return "Compute a bounded traceability and TBox axiom coverage audit across the owned TBox "
+                + "signature (classes, object properties, and data properties) and owned logical "
+                + "TBox/RBox axioms versus competency questions, SHACL shapes, positive test suites, "
+                + "and negative conflict suites. Surfaces uncovered classes and properties, untested "
+                + "defined classes and negative constraints, draft competency questions, and orphaned "
+                + "related_entities.";
     }
 
     public static Map<String, Object> input(String name) {
@@ -60,6 +62,7 @@ public final class CoverageAuditToolSchemas {
         requireName(name);
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("summary", summarySchema());
+        p.put("axiom_coverage", axiomCoverageSchema());
         p.put("entity_matrix", array(matrixRowSchema(), 500));
         p.put("total_matching_entities", integer(0, 100_000));
         p.put("offset", integer(0, 100_000));
@@ -73,7 +76,7 @@ public final class CoverageAuditToolSchemas {
         p.put("orphaned_related_entities", array(orphanedRefSchema(), 200));
         p.put("review_required", boolType());
         return object(p, List.of(
-                "summary", "entity_matrix", "total_matching_entities", "offset", "limit",
+                "summary", "axiom_coverage", "entity_matrix", "total_matching_entities", "offset", "limit",
                 "truncated", "uncovered_classes", "uncovered_properties",
                 "draft_cqs", "orphaned_related_entities", "review_required"));
     }
@@ -98,10 +101,51 @@ public final class CoverageAuditToolSchemas {
         props.put("test_suites_scanned", integer(0, 1000));
         props.put("conflict_suites_scanned", integer(0, 1000));
         props.put("orphaned_related_entity_count", integer(0, 100_000));
+        props.put("total_tbox_axioms", integer(0, 1_000_000));
+        props.put("covered_tbox_axioms", integer(0, 1_000_000));
+        props.put("tbox_axiom_coverage_ratio", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
+        props.put("defined_class_axioms_total", integer(0, 1_000_000));
+        props.put("defined_class_axioms_covered", integer(0, 1_000_000));
+        props.put("negative_constraint_axioms_total", integer(0, 1_000_000));
+        props.put("negative_constraint_axioms_covered", integer(0, 1_000_000));
+        props.put("schema_axioms_total", integer(0, 1_000_000));
+        props.put("schema_axioms_covered", integer(0, 1_000_000));
         return object(props, List.of(
                 "total_classes", "total_object_properties", "total_data_properties",
                 "covered_classes", "covered_properties", "class_coverage_ratio",
-                "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count"));
+                "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count",
+                "total_tbox_axioms", "covered_tbox_axioms", "tbox_axiom_coverage_ratio",
+                "defined_class_axioms_total", "defined_class_axioms_covered",
+                "negative_constraint_axioms_total", "negative_constraint_axioms_covered",
+                "schema_axioms_total", "schema_axioms_covered"));
+    }
+
+    private static Map<String, Object> axiomCoverageSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("by_axiom_type", array(axiomTypeCoverageSchema(), 100));
+        props.put("untested_defined_classes", array(axiomGapSchema(), 200));
+        props.put("untested_defined_classes_truncated", boolType());
+        props.put("untested_negative_constraints", array(axiomGapSchema(), 200));
+        props.put("untested_negative_constraints_truncated", boolType());
+        return object(props, List.of(
+                "by_axiom_type", "untested_defined_classes", "untested_negative_constraints"));
+    }
+
+    private static Map<String, Object> axiomTypeCoverageSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("axiom_type", string(1, 128));
+        props.put("total", integer(0, 1_000_000));
+        props.put("covered", integer(0, 1_000_000));
+        props.put("coverage_ratio", Map.of("type", "number", "minimum", 0.0, "maximum", 1.0));
+        return object(props, List.of("axiom_type", "total", "covered", "coverage_ratio"));
+    }
+
+    private static Map<String, Object> axiomGapSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("axiom_type", string(1, 128));
+        props.put("manchester", string(1, 4096));
+        props.put("entities", array(entityRef(), 32));
+        return object(props, List.of("axiom_type", "manchester", "entities"));
     }
 
     private static Map<String, Object> matrixRowSchema() {

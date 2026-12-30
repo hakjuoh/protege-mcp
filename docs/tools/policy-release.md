@@ -138,8 +138,9 @@ the shared reasoner-reference resolution rule (see `set_reasoner`): a version-le
 `HermiT` matches the installed `HermiT 1.4.3.456`, while a full display name pins the exact version.
 The governance stage also evaluates policy label-language/preferred cardinality, definition
 presence/language/datatype/placeholder, lifecycle status/replacement, and waiver rules against that snapshot.
-The `structural` stage evaluates the 11 built-in structural checks plus any of the 28 opt-in modeling
-quality smells configured in `validation.structural.severity_overrides` (and not listed in `disabled`);
+The `structural` stage evaluates the 11 built-in structural checks plus all 28 opt-in modeling
+quality smells when `validation.structural.include_quality_smells: true` (or `include_quality_smells=true`),
+or individual smells configured in `validation.structural.severity_overrides` (and not listed in `disabled`);
 see [QC checks & smells](qc-checks.html) for the full catalog of what every QC stage detects.
 A live waiver suppresses only its matching rule/focus and remains visible; an expired waiver is itself a finding.
 A completed policy violation is `gate=fail`; invalid configuration, wrong/
@@ -170,6 +171,9 @@ executes the same isolated multi-stage QC pipeline without requiring a checked-i
 | `limit` | integer | no | 25 | Samples per stage (0–10000). |
 | `graph_mode` | string | no | `auto` | CQ/SHACL graph mode: `auto` \| `asserted` \| `entailed` \| `both`. |
 | `obfuscate` | boolean | no | false | Strip private ABox/instance values, literals, and local paths from reports while preserving CQ IDs, texts, counts, and verdicts. |
+| `include_quality_smells` | boolean | no | policy (`false`) | Override `validation.structural.include_quality_smells` to evaluate all 28 deterministic modeling quality smells (honoring `disabled` and `severity_overrides`). |
+| `parallel` | integer | no | `1` | Worker concurrency (`1`–`64`, bounded to available CPUs, max `16`) for running independent post-reasoning stages (`invariants`, `cqs`, `shacl`, `test_suites`, `conflict_suites`) and validation suites in parallel with deterministic report ordering. |
+| `report_formats` | array | no | `[]` | Optional single-run report renderings attached under `reports` (`json`, `markdown`, `junit`, `sarif`) projected from the same QC result without re-running stages. |
 
 **Returns**
 
@@ -190,6 +194,7 @@ executes the same isolated multi-stage QC pipeline without requiring a checked-i
 - `findings`: common finding objects with `id`, `source`, `severity`, `message`, `focus_iri`, `axiom`, `path`,
   `rule_id`, `waiver`, and optional validator `details`.
 - `artifacts`: checksum artifact references (empty until release/report artifacts are requested).
+- `reports`: optional map of format (`json`, `markdown`, `junit`, `sarif`) → rendered report string, present when `report_formats` is requested.
 - `snapshot_consistent`: `true` when the complete gate used the captured revision; validation no longer has a
   live-classification gap requiring a second ontology read.
 - `validation_snapshot`: `{mode, same_snapshot, semantic_fingerprint, closure_fingerprint, stages}`. `mode` is

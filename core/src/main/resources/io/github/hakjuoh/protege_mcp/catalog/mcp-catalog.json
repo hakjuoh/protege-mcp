@@ -4471,6 +4471,29 @@
             "type": "boolean",
             "description": "Strip private ABox IRIs, literal values, and paths from the report."
           },
+          "include_quality_smells": {
+            "type": "boolean",
+            "description": "Override validation.structural.include_quality_smells to evaluate all 28 deterministic modeling quality smells (honoring disabled and severity_overrides)."
+          },
+          "parallel": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Worker concurrency for independent QC stages (invariants, cqs, shacl, test_suites, conflict_suites) and validation suites (default 1, bounded to available CPUs, max 16)."
+          },
+          "report_formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown",
+                "junit",
+                "sarif"
+              ]
+            },
+            "description": "Optional single-run report renderings attached under 'reports' (json, markdown, junit, sarif)."
+          },
           "stages": {
             "type": "array",
             "items": {
@@ -6081,7 +6104,7 @@
     },
     {
       "name": "analyze_cq_coverage",
-      "description": "Compute a bounded traceability matrix across the owned TBox signature versus competency questions, SHACL shapes, test suites, and conflict suites.",
+      "description": "Compute a bounded traceability matrix and TBox logical axiom coverage audit across the owned TBox signature and logical TBox/RBox axioms versus competency questions, SHACL shapes, test suites, and conflict suites.",
       "annotations": {
         "title": "Analyze CQ Coverage",
         "readOnlyHint": true,

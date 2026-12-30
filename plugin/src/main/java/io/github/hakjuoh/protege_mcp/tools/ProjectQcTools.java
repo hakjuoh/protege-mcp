@@ -76,8 +76,9 @@ final class ProjectQcTools {
             QcRunConfig config = config(policy, live, arguments);
             QcSuiteExecution execution = QcSuiteTools.execute(ctx, config);
             String version = policy.pluginVersion();
-            Map<String, Object> result = QcGate.strictResult(execution, config.requiredStages,
-                    config.failOn, version, policy.digest(), true);
+            io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport report = QcGate.strictReport(
+                    execution, config.requiredStages, config.failOn, version, policy.digest(), true);
+            Map<String, Object> result = new LinkedHashMap<>(report.toMap());
             execution.results.stream()
                     .filter(stage -> "rules".equals(stage.stage) && stage.summary != null)
                     .findFirst()
@@ -97,7 +98,8 @@ final class ProjectQcTools {
                     io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordStructural(
                     policyEffects, config.disabledStructural, structural.disabledReasons(),
-                    config.structuralSeverity);
+                    config.structuralSeverity,
+                    !config.explicitIncludeQualitySmells && structural.includeQualitySmells());
             if (result.get("stages") instanceof java.util.Collection<?> stageMaps) {
                 io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordGovernanceWaivers(
                         policyEffects, stageMaps);
@@ -109,9 +111,20 @@ final class ProjectQcTools {
             if (cached != null) {
                 ctx.sessionQcCache().put(policy.projectRoot(), live.activeOntologyIri(), cached);
             }
-            return Tools.ok(config.obfuscate
+            Map<String, Object> finalResult = config.obfuscate
                     ? QcReportObfuscator.obfuscateProjectQcResult(result)
-                    : result);
+                    : result;
+            if (!config.reportFormats.isEmpty()) {
+                io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport reportForExport = config.obfuscate
+                        ? QcReportObfuscator.obfuscateReport(report)
+                        : report;
+                String sarifSource = config.obfuscate ? "ontology" : rootArtifactForSarif(policy);
+                finalResult = new LinkedHashMap<>(finalResult);
+                finalResult.put("reports", io.github.hakjuoh.protege_mcp.core.release.ReleaseReports
+                        .renderProjectReports(reportForExport, finalResult, config.reportFormats,
+                                sarifSource, Math.max(config.limit, 100)));
+            }
+            return Tools.ok(finalResult);
         } catch (ToolArgException | IllegalArgumentException e) {
             Map<String, Object> err = configurationError(ctx, policy, "qc_configuration_invalid",
                     e.getMessage());
@@ -368,6 +381,15 @@ final class ProjectQcTools {
                 ? requestedMode
                 : GraphMode.parse(string(cqsBlock, "graph_mode"), GraphMode.AUTO);
         boolean obfuscate = Tools.optBool(arguments, "obfuscate", false);
+        boolean explicitIncludeQualitySmells = arguments != null
+                && arguments.containsKey("include_quality_smells")
+                && arguments.get("include_quality_smells") != null;
+        boolean includeQualitySmells = explicitIncludeQualitySmells
+                ? Tools.optBool(arguments, "include_quality_smells", false)
+                : structuralSettings.includeQualitySmells();
+        int parallel = Tools.boundedInt(arguments, "parallel", 1, 1, 64);
+        List<String> reportFormats = io.github.hakjuoh.protege_mcp.core.release.ReleaseReports
+                .normalizeProjectReportFormats(Tools.stringList(arguments, "report_formats"));
 
         return new QcRunConfig(stages, required, failOn, profile, limit, timeout,
                 invariants, cqs, null, null, shacl, iriPattern, namespaces,
@@ -375,7 +397,22 @@ final class ProjectQcTools {
                 string(root, "root_ontology"), interopConfig,
                 Collections.unmodifiableList(projectChecks),
                 stringMap(object(root, "prefixes")))
-                .withPipelineOptions(effectiveMode, cqTier, obfuscate, policy);
+                .withPipelineOptions(effectiveMode, cqTier, obfuscate, policy,
+                        includeQualitySmells, explicitIncludeQualitySmells,
+                        parallel, reportFormats);
+    }
+
+    private static String rootArtifactForSarif(ProjectPolicy policy) {
+        if (policy == null || policy.effective() == null) {
+            return "ontology";
+        }
+        Map<String, Object> interop = object(policy.effective(), "interoperability");
+        String rootArtifact = string(interop, "root_artifact");
+        if (rootArtifact != null && !rootArtifact.isBlank()) {
+            return rootArtifact;
+        }
+        String rootOnt = string(policy.effective(), "root_ontology");
+        return rootOnt != null && !rootOnt.isBlank() ? rootOnt : "ontology";
     }
 
     /** Keep release/QC evidence reproducible across checkout locations. */

@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.core.qc;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.function.Function;
 
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
@@ -21,15 +23,80 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
-/** Shared isolated-overlay, parallel-execution, and verdict-rollup helpers for validation suites. */
-final class SuiteExecutionSupport {
+/** Shared isolated-overlay, parallel-execution, and verdict-rollup helpers for validation stages and suites. */
+public final class SuiteExecutionSupport {
 
     private SuiteExecutionSupport() {
     }
 
-    static int boundWorkers(int requested) {
+    public static int boundWorkers(int requested) {
         int cap = Math.min(Runtime.getRuntime().availableProcessors(), 16);
         return Math.max(1, Math.min(requested, cap));
+    }
+
+    /**
+     * Execute independent read-only tasks with bounded concurrency, preserving exact input order
+     * in the returned list. Falls back to sequential execution when {@code parallel <= 1} or
+     * fewer than two tasks are supplied.
+     */
+    public static <T> List<T> runParallelTasks(List<Callable<T>> tasks, int parallel,
+            String threadName, Function<Throwable, T> onFailure) {
+        int workers = boundWorkers(parallel);
+        if (workers == 1 || tasks.size() <= 1) {
+            List<T> results = new ArrayList<>(tasks.size());
+            for (Callable<T> task : tasks) {
+                try {
+                    results.add(task.call());
+                } catch (Throwable error) {
+                    if (error instanceof Error err) {
+                        throw err;
+                    }
+                    results.add(onFailure.apply(error));
+                }
+            }
+            return results;
+        }
+        int poolSize = Math.min(workers, tasks.size());
+        ExecutorService pool = Executors.newFixedThreadPool(poolSize, r -> {
+            Thread t = new Thread(r, threadName);
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            List<Future<T>> futures = new ArrayList<>(tasks.size());
+            for (Callable<T> task : tasks) {
+                futures.add(pool.submit(task));
+            }
+            List<T> ordered = new ArrayList<>(tasks.size());
+            for (Future<T> future : futures) {
+                try {
+                    ordered.add(future.get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    ordered.add(onFailure.apply(e));
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    if (cause instanceof Error err) {
+                        throw err;
+                    }
+                    ordered.add(onFailure.apply(cause));
+                }
+            }
+            return ordered;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Snapshot all axioms from a closure into an immutable list before concurrent overlay reads. */
+    public static List<OWLAxiom> snapshotAxioms(Set<OWLOntology> baseClosure) {
+        List<OWLAxiom> axioms = new ArrayList<>();
+        if (baseClosure != null) {
+            for (OWLOntology base : baseClosure) {
+                axioms.addAll(base.getAxioms());
+            }
+        }
+        return List.copyOf(axioms);
     }
 
     static <T> List<Map<String, Object>> runSuites(List<T> suites, int parallel, String threadName,
@@ -76,6 +143,11 @@ final class SuiteExecutionSupport {
 
     static OWLOntology loadOverlayOntology(Set<OWLOntology> baseClosure, List<Path> overlayFiles)
             throws OWLOntologyCreationException {
+        return loadOverlayOntologyFromAxioms(snapshotAxioms(baseClosure), overlayFiles);
+    }
+
+    static OWLOntology loadOverlayOntologyFromAxioms(Collection<OWLAxiom> baseAxioms,
+            List<Path> overlayFiles) throws OWLOntologyCreationException {
         // The base closure is merged in explicitly below, so a fixture's owl:imports (scaffold_abox_fixture
         // imports the active ontology by default) must never be dereferenced over the network.
         OWLOntologyManager isolatedManager = OwlManagers.createWithoutImportResolution();
@@ -85,8 +157,8 @@ final class SuiteExecutionSupport {
         isolatedManager.setOntologyLoaderConfiguration(loaderConfig);
 
         OWLOntology merged = isolatedManager.createOntology();
-        for (OWLOntology base : baseClosure) {
-            isolatedManager.addAxioms(merged, base.getAxioms());
+        if (baseAxioms != null && !baseAxioms.isEmpty()) {
+            isolatedManager.addAxioms(merged, new java.util.LinkedHashSet<>(baseAxioms));
         }
         for (Path overlayFile : overlayFiles) {
             OWLOntology overlayOnt = isolatedManager.loadOntologyFromOntologyDocument(overlayFile.toFile());

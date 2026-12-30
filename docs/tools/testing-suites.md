@@ -150,7 +150,7 @@ are surfaced, never silent.
 
 ## `analyze_cq_coverage`
 
-Compute a bounded traceability matrix across the owned TBox signature (classes, object properties, and data properties) versus competency questions, SHACL shapes, positive test suites, and negative conflict suites.
+Compute a bounded traceability matrix and logical TBox/RBox axiom coverage audit across the owned TBox signature (classes, object properties, and data properties) and owned logical TBox/RBox axioms versus competency questions, SHACL shapes, positive test suites, and negative conflict suites.
 
 *Read-only. Capability: `ontology:read` + `filesystem:project:read` (SHACL files and suites are read
 project-confined). Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
@@ -169,13 +169,14 @@ project-confined). Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
 **Returns**
 
-- `summary`: aggregate counts and coverage ratios (`total_classes`, `covered_classes`, `class_coverage_ratio`, `property_coverage_ratio`, `total_cqs`, `draft_cq_count`, `shacl_files_scanned`, `test_suites_scanned`, `conflict_suites_scanned`, `orphaned_related_entity_count`, etc.).
+- `summary`: aggregate counts and coverage ratios for both entity signature (`total_classes`, `covered_classes`, `class_coverage_ratio`, `property_coverage_ratio`, `total_cqs`, `draft_cq_count`, `shacl_files_scanned`, `test_suites_scanned`, `conflict_suites_scanned`, `orphaned_related_entity_count`) and owned logical TBox/RBox axioms (`total_tbox_axioms`, `covered_tbox_axioms`, `tbox_axiom_coverage_ratio`, `defined_class_axioms_total`/`covered`, `negative_constraint_axioms_total`/`covered`, `schema_axioms_total`/`covered`).
+- `axiom_coverage`: `{by_axiom_type: [{axiom_type, total, covered, coverage_ratio}], untested_defined_classes: [{axiom_type, manchester, entities}], untested_negative_constraints: [{axiom_type, manchester, entities}]}` (with `*_truncated` flags when bounded). Defined classes (`EquivalentClasses`) require a positive test suite or active CQ; negative constraints (`DisjointClasses`, `DisjointUnion`, `Functional*`, `InverseFunctional`, `Asymmetric`, `Irreflexive`, `Disjoint*Properties`, `HasKey`, and upper-bound/negation restrictions) require a negative conflict suite or SHACL shape.
 - `entity_matrix`: paginated array of `{iri, entity_type, label?, covered, covered_by_cqs, covered_by_shacl, covered_by_test_suites, covered_by_conflict_suites}`.
 - `total_matching_entities`, `offset`, `limit`, `truncated`: pagination metadata.
 - `uncovered_classes`, `uncovered_properties`: bounded entity reference lists for uncovered TBox terms.
 - `draft_cqs`: bounded list of draft or query-less competency questions (`{id, status, text?}`).
 - `orphaned_related_entities`: bounded list of unresolved `related_entities` (`{cq_id, reference}`).
-- `review_required`: boolean (`true` when any uncovered terms, draft CQs, or orphaned references exist).
+- `review_required`: boolean (`true` when any uncovered terms, untested defined classes, untested negative constraints, draft CQs, or orphaned references exist).
 
 ---
 

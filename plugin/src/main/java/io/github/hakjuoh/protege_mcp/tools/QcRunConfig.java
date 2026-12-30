@@ -62,6 +62,10 @@ final class QcRunConfig {
     final String cqTier;
     final boolean obfuscate;
     final ProjectPolicy policy;
+    final boolean includeQualitySmells;
+    final boolean explicitIncludeQualitySmells;
+    final int parallel;
+    final List<String> reportFormats;
 
     QcRunConfig(Set<String> stages, Set<String> requiredStages, String failOn, String profileName,
             int limit, int timeout, List<InvariantQcService.Invariant> invariants,
@@ -138,16 +142,23 @@ final class QcRunConfig {
         this.cqTier = "release";
         this.obfuscate = false;
         this.policy = null;
+        this.includeQualitySmells = false;
+        this.explicitIncludeQualitySmells = false;
+        this.parallel = 1;
+        this.reportFormats = List.of();
     }
 
-    /** Field-for-field copy with a different import-report capture flag. */
-    private QcRunConfig(QcRunConfig base, boolean captureImportReport) {
+    /** Single canonical copy constructor preserving every field across targeted updates. */
+    private QcRunConfig(QcRunConfig base, int timeout, boolean captureImportReport,
+            GraphMode graphMode, String cqTier, boolean obfuscate, ProjectPolicy policy,
+            boolean includeQualitySmells, boolean explicitIncludeQualitySmells,
+            int parallel, List<String> reportFormats) {
         this.stages = base.stages;
         this.requiredStages = base.requiredStages;
         this.failOn = base.failOn;
         this.profileName = base.profileName;
         this.limit = base.limit;
-        this.timeout = base.timeout;
+        this.timeout = timeout;
         this.invariants = base.invariants;
         this.policyCqs = base.policyCqs;
         this.shaclShapes = base.shaclShapes;
@@ -167,67 +178,44 @@ final class QcRunConfig {
         this.projectGovernanceChecks = base.projectGovernanceChecks;
         this.policyPrefixes = base.policyPrefixes;
         this.captureImportReport = captureImportReport;
-        this.graphMode = base.graphMode;
-        this.cqTier = base.cqTier;
-        this.obfuscate = base.obfuscate;
-        this.policy = base.policy;
-    }
-
-    private QcRunConfig(QcRunConfig base, GraphMode graphMode, String cqTier,
-            boolean obfuscate, ProjectPolicy policy) {
-        this.stages = base.stages;
-        this.requiredStages = base.requiredStages;
-        this.failOn = base.failOn;
-        this.profileName = base.profileName;
-        this.limit = base.limit;
-        this.timeout = base.timeout;
-        this.invariants = base.invariants;
-        this.policyCqs = base.policyCqs;
-        this.shaclShapes = base.shaclShapes;
-        this.shaclShapesPath = base.shaclShapesPath;
-        this.shaclPaths = base.shaclPaths;
-        this.iriPattern = base.iriPattern;
-        this.requiredNamespaces = base.requiredNamespaces;
-        this.requiredAnnotations = base.requiredAnnotations;
-        this.checkOwnership = base.checkOwnership;
-        this.policyGovernance = base.policyGovernance;
-        this.disabledStructural = base.disabledStructural;
-        this.structuralSeverity = base.structuralSeverity;
-        this.projectMode = base.projectMode;
-        this.requiredReasoner = base.requiredReasoner;
-        this.requiredOntologyIri = base.requiredOntologyIri;
-        this.interoperability = base.interoperability;
-        this.projectGovernanceChecks = base.projectGovernanceChecks;
-        this.policyPrefixes = base.policyPrefixes;
-        this.captureImportReport = base.captureImportReport;
         this.graphMode = graphMode == null ? GraphMode.AUTO : graphMode;
         this.cqTier = cqTier == null ? "release" : cqTier;
         this.obfuscate = obfuscate;
         this.policy = policy;
+        this.includeQualitySmells = includeQualitySmells;
+        this.explicitIncludeQualitySmells = explicitIncludeQualitySmells;
+        this.parallel = Math.max(1, parallel);
+        this.reportFormats = reportFormats == null ? List.of() : List.copyOf(reportFormats);
     }
 
     QcRunConfig withPipelineOptions(GraphMode graphMode, String cqTier,
             boolean obfuscate, ProjectPolicy policy) {
-        return new QcRunConfig(this, graphMode, cqTier, obfuscate, policy);
+        return withPipelineOptions(graphMode, cqTier, obfuscate, policy,
+                this.includeQualitySmells, this.explicitIncludeQualitySmells,
+                this.parallel, this.reportFormats);
+    }
+
+    QcRunConfig withPipelineOptions(GraphMode graphMode, String cqTier,
+            boolean obfuscate, ProjectPolicy policy, boolean includeQualitySmells,
+            boolean explicitIncludeQualitySmells, int parallel, List<String> reportFormats) {
+        return new QcRunConfig(this, this.timeout, this.captureImportReport, graphMode, cqTier,
+                obfuscate, policy, includeQualitySmells, explicitIncludeQualitySmells,
+                parallel, reportFormats);
     }
 
     /** Same configuration with a different stage time budget. */
     QcRunConfig withTimeout(int timeoutMs) {
-        QcRunConfig config = new QcRunConfig(stages, requiredStages, failOn, profileName, limit,
-                timeoutMs, invariants, policyCqs, shaclShapes, shaclShapesPath, shaclPaths, iriPattern,
-                requiredNamespaces, requiredAnnotations, checkOwnership, policyGovernance,
-                disabledStructural, structuralSeverity, projectMode, requiredReasoner,
-                requiredOntologyIri, interoperability, projectGovernanceChecks, policyPrefixes);
-        // The 25-argument constructor resets graphMode/cqTier/obfuscate/policy to their defaults, so
-        // re-apply them: tightening the time budget must change ONLY the budget (a dropped policy made
-        // test_suites/conflict_suites error and silently changed the CQ tier and graph mode).
-        config = new QcRunConfig(config, graphMode, cqTier, obfuscate, policy);
-        return captureImportReport ? new QcRunConfig(config, true) : config;
+        return new QcRunConfig(this, timeoutMs, this.captureImportReport, this.graphMode,
+                this.cqTier, this.obfuscate, this.policy, this.includeQualitySmells,
+                this.explicitIncludeQualitySmells, this.parallel, this.reportFormats);
     }
 
     /** Same configuration, also capturing the loaded import graph in the snapshot hop. */
     QcRunConfig withImportReportCapture() {
-        return captureImportReport ? this : new QcRunConfig(this, true);
+        return captureImportReport ? this : new QcRunConfig(this, this.timeout, true,
+                this.graphMode, this.cqTier, this.obfuscate, this.policy,
+                this.includeQualitySmells, this.explicitIncludeQualitySmells,
+                this.parallel, this.reportFormats);
     }
 
     static QcRunConfig legacy(Map<String, Object> arguments) {
@@ -242,6 +230,8 @@ final class QcRunConfig {
         List<InvariantQcService.Invariant> invariants = stages.contains(INVARIANTS)
                 ? Invariants.parse(Tools.objList(arguments, "invariants")) : Collections.emptyList();
         Pattern iriPattern = compilePattern(Tools.optString(arguments, "iri_pattern"));
+        boolean includeQualitySmells = Tools.optBool(arguments, "include_quality_smells", false);
+        int parallel = Tools.boundedInt(arguments, "parallel", 1, 1, 64);
         return new QcRunConfig(stages, required,
                 normalizeFailOn(Tools.optString(arguments, "fail_on")),
                 profile, limit, timeout, invariants, null,
@@ -251,7 +241,10 @@ final class QcRunConfig {
                 Tools.stringList(arguments, "required_namespaces"),
                 Tools.stringList(arguments, "required_annotations"),
                 Tools.optBool(arguments, "check_ownership", true), PolicyGovernanceService.Rules.empty(),
-                Collections.emptySet(), Collections.emptyMap(), false, null, null, null, List.of());
+                Collections.emptySet(), Collections.emptyMap(), false, null, null, null, List.of())
+                .withPipelineOptions(GraphMode.AUTO, "release", false, null,
+                        includeQualitySmells, arguments.containsKey("include_quality_smells"),
+                        parallel, List.of());
     }
 
     static Set<String> normalizeStages(List<String> requested) {

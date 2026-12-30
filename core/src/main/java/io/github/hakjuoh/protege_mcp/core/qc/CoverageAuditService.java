@@ -285,6 +285,10 @@ public final class CoverageAuditService {
         List<Map<String, Object>> page = matchingRows.subList(from, to);
         boolean truncated = to < totalMatching;
 
+        TboxAxiomCoverageAnalyzer.Result axiomCoverage = TboxAxiomCoverageAnalyzer.analyze(
+                scope, closure, ownedByIri, cqHits, shaclHits, testSuiteHits, conflictSuiteHits,
+                listSampleCap);
+
         int totalProps = totalObjectProps + totalDataProps;
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("total_classes", totalClasses);
@@ -305,12 +309,14 @@ public final class CoverageAuditService {
         summary.put("test_suites_scanned", testSuitesScanned);
         summary.put("conflict_suites_scanned", conflictSuitesScanned);
         summary.put("orphaned_related_entity_count", orphanedRefs.size());
+        axiomCoverage.appendToSummary(summary);
 
         boolean reviewRequired = !uncoveredClasses.isEmpty() || !uncoveredProperties.isEmpty()
-                || !draftCqs.isEmpty() || !orphanedRefs.isEmpty();
+                || !draftCqs.isEmpty() || !orphanedRefs.isEmpty() || axiomCoverage.hasReviewGaps();
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("summary", summary);
+        out.put("axiom_coverage", axiomCoverage.toAxiomCoverageMap());
         out.put("entity_matrix", page);
         out.put("total_matching_entities", totalMatching);
         out.put("offset", from);

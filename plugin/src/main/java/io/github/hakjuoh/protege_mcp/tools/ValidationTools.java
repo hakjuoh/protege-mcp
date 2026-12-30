@@ -51,7 +51,9 @@ public final class ValidationTools {
                 (ex, req) -> {
                     Map<String, Object> a = Tools.args(req);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
-                    boolean includeQualitySmells = Tools.optBool(a, "include_quality_smells", false);
+                    boolean hasExplicitQualitySmells = a.containsKey("include_quality_smells")
+                            && a.get("include_quality_smells") != null;
+                    boolean explicitQualitySmells = Tools.optBool(a, "include_quality_smells", false);
                     boolean withReasoner = Tools.optBool(a, "with_reasoner", false);
                     boolean checkProfile = Tools.optBool(a, "check_profile", false);
                     String explicitProfileRaw = Tools.optString(a, "owl_profile");
@@ -141,8 +143,17 @@ public final class ValidationTools {
                             mechanicalCounts.add(
                                     new ValidationSupport.CheckCount(f.id, f.count(), sampleIris));
                         }
+                        boolean effectiveIncludeQualitySmells = hasExplicitQualitySmells
+                                ? explicitQualitySmells
+                                : structural.includeQualitySmells();
+                        if (!hasExplicitQualitySmells && structural.includeQualitySmells()) {
+                            policyEffects.record("validation.structural.include_quality_smells",
+                                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                                    "true",
+                                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_INCLUDE_QUALITY_SMELLS_REASON);
+                        }
                         Set<String> enabledSmells = StructuralQcService.resolveEnabledSmells(
-                                requested, includeQualitySmells);
+                                requested, effectiveIncludeQualitySmells);
                         if (!structural.disabled().isEmpty() && !enabledSmells.isEmpty()) {
                             Set<String> filtered = new LinkedHashSet<>();
                             for (String smellId : enabledSmells) {

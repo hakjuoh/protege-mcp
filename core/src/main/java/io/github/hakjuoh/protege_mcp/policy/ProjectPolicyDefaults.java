@@ -106,6 +106,7 @@ final class ProjectPolicyDefaults {
         validation.putIfAbsent("fail_on", "warning");
         validation.putIfAbsent("waivers", new ArrayList<>());
         Map<String, Object> structural = ensureObject(validation, "structural");
+        structural.putIfAbsent("include_quality_smells", false);
         structural.putIfAbsent("disabled", new ArrayList<>());
         structural.putIfAbsent("severity_overrides", new LinkedHashMap<>());
         return out;

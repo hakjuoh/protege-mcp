@@ -33,7 +33,7 @@ or malformed asset produces `gate=error`.
 | `reasoner` | Logical inconsistency and unsatisfiable classes (`C ⊑ owl:Nothing`) using a configuration-equivalent private reasoner. | `inconsistent`, `unsatisfiable_class` (`error`). Warns (non-gating) if SWRL rules exist under a reasoner that ignores them (e.g., ELK). |
 | `profile` | Owned OWL 2 profile violations (`DL`, `EL`, `QL`, or `RL`), including ontology-header violations without a backing axiom. Violations inherited from imports are reported separately in `imported_violations` without gating. | `owl_profile` (`error`). |
 | `rules` | Bounded non-executing SWRL rule corpus inspection (always included in `run_project_qc`). Passes on an empty corpus; fails closed if SWRL rules are present without an exact reviewed reasoner profile. | `rules.*` (`error` / `warn`). |
-| `structural` | The **11 built-in structural checks** below, plus any of the **28 opt-in modeling quality smells** explicitly configured in `validation.structural.severity_overrides` (when not in `disabled`). | See [Built-in structural checks](#built-in-structural-checks-11) and [Opt-in modeling quality smells](#opt-in-modeling-quality-smells-28). |
+| `structural` | The **11 built-in structural checks** below, plus all **28 opt-in modeling quality smells** when `validation.structural.include_quality_smells: true` (or individual smells named in `validation.structural.severity_overrides`) when not in `disabled`. | See [Built-in structural checks](#built-in-structural-checks-11) and [Opt-in modeling quality smells](#opt-in-modeling-quality-smells-28). |
 | `governance` | IRI namespace/regex policy, required annotations, import-layering ownership (no logical axioms in the active ontology about imported terms), plus project-policy annotation language/cardinality, definition presence/datatype/placeholder, lifecycle status/replacement, module boundaries, and waiver expiry rules. | `iri_policy`, `required_annotations`, `import_layering`, `governance.*` (`error` / `warn`). |
 | `invariants` | Project-defined SPARQL `SELECT`/`ASK` forbidden-pattern checks (`.rq` files or inline `queries[]`, ROBOT `verify` model). | Per-invariant `# id:` at its declared severity (`error` / `warn` / `info`). |
 | `shacl` | Closed-world RDF constraint validation against local SHACL shapes graphs (via embedded Apache Jena SHACL). | SHACL `sh:Violation` / `sh:Warning` / `sh:Info`. |
@@ -78,17 +78,20 @@ properties are resolved using `EntityVocabulary`'s ontology-agnostic 3-tier hier
 ## Opt-in modeling quality smells (28)
 
 Protégé MCP ships **28 deterministic, ontology-agnostic modeling quality smells**
-(`ModelingQualitySmells.SMELL_IDS`) with unified `validation.structural.disabled` and
-`severity_overrides` policy support across `run_project_qc` and `validate_ontology`. They remain
-**opt-in** on `validate_ontology` and `run_project_qc` so default structural validation stays fast:
+(`ModelingQualitySmells.SMELL_IDS`) with unified `validation.structural.include_quality_smells`,
+`disabled`, and `severity_overrides` policy support across `run_project_qc` and `validate_ontology`.
+They remain **opt-in** by default so routine structural validation stays fast:
 
-* Run **all 28** in `validate_ontology`: pass `include_quality_smells=true` (pass `with_reasoner=true`
-  as well so `redundant_subclass_axiom` also checks inferred entailments). Findings are appended to
-  the `checks[]` array and summed into `total_issues`.
+* Run **all 28** in `validate_ontology`: pass `include_quality_smells=true` (or set
+  `validation.structural.include_quality_smells: true` in `.protege-mcp/project.yaml`; pass
+  `with_reasoner=true` as well so `redundant_subclass_axiom` also checks inferred entailments).
+  Findings are appended to the `checks[]` array and summed into `total_issues`.
 * Run **specific smells** in `validate_ontology`: pass their IDs in `checks[]` (e.g.
   `checks: ["circular_definition", "asymmetric_inverse_property"]`).
-* Gate **specific smells** in `run_project_qc`: add their IDs to `validation.structural.severity_overrides`
-  in `.protege-mcp/project.yaml` (see [Configuring checks in `project.yaml`](#configuring-checks-in-projectyaml)).
+* Gate **all 28 or specific smells** in `run_project_qc`: set `validation.structural.include_quality_smells: true`
+  (or pass `include_quality_smells=true` on the tool call), or add individual smell IDs to
+  `validation.structural.severity_overrides` in `.protege-mcp/project.yaml` (see
+  [Configuring checks in `project.yaml`](#configuring-checks-in-projectyaml)).
 
 ### Taxonomy & logical axioms
 
@@ -142,20 +145,22 @@ Protégé MCP ships **28 deterministic, ontology-agnostic modeling quality smell
 
 ## Configuring checks in `project.yaml`
 
-Under `validation.structural` in `.protege-mcp/project.yaml`, you can disable built-in checks,
-change their severity (`info`, `warn`, `error`), or **opt into any of the 28 modeling quality smells**
-as strict `run_project_qc` gates:
+Under `validation.structural` in `.protege-mcp/project.yaml`, you can enable all 28 modeling quality
+smells at once (`include_quality_smells: true`), disable individual checks, change their severity
+(`info`, `warn`, `error`), or opt into specific smells as strict `run_project_qc` gates:
 
 ```yaml
 validation:
   fail_on: warn
   required_stages: [reasoner, profile, structural, governance]
   structural:
+    # Opt into all 28 deterministic modeling quality smells (honoring disabled & severity_overrides)
+    include_quality_smells: true
     # Suppress checks that are noisy for your ontology style
     disabled:
       - isolated_class
       - property_missing_domain
-    # Override built-in check severities OR opt into modeling quality smells
+    # Override built-in check or modeling quality smell severities
     severity_overrides:
       missing_definition: warn
       circular_definition: warn
@@ -166,8 +171,10 @@ validation:
       dangling_replacement: error
 ```
 
-Any `ModelingQualitySmells.SMELL_IDS` key present in `severity_overrides` (and not listed in
-`disabled`) is automatically evaluated during `run_project_qc`'s `structural` stage at the
+When `include_quality_smells: true` is set, all 28 `ModelingQualitySmells.SMELL_IDS` (except those in
+`disabled`) run at their default severities unless overridden in `severity_overrides`. Even when
+`include_quality_smells` is `false` (the default), any smell ID listed in `severity_overrides` (and
+not in `disabled`) is automatically evaluated during `run_project_qc`'s `structural` stage at the
 configured severity.
 
 ### Layering boundary

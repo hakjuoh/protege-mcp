@@ -307,8 +307,8 @@ the required reasoner against the one selected at the snapshot boundary, as do `
   degraded from requested inferred data, or otherwise could not complete.
 
 For the complete list of what every QC stage detects — including the 11 built-in structural checks,
-all 28 opt-in modeling quality smells, their default severities, and how `validation.structural.disabled`
-and `validation.structural.severity_overrides` control or promote smells into `run_project_qc` gates —
+all 28 opt-in modeling quality smells, their default severities, and how `validation.structural.include_quality_smells`,
+`disabled`, and `severity_overrides` control or promote smells into `run_project_qc` gates —
 see [QC checks & smells](tools/qc-checks.html).
 
 An execution `error` takes precedence over a separate policy `fail`, preventing a false release pass. The

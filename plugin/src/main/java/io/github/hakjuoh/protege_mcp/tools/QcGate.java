@@ -75,8 +75,9 @@ final class QcGate {
         return null;
     }
 
-    /** Strict pass/fail/error gate used by project policy and opt-in strict legacy calls. */
-    static Map<String, Object> strictResult(QcSuiteExecution execution, Set<String> requiredStages,
+    /** Strict pass/fail/error gate report used by project policy and opt-in strict legacy calls. */
+    static io.github.hakjuoh.protege_mcp.core.qc.ProjectQcReport strictReport(
+            QcSuiteExecution execution, Set<String> requiredStages,
             String failOn, String pluginVersion, String policyDigest, boolean policyLoaded) {
         List<QcStageExecution> stages = new ArrayList<>();
         for (QcStageResult result : execution.results) {
@@ -90,7 +91,14 @@ final class QcGate {
                 execution.selectedReasoner, execution.snapshotConsistent, execution.preconditionError,
                 execution.snapshotMode, execution.snapshotStages, execution.sameValidationSnapshot,
                 execution.closureFingerprint);
-        return ProjectQcService.aggregate(request, stages).toMap();
+        return ProjectQcService.aggregate(request, stages);
+    }
+
+    /** Strict pass/fail/error gate used by project policy and opt-in strict legacy calls. */
+    static Map<String, Object> strictResult(QcSuiteExecution execution, Set<String> requiredStages,
+            String failOn, String pluginVersion, String policyDigest, boolean policyLoaded) {
+        return strictReport(execution, requiredStages, failOn, pluginVersion, policyDigest,
+                policyLoaded).toMap();
     }
 
     static int level(String verdict) {

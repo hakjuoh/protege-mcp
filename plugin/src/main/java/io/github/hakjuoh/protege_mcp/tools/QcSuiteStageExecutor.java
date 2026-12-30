@@ -437,8 +437,16 @@ final class QcSuiteStageExecutor {
     static QcStageResult structuralStage(IsolatedValidationSnapshot snapshot, Set<String> disabled,
             Map<String, String> severityOverrides, boolean surfaceInfo,
             EntityVocabulary.PolicyHints policyHints) {
+        return structuralStage(snapshot, disabled, severityOverrides, surfaceInfo,
+                policyHints, false);
+    }
+
+    static QcStageResult structuralStage(IsolatedValidationSnapshot snapshot, Set<String> disabled,
+            Map<String, String> severityOverrides, boolean surfaceInfo,
+            EntityVocabulary.PolicyHints policyHints, boolean includeQualitySmells) {
         return structuralStage(StructuralQcService.evaluate(snapshot.active(),
-                snapshot.closure(), disabled, severityOverrides, surfaceInfo, policyHints));
+                snapshot.closure(), disabled, severityOverrides, surfaceInfo, policyHints,
+                includeQualitySmells));
     }
 
     private static QcStageResult structuralStage(StructuralQcService.Result shared) {

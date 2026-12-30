@@ -186,6 +186,11 @@ final class IsolatedValidationSnapshot {
         return withQueries(queries.withDlError(error));
     }
 
+    /** Pre-serialise asserted/inferred Turtle bytes before concurrent read stages execute. */
+    IsolatedValidationSnapshot withMaterializedTurtle() {
+        return withQueries(queries.withMaterializedTurtle());
+    }
+
     /** Apply an exact cached axiom delta only to this private copy and rebuild its query snapshot. */
     IsolatedValidationSnapshot withChanges(List<NormalizedChange> changes) {
         if (changes == null || changes.isEmpty()) {

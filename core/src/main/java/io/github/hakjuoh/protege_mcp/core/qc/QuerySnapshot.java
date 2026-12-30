@@ -101,6 +101,26 @@ public final class QuerySnapshot {
                 null, error);
     }
 
+    /**
+     * Pre-serialise asserted (and any inferred) Turtle bytes upfront so concurrent read stages
+     * (invariants, CQs, SHACL) read immutable byte arrays without touching OWLAPI concurrently.
+     */
+    public QuerySnapshot withMaterializedTurtle() {
+        RdfQueryService.Snapshot matAsserted = asserted.prebuiltTurtle() != null
+                ? asserted
+                : new RdfQueryService.Snapshot(asserted.ontology(), asserted.prefixes(),
+                        asserted.note(), asserted.turtleBytes());
+        RdfQueryService.Snapshot matInferred = inferred == null || inferred.prebuiltTurtle() != null
+                ? inferred
+                : new RdfQueryService.Snapshot(inferred.ontology(), inferred.prefixes(),
+                        inferred.note(), inferred.turtleBytes());
+        if (matAsserted == asserted && matInferred == inferred) {
+            return this;
+        }
+        return new QuerySnapshot(matAsserted, matInferred, inferredError, sourceClosureFingerprint,
+                dlRunner, dlError);
+    }
+
     boolean capturedFrom(OWLOntology root) {
         return root != null && sourceClosureFingerprint.equals(
                 WorkspaceFingerprints.closure(root.getImportsClosure()));

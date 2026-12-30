@@ -524,6 +524,77 @@ class ProjectQcToolsTest {
                 () -> "Policy filename leaked on obfuscated config error: " + serialized);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void liveProjectQcSupportsParallelStagesQualitySmellsToggleAndMultiFormatReports(@TempDir Path temp)
+            throws Exception {
+        Files.createDirectories(temp.resolve("quality/invariants"));
+        Files.createDirectories(temp.resolve("cqs"));
+        Files.writeString(temp.resolve("quality/invariants/no-nothing.rq"),
+                "# id: no-nothing\n# severity: error\nASK { ?s a owl:Nothing }\n");
+        Files.writeString(temp.resolve("cqs/CQ-1.rq"), "# id: CQ-1\n"
+                + "# expected: nonEmpty\n# include_inferred: false\n\n"
+                + "PREFIX owl: <http://www.w3.org/2002/07/owl#>\n"
+                + "SELECT ?c WHERE { ?c a owl:Class }\n");
+        Files.writeString(temp.resolve("quality/shapes.ttl"), """
+                @prefix sh: <http://www.w3.org/ns/shacl#> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                [] a sh:NodeShape ;
+                   sh:targetClass owl:Class ;
+                   sh:property [ sh:path rdfs:label ; sh:minCount 1 ] .
+                """);
+        Path policy = writePolicy(temp, "[structural, invariants, cqs, shacl]", """
+                  structural:
+                    include_quality_smells: true
+                    disabled: [missing_ontology_metadata]
+                  invariants:
+                    paths: [quality/invariants/*.rq]
+                  cqs:
+                    convention: robot-sparql-dir
+                    path: cqs
+                  shacl:
+                    paths: [quality/shapes.ttl]
+                """.replace("  cqs:\n", "  competency_questions:\n"), "error");
+
+        ToolContext ctx = contextWithInfoFinding(temp);
+        // Add one labeled class so CQ-1 passes
+        ctx.access().compute(mm -> {
+            OWLOntology ont = mm.getActiveOntology();
+            OWLDataFactory df = mm.getOWLDataFactory();
+            OWLClass cls = df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#Widget"));
+            mm.getOWLOntologyManager().addAxiom(ont, df.getOWLDeclarationAxiom(cls));
+            mm.getOWLOntologyManager().addAxiom(ont, df.getOWLAnnotationAssertionAxiom(
+                    df.getRDFSLabel(), cls.getIRI(), df.getOWLLiteral("Widget")));
+            return null;
+        });
+
+        Map<String, Object> seq = structured(ProjectQcTools.run(ctx,
+                Map.of("policy_path", policy.toString(), "parallel", 1), true));
+        Map<String, Object> par = structured(ProjectQcTools.run(ctx,
+                Map.of("policy_path", policy.toString(),
+                        "parallel", 4,
+                        "report_formats", List.of("json", "markdown", "junit", "sarif")), true));
+
+        assertEquals("pass", seq.get("gate"), () -> seq.toString());
+        assertEquals("pass", par.get("gate"), () -> par.toString());
+        List<String> seqOrder = ((List<Map<String, Object>>) seq.get("stages")).stream()
+                .map(s -> String.valueOf(s.get("stage"))).toList();
+        List<String> parOrder = ((List<Map<String, Object>>) par.get("stages")).stream()
+                .map(s -> String.valueOf(s.get("stage"))).toList();
+        assertEquals(seqOrder, parOrder);
+
+        List<Map<String, Object>> effects = (List<Map<String, Object>>) par.get("policy_effects");
+        assertTrue(effects != null && effects.stream().anyMatch(e ->
+                "validation.structural.include_quality_smells".equals(e.get("rule"))));
+
+        Map<String, String> reports = (Map<String, String>) par.get("reports");
+        assertEquals(List.of("json", "markdown", "junit", "sarif"), List.copyOf(reports.keySet()));
+        assertTrue(reports.get("markdown").contains("# Project QC: pass"));
+        assertTrue(reports.get("junit").contains("<testsuites"));
+        assertTrue(reports.get("sarif").contains("sarif-2.1.0"));
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> structured(CallToolResult result) {
         assertFalse(Boolean.TRUE.equals(result.isError()), () -> String.valueOf(result.structuredContent()));

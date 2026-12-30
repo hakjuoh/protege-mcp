@@ -1279,7 +1279,9 @@ final class HeadlessSessionWorkspace {
         } catch (IllegalArgumentException invalid) {
             throw failure("invalid_request", invalid.getMessage(), false);
         }
-        boolean includeQualitySmells = bool(args, "include_quality_smells", false);
+        boolean hasExplicitQualitySmells = args.containsKey("include_quality_smells")
+                && args.get("include_quality_smells") != null;
+        boolean explicitQualitySmells = bool(args, "include_quality_smells", false);
         int limit = integer(args, "limit", 25, 0, 10_000);
 
         Set<OWLOntology> closure = activeOntology.getImportsClosure();
@@ -1287,6 +1289,9 @@ final class HeadlessSessionWorkspace {
                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.policyHints(loadedPolicy);
         io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.StructuralSettings structuralSettings =
                 io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceConfig.structuralSettings(loadedPolicy);
+        boolean includeQualitySmells = hasExplicitQualitySmells
+                ? explicitQualitySmells
+                : structuralSettings.includeQualitySmells();
         StructuralQcService.InspectionResult inspected = StructuralQcService.inspect(
                 activeOntology, closure, includeImports, requestedChecks, limit,
                 includeQualitySmells, policyHints, structuralSettings);
@@ -1323,6 +1328,12 @@ final class HeadlessSessionWorkspace {
         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.Builder policyEffects =
                 io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder()
                         .addAll(inspected.policyEffects());
+        if (!hasExplicitQualitySmells && structuralSettings.includeQualitySmells()) {
+            policyEffects.record("validation.structural.include_quality_smells",
+                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                    "true",
+                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_INCLUDE_QUALITY_SMELLS_REASON);
+        }
 
         if (checkProfile) {
             String targetProfile = explicitProfile != null

@@ -42611,7 +42611,7 @@
       "title" : "Run Project Qc"
     },
     "description" : "Run the strict project-policy QC gate when a project policy is loaded or policy_path is supplied, or run an ad-hoc QC suite (reasoner, profile, structural, governance, invariants, cqs, shacl) when ad-hoc stages/checks are passed without a policy. Every stage executes against one isolated shared snapshot and collapses to a single gate verdict.",
-    "documented_result_fields" : [ "gate", "policy_loaded", "plugin_version", "policy_digest", "project_id", "policy_path", "project_root", "semantic_fingerprint", "rdf_dataset_fingerprint", "rdf_dataset_identity", "fingerprint_stability", "release_stable", "fingerprint_warnings", "reasoner", "required_stages", "stages_ran", "stages_skipped", "fail_on", "stages", "required", "details", "findings", "artifacts", "snapshot_consistent", "validation_snapshot", "resolved_assets", "surface", "errors" ],
+    "documented_result_fields" : [ "gate", "policy_loaded", "plugin_version", "policy_digest", "project_id", "policy_path", "project_root", "semantic_fingerprint", "rdf_dataset_fingerprint", "rdf_dataset_identity", "fingerprint_stability", "release_stable", "fingerprint_warnings", "reasoner", "required_stages", "stages_ran", "stages_skipped", "fail_on", "stages", "required", "details", "findings", "artifacts", "reports", "snapshot_consistent", "validation_snapshot", "resolved_assets", "surface", "errors" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -42632,6 +42632,10 @@
           "description" : "Graph evaluation mode for CQs and SHACL (default auto).",
           "enum" : [ "auto", "asserted", "entailed", "both" ],
           "type" : "string"
+        },
+        "include_quality_smells" : {
+          "description" : "Override validation.structural.include_quality_smells to evaluate all 28 deterministic modeling quality smells (honoring disabled and severity_overrides).",
+          "type" : "boolean"
         },
         "invariants" : {
           "description" : "Invariants for the 'invariants' stage (SPARQL invariant queries[]).",
@@ -42680,9 +42684,23 @@
           "description" : "OWL 2 profile for the profile stage: DL (default), EL, QL, RL.",
           "type" : "string"
         },
+        "parallel" : {
+          "description" : "Worker concurrency for independent QC stages (invariants, cqs, shacl, test_suites, conflict_suites) and validation suites (default 1, bounded to available CPUs, max 16).",
+          "maximum" : 64,
+          "minimum" : 1,
+          "type" : "integer"
+        },
         "policy_path" : {
           "description" : "Optional explicit local project policy; otherwise discover it.",
           "type" : "string"
+        },
+        "report_formats" : {
+          "description" : "Optional single-run report renderings attached under 'reports' (json, markdown, junit, sarif).",
+          "items" : {
+            "enum" : [ "json", "markdown", "junit", "sarif" ],
+            "type" : "string"
+          },
+          "type" : "array"
         },
         "required_annotations" : {
           "description" : "Governance: required annotation properties.",
@@ -77330,8 +77348,8 @@
       "readOnlyHint" : true,
       "title" : "Analyze CQ Coverage"
     },
-    "description" : "Compute a bounded traceability matrix across the owned TBox signature (classes, object properties, and data properties) versus competency questions, SHACL shapes, positive test suites, and negative conflict suites. Surfaces uncovered classes and properties, draft competency questions, and orphaned related_entities.",
-    "documented_result_fields" : [ "summary", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
+    "description" : "Compute a bounded traceability and TBox axiom coverage audit across the owned TBox signature (classes, object properties, and data properties) and owned logical TBox/RBox axioms versus competency questions, SHACL shapes, positive test suites, and negative conflict suites. Surfaces uncovered classes and properties, untested defined classes and negative constraints, draft competency questions, and orphaned related_entities.",
+    "documented_result_fields" : [ "summary", "axiom_coverage", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -77417,6 +77435,152 @@
       "io.github.hakjuoh.protege-mcp/successSchema" : {
         "additionalProperties" : false,
         "properties" : {
+          "axiom_coverage" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "by_axiom_type" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "coverage_ratio" : {
+                      "maximum" : 1.0,
+                      "minimum" : 0.0,
+                      "type" : "number"
+                    },
+                    "covered" : {
+                      "maximum" : 1000000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "total" : {
+                      "maximum" : 1000000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    }
+                  },
+                  "required" : [ "axiom_type", "total", "covered", "coverage_ratio" ],
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "untested_defined_classes" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "entities" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "entity_type" : {
+                            "maxLength" : 64,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "iri" : {
+                            "maxLength" : 4096,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "label" : {
+                            "anyOf" : [ {
+                              "maxLength" : 4096,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }, {
+                              "type" : "null"
+                            } ]
+                          }
+                        },
+                        "required" : [ "iri", "entity_type" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "manchester" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "manchester", "entities" ],
+                  "type" : "object"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "untested_defined_classes_truncated" : {
+                "type" : "boolean"
+              },
+              "untested_negative_constraints" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "entities" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "entity_type" : {
+                            "maxLength" : 64,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "iri" : {
+                            "maxLength" : 4096,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "label" : {
+                            "anyOf" : [ {
+                              "maxLength" : 4096,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }, {
+                              "type" : "null"
+                            } ]
+                          }
+                        },
+                        "required" : [ "iri", "entity_type" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "manchester" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "manchester", "entities" ],
+                  "type" : "object"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "untested_negative_constraints_truncated" : {
+                "type" : "boolean"
+              }
+            },
+            "required" : [ "by_axiom_type", "untested_defined_classes", "untested_negative_constraints" ],
+            "type" : "object"
+          },
           "draft_cqs" : {
             "items" : {
               "additionalProperties" : false,
@@ -77583,13 +77747,38 @@
                 "minimum" : 0,
                 "type" : "integer"
               },
+              "covered_tbox_axioms" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
               "cq_covered_classes" : {
                 "maximum" : 100000,
                 "minimum" : 0,
                 "type" : "integer"
               },
+              "defined_class_axioms_covered" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "defined_class_axioms_total" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
               "draft_cq_count" : {
                 "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "negative_constraint_axioms_covered" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "negative_constraint_axioms_total" : {
+                "maximum" : 1000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
@@ -77603,6 +77792,16 @@
                 "minimum" : 0.0,
                 "type" : "number"
               },
+              "schema_axioms_covered" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "schema_axioms_total" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
               "shacl_covered_classes" : {
                 "maximum" : 100000,
                 "minimum" : 0,
@@ -77612,6 +77811,11 @@
                 "maximum" : 1000,
                 "minimum" : 0,
                 "type" : "integer"
+              },
+              "tbox_axiom_coverage_ratio" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
               },
               "test_suite_covered_classes" : {
                 "maximum" : 100000,
@@ -77642,9 +77846,14 @@
                 "maximum" : 100000,
                 "minimum" : 0,
                 "type" : "integer"
+              },
+              "total_tbox_axioms" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
               }
             },
-            "required" : [ "total_classes", "total_object_properties", "total_data_properties", "covered_classes", "covered_properties", "class_coverage_ratio", "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count" ],
+            "required" : [ "total_classes", "total_object_properties", "total_data_properties", "covered_classes", "covered_properties", "class_coverage_ratio", "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count", "total_tbox_axioms", "covered_tbox_axioms", "tbox_axiom_coverage_ratio", "defined_class_axioms_total", "defined_class_axioms_covered", "negative_constraint_axioms_total", "negative_constraint_axioms_covered", "schema_axioms_total", "schema_axioms_covered" ],
             "type" : "object"
           },
           "total_matching_entities" : {
@@ -77722,7 +77931,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "summary", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
+        "required" : [ "summary", "axiom_coverage", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
         "type" : "object"
       }
     },
@@ -77732,6 +77941,152 @@
       "anyOf" : [ {
         "additionalProperties" : false,
         "properties" : {
+          "axiom_coverage" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "by_axiom_type" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "coverage_ratio" : {
+                      "maximum" : 1.0,
+                      "minimum" : 0.0,
+                      "type" : "number"
+                    },
+                    "covered" : {
+                      "maximum" : 1000000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    },
+                    "total" : {
+                      "maximum" : 1000000,
+                      "minimum" : 0,
+                      "type" : "integer"
+                    }
+                  },
+                  "required" : [ "axiom_type", "total", "covered", "coverage_ratio" ],
+                  "type" : "object"
+                },
+                "maxItems" : 100,
+                "type" : "array"
+              },
+              "untested_defined_classes" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "entities" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "entity_type" : {
+                            "maxLength" : 64,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "iri" : {
+                            "maxLength" : 4096,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "label" : {
+                            "anyOf" : [ {
+                              "maxLength" : 4096,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }, {
+                              "type" : "null"
+                            } ]
+                          }
+                        },
+                        "required" : [ "iri", "entity_type" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "manchester" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "manchester", "entities" ],
+                  "type" : "object"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "untested_defined_classes_truncated" : {
+                "type" : "boolean"
+              },
+              "untested_negative_constraints" : {
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "axiom_type" : {
+                      "maxLength" : 128,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "entities" : {
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "entity_type" : {
+                            "maxLength" : 64,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "iri" : {
+                            "maxLength" : 4096,
+                            "minLength" : 1,
+                            "type" : "string"
+                          },
+                          "label" : {
+                            "anyOf" : [ {
+                              "maxLength" : 4096,
+                              "minLength" : 0,
+                              "type" : "string"
+                            }, {
+                              "type" : "null"
+                            } ]
+                          }
+                        },
+                        "required" : [ "iri", "entity_type" ],
+                        "type" : "object"
+                      },
+                      "maxItems" : 32,
+                      "type" : "array"
+                    },
+                    "manchester" : {
+                      "maxLength" : 4096,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "axiom_type", "manchester", "entities" ],
+                  "type" : "object"
+                },
+                "maxItems" : 200,
+                "type" : "array"
+              },
+              "untested_negative_constraints_truncated" : {
+                "type" : "boolean"
+              }
+            },
+            "required" : [ "by_axiom_type", "untested_defined_classes", "untested_negative_constraints" ],
+            "type" : "object"
+          },
           "draft_cqs" : {
             "items" : {
               "additionalProperties" : false,
@@ -77898,13 +78253,38 @@
                 "minimum" : 0,
                 "type" : "integer"
               },
+              "covered_tbox_axioms" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
               "cq_covered_classes" : {
                 "maximum" : 100000,
                 "minimum" : 0,
                 "type" : "integer"
               },
+              "defined_class_axioms_covered" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "defined_class_axioms_total" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
               "draft_cq_count" : {
                 "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "negative_constraint_axioms_covered" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "negative_constraint_axioms_total" : {
+                "maximum" : 1000000,
                 "minimum" : 0,
                 "type" : "integer"
               },
@@ -77918,6 +78298,16 @@
                 "minimum" : 0.0,
                 "type" : "number"
               },
+              "schema_axioms_covered" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "schema_axioms_total" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
               "shacl_covered_classes" : {
                 "maximum" : 100000,
                 "minimum" : 0,
@@ -77927,6 +78317,11 @@
                 "maximum" : 1000,
                 "minimum" : 0,
                 "type" : "integer"
+              },
+              "tbox_axiom_coverage_ratio" : {
+                "maximum" : 1.0,
+                "minimum" : 0.0,
+                "type" : "number"
               },
               "test_suite_covered_classes" : {
                 "maximum" : 100000,
@@ -77957,9 +78352,14 @@
                 "maximum" : 100000,
                 "minimum" : 0,
                 "type" : "integer"
+              },
+              "total_tbox_axioms" : {
+                "maximum" : 1000000,
+                "minimum" : 0,
+                "type" : "integer"
               }
             },
-            "required" : [ "total_classes", "total_object_properties", "total_data_properties", "covered_classes", "covered_properties", "class_coverage_ratio", "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count" ],
+            "required" : [ "total_classes", "total_object_properties", "total_data_properties", "covered_classes", "covered_properties", "class_coverage_ratio", "property_coverage_ratio", "total_cqs", "active_cqs", "draft_cq_count", "total_tbox_axioms", "covered_tbox_axioms", "tbox_axiom_coverage_ratio", "defined_class_axioms_total", "defined_class_axioms_covered", "negative_constraint_axioms_total", "negative_constraint_axioms_covered", "schema_axioms_total", "schema_axioms_covered" ],
             "type" : "object"
           },
           "total_matching_entities" : {
@@ -78037,7 +78437,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "summary", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
+        "required" : [ "summary", "axiom_coverage", "entity_matrix", "total_matching_entities", "offset", "limit", "truncated", "uncovered_classes", "uncovered_properties", "draft_cqs", "orphaned_related_entities", "review_required" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,

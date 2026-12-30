@@ -149,10 +149,34 @@ public final class TestSuiteService {
                     "base ontology closure is empty for test_suites.",
                     Map.of("error_code", "empty_base_closure"));
         }
+        return evaluateWithAxioms(policy, SuiteExecutionSupport.snapshotAxioms(baseClosure),
+                reasonerFactory, capturedAssets, requestedGraphMode, timeoutMs, limit, parallel,
+                onlySuiteId);
+    }
+
+    /** Thread-safe overload operating over a pre-snapshotted immutable base axiom collection. */
+    public static QcStageExecution evaluateWithAxioms(ProjectPolicy policy,
+            java.util.Collection<org.semanticweb.owlapi.model.OWLAxiom> baseAxioms,
+            OWLReasonerFactory reasonerFactory, Map<String, List<Path>> capturedAssets,
+            GraphMode requestedGraphMode, long timeoutMs, int limit, int parallel,
+            String onlySuiteId) {
+        List<SuiteSpec> suites = resolveSuites(policy, capturedAssets);
+        if (onlySuiteId != null) {
+            suites = suites.stream().filter(suite -> onlySuiteId.equals(suite.id())).toList();
+        }
+        if (suites.isEmpty()) {
+            return QcStageExecution.skipped("test_suites",
+                    "no validation.test_suites configured.");
+        }
+        if (baseAxioms == null) {
+            return QcStageExecution.error("test_suites",
+                    "base ontology closure is empty for test_suites.",
+                    Map.of("error_code", "empty_base_closure"));
+        }
 
         List<Map<String, Object>> suiteResults = SuiteExecutionSupport.runSuites(
                 suites, parallel, "protege-mcp-test-suite-worker",
-                suite -> runOne(suite, baseClosure, reasonerFactory, requestedGraphMode, timeoutMs, limit),
+                suite -> runOne(suite, baseAxioms, reasonerFactory, requestedGraphMode, timeoutMs, limit),
                 suite -> errorResult(suite, "Interrupted while running test suite"));
 
         int passed = 0;
@@ -211,7 +235,8 @@ public final class TestSuiteService {
         return new QcStageExecution("test_suites", verdict, null, details);
     }
 
-    private static Map<String, Object> runOne(SuiteSpec suite, Set<OWLOntology> baseClosure,
+    private static Map<String, Object> runOne(SuiteSpec suite,
+            java.util.Collection<org.semanticweb.owlapi.model.OWLAxiom> baseAxioms,
             OWLReasonerFactory reasonerFactory, GraphMode requestedGraphMode,
             long timeoutMs, int limit) {
         Map<String, Object> out = new LinkedHashMap<>();
@@ -241,7 +266,7 @@ public final class TestSuiteService {
 
         OWLOntology merged;
         try {
-            merged = SuiteExecutionSupport.loadOverlayOntology(baseClosure, suite.resolvedDataPaths());
+            merged = SuiteExecutionSupport.loadOverlayOntologyFromAxioms(baseAxioms, suite.resolvedDataPaths());
         } catch (OWLOntologyCreationException e) {
             return errorResult(suite, "Failed to load test suite fixture: " + e.getMessage());
         }

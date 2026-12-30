@@ -29,9 +29,61 @@ public final class ReleaseReports {
 
     /** SARIF driver + JUnit suite/report producer name. */
     public static final String TOOL_NAME = "protege-mcp";
+    public static final List<String> SUPPORTED_PROJECT_REPORT_FORMATS =
+            List.of("json", "markdown", "junit", "sarif");
     private static final String SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
 
     private ReleaseReports() {
+    }
+
+    /** Validate and deduplicate requested project-QC report formats (preserving order). */
+    public static List<String> normalizeProjectReportFormats(List<String> requested) {
+        if (requested == null || requested.isEmpty()) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<String> normalized = new java.util.LinkedHashSet<>();
+        for (String raw : requested) {
+            if (raw == null || raw.isBlank()) {
+                throw new IllegalArgumentException(
+                        "report_formats entries must not be blank; expected any of "
+                                + SUPPORTED_PROJECT_REPORT_FORMATS);
+            }
+            String fmt = raw.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!SUPPORTED_PROJECT_REPORT_FORMATS.contains(fmt)) {
+                throw new IllegalArgumentException(
+                        "Unsupported report format '" + raw + "'; expected any of "
+                                + SUPPORTED_PROJECT_REPORT_FORMATS);
+            }
+            normalized.add(fmt);
+        }
+        return List.copyOf(normalized);
+    }
+
+    /**
+     * Project one already-computed {@link ProjectQcReport} into the requested report formats
+     * without re-running any QC stage.
+     */
+    public static Map<String, String> renderProjectReports(ProjectQcReport report,
+            Map<String, Object> output, List<String> formats, String sarifSource,
+            int findingLimit) {
+        List<String> normalized = normalizeProjectReportFormats(formats);
+        if (normalized.isEmpty()) {
+            return Map.of();
+        }
+        String effectiveSource = (sarifSource == null || sarifSource.isBlank())
+                ? "ontology" : sarifSource;
+        Map<String, String> rendered = new LinkedHashMap<>();
+        for (String fmt : normalized) {
+            String content = switch (fmt) {
+                case "json" -> projectJson(output);
+                case "markdown" -> projectMarkdown(report, output, findingLimit);
+                case "junit" -> projectJunit(report, null);
+                case "sarif" -> projectSarifJson(report, effectiveSource);
+                default -> throw new IllegalArgumentException("Unsupported report format: " + fmt);
+            };
+            rendered.put(fmt, content);
+        }
+        return rendered;
     }
 
     /** Canonical pretty JSON of the gate result (the machine-composable form). */

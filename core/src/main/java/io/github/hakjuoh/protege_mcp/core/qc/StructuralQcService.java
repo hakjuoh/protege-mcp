@@ -205,12 +205,20 @@ public final class StructuralQcService {
             Set<String> disabled, Map<String, String> severityOverrides,
             boolean surfaceInfo) {
         return evaluate(root, closure, disabled, severityOverrides, surfaceInfo,
-                EntityVocabulary.PolicyHints.NONE);
+                EntityVocabulary.PolicyHints.NONE, false);
     }
 
     public static Result evaluate(OWLOntology root, Set<OWLOntology> closure,
             Set<String> disabled, Map<String, String> severityOverrides,
             boolean surfaceInfo, EntityVocabulary.PolicyHints policyHints) {
+        return evaluate(root, closure, disabled, severityOverrides, surfaceInfo,
+                policyHints, false);
+    }
+
+    public static Result evaluate(OWLOntology root, Set<OWLOntology> closure,
+            Set<String> disabled, Map<String, String> severityOverrides,
+            boolean surfaceInfo, EntityVocabulary.PolicyHints policyHints,
+            boolean includeQualitySmells) {
         if (root == null || closure == null || !closure.contains(root)) {
             throw new IllegalArgumentException("closure must contain the root ontology");
         }
@@ -253,6 +261,13 @@ public final class StructuralQcService {
             }
         }
         Set<String> optedInSmells = new LinkedHashSet<>();
+        if (includeQualitySmells) {
+            for (String smellId : ModelingQualitySmells.SMELL_IDS) {
+                if (!disabled.contains(smellId)) {
+                    optedInSmells.add(smellId);
+                }
+            }
+        }
         for (String key : severityOverrides.keySet()) {
             if (ModelingQualitySmells.SMELL_IDS.contains(key) && !disabled.contains(key)) {
                 optedInSmells.add(key);
@@ -266,7 +281,8 @@ public final class StructuralQcService {
                 if (count <= 0) {
                     continue;
                 }
-                String severity = normalizeSeverity(severityOverrides.get(id));
+                String defaultSeverity = smell.get("severity") instanceof String s ? s : "info";
+                String severity = normalizeSeverity(severityOverrides.getOrDefault(id, defaultSeverity));
                 List<String> exampleIdentities = new ArrayList<>();
                 if (smell.get("examples") instanceof List<?> examples) {
                     for (Object example : examples) {

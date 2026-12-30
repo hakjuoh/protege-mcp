@@ -79,15 +79,16 @@ Everything an AI client does flows through Protégé's own model manager, so:
   or custom compatible endpoints, validate SWRL rules against reviewed exact reasoner profiles, preview bounded
   inferences, and run cancellable owner-scoped jobs where the live plugin supports them.
 - **Govern your project.** Audit modelling patterns (`SubClassOf`, `EquivalentClasses`, `twin_patterns[]`,
-  `variable_filler_patterns`, `composite_class_profiles`), **11 built-in structural checks + 28 deterministic
-  quality smells** via `validate_ontology(include_quality_smells=true)` and `run_project_qc` (see
+  `variable_filler_patterns`, `composite_class_profiles`), **11 built-in structural checks + 28 opt-in
+  deterministic quality smells** via `validate_ontology(include_quality_smells=true)` and `run_project_qc` (see
   [QC checks & smells](tools/qc-checks.html)), and **project-governance policy** (`plugin_version: ">=0.9.0"`,
   ontology-agnostic scaffolding; OWL 2 profile conformance, IRI policy, required annotations,
-  module ownership / import layering, structured `policy_effects`, and `validation.structural.disabled` /
-  `severity_overrides` parity), scaffold ABox fixtures and positive/negative test suites
-  (`scaffold_abox_fixture`, `add_test_suite`, `add_conflict_suite`), audit full TBox coverage
-  (`analyze_cq_coverage`), run persisted suites, scoped CQs, and SHACL in parallel with single-run
-  JSON/JUnit/SARIF/Markdown output, and distinguish a validation failure from a check that could not run.
+  module ownership / import layering, structured `policy_effects`, and
+  `validation.structural.include_quality_smells` / `disabled` / `severity_overrides` parity), scaffold ABox
+  fixtures and positive/negative test suites (`scaffold_abox_fixture`, `add_test_suite`, `add_conflict_suite`),
+  audit TBox signature and logical axiom coverage (`analyze_cq_coverage`), run invariants, scoped CQs, SHACL,
+  and persisted suites in parallel with single-run JSON/JUnit/SARIF/Markdown output, and distinguish a
+  validation failure from a check that could not run.
 - **Enforce project boundaries.** Policy-relative paths stay below the canonical project root, remote
   documents/imports require explicit network policy and capability, and OASIS `catalog-v001.xml`
   mappings keep local import closures reproducible offline.

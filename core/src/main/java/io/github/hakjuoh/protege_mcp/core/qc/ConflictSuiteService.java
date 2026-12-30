@@ -127,10 +127,32 @@ public final class ConflictSuiteService {
                     "base ontology closure is empty for conflict_suites.",
                     Map.of("error_code", "empty_base_closure"));
         }
+        return evaluateWithAxioms(policy, SuiteExecutionSupport.snapshotAxioms(baseClosure),
+                reasonerFactory, capturedAssets, timeoutMs, limit, parallel, onlySuiteId);
+    }
+
+    /** Thread-safe overload operating over a pre-snapshotted immutable base axiom collection. */
+    public static QcStageExecution evaluateWithAxioms(ProjectPolicy policy,
+            java.util.Collection<org.semanticweb.owlapi.model.OWLAxiom> baseAxioms,
+            OWLReasonerFactory reasonerFactory, Map<String, List<Path>> capturedAssets,
+            long timeoutMs, int limit, int parallel, String onlySuiteId) {
+        List<SuiteSpec> suites = resolveSuites(policy, capturedAssets);
+        if (onlySuiteId != null) {
+            suites = suites.stream().filter(suite -> onlySuiteId.equals(suite.id())).toList();
+        }
+        if (suites.isEmpty()) {
+            return QcStageExecution.skipped("conflict_suites",
+                    "no validation.conflict_suites configured.");
+        }
+        if (baseAxioms == null) {
+            return QcStageExecution.error("conflict_suites",
+                    "base ontology closure is empty for conflict_suites.",
+                    Map.of("error_code", "empty_base_closure"));
+        }
 
         List<Map<String, Object>> suiteResults = SuiteExecutionSupport.runSuites(
                 suites, parallel, "protege-mcp-conflict-suite-worker",
-                suite -> runOne(suite, baseClosure, reasonerFactory, timeoutMs, limit),
+                suite -> runOne(suite, baseAxioms, reasonerFactory, timeoutMs, limit),
                 suite -> {
                     Map<String, Object> err = new LinkedHashMap<>();
                     err.put("id", suite.id());
@@ -179,7 +201,8 @@ public final class ConflictSuiteService {
         return new QcStageExecution("conflict_suites", verdict, null, details);
     }
 
-    private static Map<String, Object> runOne(SuiteSpec suite, Set<OWLOntology> baseClosure,
+    private static Map<String, Object> runOne(SuiteSpec suite,
+            java.util.Collection<org.semanticweb.owlapi.model.OWLAxiom> baseAxioms,
             OWLReasonerFactory reasonerFactory, long timeoutMs, int limit) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", suite.id());
@@ -218,7 +241,7 @@ public final class ConflictSuiteService {
 
         OWLOntology merged;
         try {
-            merged = SuiteExecutionSupport.loadOverlayOntology(baseClosure, List.of(suite.resolvedPath()));
+            merged = SuiteExecutionSupport.loadOverlayOntologyFromAxioms(baseAxioms, List.of(suite.resolvedPath()));
         } catch (OWLOntologyCreationException e) {
             out.put("status", "error");
             out.put("passed", false);

@@ -769,6 +769,11 @@
           "description": "Structural QC and opt-in modeling quality smell configuration.",
           "additionalProperties": false,
           "properties": {
+            "include_quality_smells": {
+              "type": "boolean",
+              "description": "When true, evaluate all 28 deterministic modeling quality smells in structural QC alongside the 11 built-in structural checks (honoring disabled and severity_overrides). Defaults to false.",
+              "default": false
+            },
             "disabled": {
               "type": "array",
               "description": "Structural check or smell IDs suppressed during structural QC. Each entry may be a check ID string or an object with 'id' and an optional 'reason'.",

@@ -38,14 +38,20 @@ public record PolicyGovernanceConfig(
                 PolicyGovernanceService.Rules.empty(), Map.of());
     }
 
-    /** Shared extraction of {@code validation.structural} disabled checks, reasons, and severity overrides. */
+    /** Shared extraction of {@code validation.structural} settings (smell toggle, disabled checks, reasons, and severity overrides). */
     public record StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides,
-            Map<String, String> disabledReasons) {
+            Map<String, String> disabledReasons, boolean includeQualitySmells) {
 
-        public static final StructuralSettings EMPTY = new StructuralSettings(Set.of(), Map.of(), Map.of());
+        public static final StructuralSettings EMPTY =
+                new StructuralSettings(Set.of(), Map.of(), Map.of(), false);
 
         public StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides) {
-            this(disabled, severityOverrides, Map.of());
+            this(disabled, severityOverrides, Map.of(), false);
+        }
+
+        public StructuralSettings(Set<String> disabled, Map<String, String> severityOverrides,
+                Map<String, String> disabledReasons) {
+            this(disabled, severityOverrides, disabledReasons, false);
         }
 
         public StructuralSettings {
@@ -131,7 +137,8 @@ public record PolicyGovernanceConfig(
         Map<String, String> rawOverrides = stringMap(object(structural.get("severity_overrides")));
         Map<String, String> normalizedOverrides = new LinkedHashMap<>();
         rawOverrides.forEach((id, sev) -> normalizedOverrides.put(id, normalizeSeverity(sev)));
-        return new StructuralSettings(disabled, normalizedOverrides, disabledReasons);
+        boolean includeQualitySmells = Boolean.TRUE.equals(structural.get("include_quality_smells"));
+        return new StructuralSettings(disabled, normalizedOverrides, disabledReasons, includeQualitySmells);
     }
 
     public static String normalizeSeverity(String raw) {

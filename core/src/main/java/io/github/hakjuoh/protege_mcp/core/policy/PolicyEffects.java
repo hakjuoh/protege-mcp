@@ -28,6 +28,8 @@ public final class PolicyEffects {
             "Disabled in project.yaml (validation.structural.disabled)";
     public static final String DEFAULT_SEVERITY_OVERRIDE_REASON =
             "Severity overridden in project.yaml (validation.structural.severity_overrides)";
+    public static final String DEFAULT_INCLUDE_QUALITY_SMELLS_REASON =
+            "Enabled in project.yaml (validation.structural.include_quality_smells)";
     public static final String DEFAULT_WAIVER_REASON =
             "Waived in project.yaml (validation.waivers)";
     public static final String DEFAULT_OWL_PROFILE_REASON =
@@ -177,8 +179,22 @@ public final class PolicyEffects {
      */
     public static void recordStructural(Builder builder, Collection<String> disabled,
             Map<String, String> disabledReasons, Map<String, String> severityOverrides) {
+        recordStructural(builder, disabled, disabledReasons, severityOverrides, false);
+    }
+
+    /**
+     * Record configured {@code validation.structural} quality-smell toggle, disabled checks
+     * (with per-check reasons), and severity overrides.
+     */
+    public static void recordStructural(Builder builder, Collection<String> disabled,
+            Map<String, String> disabledReasons, Map<String, String> severityOverrides,
+            boolean includeQualitySmells) {
         if (builder == null) {
             return;
+        }
+        if (includeQualitySmells) {
+            builder.record("validation.structural.include_quality_smells", EFFECT_ENFORCED,
+                    "true", DEFAULT_INCLUDE_QUALITY_SMELLS_REASON);
         }
         if (disabled != null && !disabled.isEmpty()) {
             for (String id : disabled) {

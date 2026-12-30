@@ -34,15 +34,22 @@ public final class HeadlessProjectQcService {
     private static final List<String> ALL_STAGES = List.of(
             "interoperability", "reasoner", "profile", "governance", "structural",
             "invariants", "cqs", "shacl", "provider_evidence", "test_suites", "conflict_suites");
+    private static final Set<String> PARALLEL_STAGES = Set.of(
+            "invariants", "cqs", "shacl", "test_suites", "conflict_suites");
     private static final long DEFAULT_TIMEOUT_MS = 120_000L;
 
-    public record Options(GraphMode graphMode, boolean obfuscate, int parallel) {
+    public record Options(GraphMode graphMode, boolean obfuscate, int parallel,
+            Boolean includeQualitySmells) {
         public Options(GraphMode graphMode, boolean obfuscate) {
-            this(graphMode, obfuscate, 1);
+            this(graphMode, obfuscate, 1, null);
+        }
+
+        public Options(GraphMode graphMode, boolean obfuscate, int parallel) {
+            this(graphMode, obfuscate, parallel, null);
         }
 
         public static Options defaults() {
-            return new Options(GraphMode.AUTO, false, 1);
+            return new Options(GraphMode.AUTO, false, 1, null);
         }
     }
 
@@ -189,13 +196,63 @@ public final class HeadlessProjectQcService {
         projectChecks.addAll(ModuleGovernanceService.importChecks(
                 imports.cycles(), imports.conflicts(), limit));
 
-        final QuerySnapshot finalQueries = queries;
+        boolean effectiveIncludeQualitySmells = options.includeQualitySmells() != null
+                ? options.includeQualitySmells()
+                : config.includeQualitySmells();
+        int requestedWorkers = SuiteExecutionSupport.boundWorkers(options.parallel());
+        List<String> parallelStagesToRun = new ArrayList<>();
+        for (String stage : ALL_STAGES) {
+            if (config.stages.contains(stage) && PARALLEL_STAGES.contains(stage)) {
+                parallelStagesToRun.add(stage);
+            }
+        }
+        boolean runStagesInParallel = requestedWorkers > 1 && parallelStagesToRun.size() > 1;
+        final QuerySnapshot finalQueries = (runStagesInParallel && queries != null)
+                ? queries.withMaterializedTurtle() : queries;
+        final List<org.semanticweb.owlapi.model.OWLAxiom> snapshottedBaseAxioms =
+                (config.stages.contains("test_suites") || config.stages.contains("conflict_suites"))
+                        ? SuiteExecutionSupport.snapshotAxioms(closure) : List.of();
+        int nestedSuiteParallel = runStagesInParallel
+                ? Math.max(1, requestedWorkers / Math.max(1, parallelStagesToRun.size()))
+                : requestedWorkers;
+
+        Map<String, QcStageExecution> stageResultsByName = new LinkedHashMap<>();
+        if (runStagesInParallel) {
+            List<java.util.concurrent.Callable<QcStageExecution>> tasks = new ArrayList<>(parallelStagesToRun.size());
+            final List<Invariant> finalInvariants = invariants;
+            final String finalInvariantAssetError = invariantAssetError;
+            final List<Question> finalQuestions = questions;
+            final String finalQuestionAssetError = questionAssetError;
+            final String finalQuerySnapshotError = querySnapshotError;
+            for (String stage : parallelStagesToRun) {
+                tasks.add(() -> executeParallelStage(stage, policy, snapshot, reasonerFactory,
+                        config, finalQueries, snapshottedBaseAxioms, finalInvariants,
+                        finalInvariantAssetError, finalQuestions, finalQuestionAssetError,
+                        finalQuerySnapshotError, effectiveGraphMode, limit, nestedSuiteParallel));
+            }
+            List<QcStageExecution> parallelResults = SuiteExecutionSupport.runParallelTasks(
+                    tasks, requestedWorkers, "protege-mcp-qc-stage-worker",
+                    error -> stageError("parallel_stage", "parallel QC stage failed", message(error)));
+            for (int i = 0; i < parallelStagesToRun.size(); i++) {
+                String stageName = parallelStagesToRun.get(i);
+                QcStageExecution result = parallelResults.get(i);
+                if (!stageName.equals(result.stage())) {
+                    result = stageError(stageName, stageName + " execution failed", result.message());
+                }
+                stageResultsByName.put(stageName, result);
+            }
+        }
+
         for (String stage : ALL_STAGES) {
             if ("reasoner".equals(stage) && swrlError != null) {
                 executions.add(swrlError);
                 continue;
             }
             if (!config.stages.contains(stage)) continue;
+            if (stageResultsByName.containsKey(stage)) {
+                executions.add(stageResultsByName.get(stage));
+                continue;
+            }
             switch (stage) {
                 case "interoperability" -> executions.add(safe(stage,
                         () -> HeadlessQcStageService.interoperability(root, policy)));
@@ -212,29 +269,17 @@ public final class HeadlessProjectQcService {
                 case "structural" -> executions.add(safe(stage, () ->
                         StructuralQcService.evaluate(root, closure, config.disabledStructural,
                                 config.structuralSeverity, true,
-                                PolicyGovernanceConfig.policyHints(policy)).execution()));
-                case "invariants" -> executions.add(invariantExecution(finalQueries, invariants,
-                        invariantAssetError, querySnapshotError, Math.max(limit, 1000),
-                        config.timeoutMs));
-                case "cqs" -> executions.add(questionExecution(finalQueries, questions,
-                        questionAssetError, querySnapshotError, Math.max(limit, 1000),
-                        config.timeoutMs, effectiveGraphMode, config.cqTier));
-                case "shacl" -> executions.add(shaclExecution(finalQueries,
-                        snapshot.capturedAssets().getOrDefault("shacl", List.of()),
-                        querySnapshotError, Math.max(limit, 1000), config.timeoutMs,
-                        effectiveGraphMode));
+                                PolicyGovernanceConfig.policyHints(policy),
+                                effectiveIncludeQualitySmells).execution()));
+                case "invariants", "cqs", "shacl", "test_suites", "conflict_suites" ->
+                        executions.add(executeParallelStage(stage, policy, snapshot, reasonerFactory,
+                                config, finalQueries, snapshottedBaseAxioms, invariants,
+                                invariantAssetError, questions, questionAssetError,
+                                querySnapshotError, effectiveGraphMode, limit, nestedSuiteParallel));
                 case "provider_evidence" -> executions.add(QcStageExecution.error(stage,
                         "provider_evidence_unavailable: provider networking is unavailable on the "
                                 + "headless execution surface",
                         Map.of("error_code", "provider_evidence_unavailable")));
-                case "test_suites" -> executions.add(safe(stage, () ->
-                        TestSuiteService.evaluate(policy, closure, reasonerFactory,
-                                snapshot.capturedAssets(), effectiveGraphMode,
-                                config.timeoutMs, Math.max(limit, 1000), options.parallel())));
-                case "conflict_suites" -> executions.add(safe(stage, () ->
-                        ConflictSuiteService.evaluate(policy, closure, reasonerFactory,
-                                snapshot.capturedAssets(), config.timeoutMs,
-                                Math.max(limit, 1000), options.parallel())));
                 default -> throw new IllegalStateException("unsupported QC stage: " + stage);
             }
         }
@@ -276,7 +321,8 @@ public final class HeadlessProjectQcService {
                 io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.builder();
         io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordStructural(
                 policyEffects, config.disabledStructural, structural.disabledReasons(),
-                config.structuralSeverity);
+                config.structuralSeverity,
+                options.includeQualitySmells() == null && structural.includeQualitySmells());
         if (finalOutput.get("stages") instanceof java.util.Collection<?> stageMaps) {
             io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.recordGovernanceWaivers(
                     policyEffects, stageMaps);
@@ -287,6 +333,44 @@ public final class HeadlessProjectQcService {
             return new Result(report, QcReportObfuscator.obfuscateProjectQcResult(finalOutput));
         }
         return new Result(report, finalOutput);
+    }
+
+    private static QcStageExecution executeParallelStage(
+            String stage,
+            ProjectPolicy policy,
+            WorkspaceSnapshot snapshot,
+            OWLReasonerFactory reasonerFactory,
+            Configuration config,
+            QuerySnapshot finalQueries,
+            List<org.semanticweb.owlapi.model.OWLAxiom> baseAxioms,
+            List<Invariant> invariants,
+            String invariantAssetError,
+            List<Question> questions,
+            String questionAssetError,
+            String querySnapshotError,
+            GraphMode effectiveGraphMode,
+            int limit,
+            int nestedSuiteParallel) {
+        int rowLimit = Math.max(limit, 1000);
+        return switch (stage) {
+            case "invariants" -> invariantExecution(finalQueries, invariants,
+                    invariantAssetError, querySnapshotError, rowLimit, config.timeoutMs);
+            case "cqs" -> questionExecution(finalQueries, questions,
+                    questionAssetError, querySnapshotError, rowLimit,
+                    config.timeoutMs, effectiveGraphMode, config.cqTier);
+            case "shacl" -> shaclExecution(finalQueries,
+                    snapshot.capturedAssets().getOrDefault("shacl", List.of()),
+                    querySnapshotError, rowLimit, config.timeoutMs, effectiveGraphMode);
+            case "test_suites" -> safe(stage, () ->
+                    TestSuiteService.evaluateWithAxioms(policy, baseAxioms, reasonerFactory,
+                            snapshot.capturedAssets(), effectiveGraphMode,
+                            config.timeoutMs, rowLimit, nestedSuiteParallel, null));
+            case "conflict_suites" -> safe(stage, () ->
+                    ConflictSuiteService.evaluateWithAxioms(policy, baseAxioms, reasonerFactory,
+                            snapshot.capturedAssets(), config.timeoutMs,
+                            rowLimit, nestedSuiteParallel, null));
+            default -> throw new IllegalStateException("unsupported parallel QC stage: " + stage);
+        };
     }
 
     private static QcStageExecution ruleValidationExecution(Set<OWLOntology> closure,
@@ -532,7 +616,8 @@ public final class HeadlessProjectQcService {
             long timeoutMs, String requiredReasoner, Pattern iriPattern,
             List<String> requiredNamespaces, List<String> requiredAnnotations,
             PolicyGovernanceService.Rules governanceRules, Set<String> disabledStructural,
-            Map<String, String> structuralSeverity, String pluginVersion, String cqTier) {
+            Map<String, String> structuralSeverity, boolean includeQualitySmells,
+            String pluginVersion, String cqTier) {
 
         static Configuration from(ProjectPolicy policy, int limit) {
             Map<String, Object> root = policy.effective();
@@ -562,6 +647,7 @@ public final class HeadlessProjectQcService {
                     gov.rules(),
                     structuralSettings.disabled(),
                     structuralSettings.severityOverrides(),
+                    structuralSettings.includeQualitySmells(),
                     string(root.get("plugin_version")),
                     cqTier);
         }

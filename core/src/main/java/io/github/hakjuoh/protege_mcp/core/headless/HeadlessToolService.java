@@ -419,9 +419,19 @@ public final class HeadlessToolService {
         int limit = integer(args, "limit", 25);
         GraphMode graphMode = GraphMode.parse(string(args, "graph_mode"), GraphMode.AUTO);
         boolean obfuscate = bool(args, "obfuscate", false);
+        int parallel = integer(args, "parallel", 1, 1, 64);
+        Boolean includeQualitySmells = args != null && args.containsKey("include_quality_smells")
+                && args.get("include_quality_smells") != null
+                ? bool(args, "include_quality_smells", false)
+                : null;
+        List<String> reportFormats = io.github.hakjuoh.protege_mcp.core.release.ReleaseReports
+                .normalizeProjectReportFormats(
+                        args != null && args.get("report_formats") != null
+                                ? stringList(args.get("report_formats"), "report_formats")
+                                : List.of());
         HeadlessProjectQcService.Result result = HeadlessProjectQcService.run(
                 workspace(), reasonerFactory, limit, LocalDate.now(clock),
-                new HeadlessProjectQcService.Options(graphMode, obfuscate));
+                new HeadlessProjectQcService.Options(graphMode, obfuscate, parallel, includeQualitySmells));
         ProjectPolicy policy = loadPolicy();
         org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
         if (policy.loaded() && policy.projectRoot() != null && active != null
@@ -431,7 +441,27 @@ public final class HeadlessToolService {
                     io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache.fromReport(
                             result.report(), clock.instant()));
         }
-        return new LinkedHashMap<>(result.output());
+        Map<String, Object> out = new LinkedHashMap<>(result.output());
+        if (!reportFormats.isEmpty()) {
+            String sarifSource = obfuscate ? "ontology" : policyRootArtifact(policy);
+            out.put("reports", io.github.hakjuoh.protege_mcp.core.release.ReleaseReports
+                    .renderProjectReports(result.report(), out, reportFormats, sarifSource,
+                            Math.max(limit, 100)));
+        }
+        return out;
+    }
+
+    private static String policyRootArtifact(ProjectPolicy policy) {
+        if (policy == null || policy.effective() == null) {
+            return "ontology";
+        }
+        Object interop = policy.effective().get("interoperability");
+        if (interop instanceof Map<?, ?> map && map.get("root_artifact") instanceof String path
+                && !path.isBlank()) {
+            return path;
+        }
+        Object root = policy.effective().get("root_ontology");
+        return root instanceof String s && !s.isBlank() ? s : "ontology";
     }
 
     private Map<String, Object> reasonerCapabilities() {
