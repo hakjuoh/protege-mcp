@@ -21243,6 +21243,12 @@
             },
             "type" : "object"
           },
+          "named_graphs" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "note" : {
             "type" : "string"
           },
@@ -48633,6 +48639,15 @@
                     "type" : "null"
                   } ]
                 },
+                "beyond_owl_reasons" : {
+                  "items" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
                 "connective_alignment" : {
                   "maxLength" : 32,
                   "minLength" : 1,
@@ -48661,6 +48676,29 @@
                   "maxLength" : 32768,
                   "minLength" : 0,
                   "type" : "string"
+                },
+                "formal_verification" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "fol_entails_owl" : {
+                      "type" : "boolean"
+                    },
+                    "method" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "owl_entails_fol" : {
+                      "type" : "boolean"
+                    },
+                    "verdict" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "method", "verdict" ],
+                  "type" : "object"
                 },
                 "free_variables" : {
                   "items" : {
@@ -48756,6 +48794,11 @@
                   },
                   "maxItems" : 500,
                   "type" : "array"
+                },
+                "owl_expressibility" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
                 },
                 "owl_fol_reference" : {
                   "items" : {
@@ -48881,6 +48924,15 @@
                   "minLength" : 1,
                   "type" : "string"
                 },
+                "translated_owl_axioms" : {
+                  "items" : {
+                    "maxLength" : 32768,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
+                },
                 "truncated" : {
                   "type" : "boolean"
                 },
@@ -48932,6 +48984,15 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "beyond_owl_reasons" : {
+            "items" : {
+              "maxLength" : 2048,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "type" : "array"
           },
           "checked_count" : {
             "maximum" : 10000,
@@ -48999,6 +49060,29 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "formal_verification" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "fol_entails_owl" : {
+                "type" : "boolean"
+              },
+              "method" : {
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "owl_entails_fol" : {
+                "type" : "boolean"
+              },
+              "verdict" : {
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "method", "verdict" ],
+            "type" : "object"
+          },
           "free_variables" : {
             "items" : {
               "maxLength" : 256,
@@ -49047,6 +49131,15 @@
                     "type" : "null"
                   } ]
                 },
+                "beyond_owl_reasons" : {
+                  "items" : {
+                    "maxLength" : 2048,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 100,
+                  "type" : "array"
+                },
                 "connective_alignment" : {
                   "maxLength" : 32,
                   "minLength" : 1,
@@ -49075,6 +49168,29 @@
                   "maxLength" : 32768,
                   "minLength" : 0,
                   "type" : "string"
+                },
+                "formal_verification" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "fol_entails_owl" : {
+                      "type" : "boolean"
+                    },
+                    "method" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    },
+                    "owl_entails_fol" : {
+                      "type" : "boolean"
+                    },
+                    "verdict" : {
+                      "maxLength" : 64,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "method", "verdict" ],
+                  "type" : "object"
                 },
                 "free_variables" : {
                   "items" : {
@@ -49170,6 +49286,11 @@
                   },
                   "maxItems" : 500,
                   "type" : "array"
+                },
+                "owl_expressibility" : {
+                  "maxLength" : 32,
+                  "minLength" : 1,
+                  "type" : "string"
                 },
                 "owl_fol_reference" : {
                   "items" : {
@@ -49294,6 +49415,15 @@
                   "maxLength" : 64,
                   "minLength" : 1,
                   "type" : "string"
+                },
+                "translated_owl_axioms" : {
+                  "items" : {
+                    "maxLength" : 32768,
+                    "minLength" : 0,
+                    "type" : "string"
+                  },
+                  "maxItems" : 1000,
+                  "type" : "array"
                 },
                 "truncated" : {
                   "type" : "boolean"
@@ -49402,6 +49532,11 @@
             },
             "maxItems" : 500,
             "type" : "array"
+          },
+          "owl_expressibility" : {
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
           },
           "owl_fol_reference" : {
             "items" : {
@@ -49532,6 +49667,15 @@
             "minLength" : 1,
             "type" : "string"
           },
+          "translated_owl_axioms" : {
+            "items" : {
+              "maxLength" : 32768,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 1000,
+            "type" : "array"
+          },
           "truncated" : {
             "type" : "boolean"
           },
@@ -49633,7 +49777,7 @@
       "properties" : {
         "axiom_type" : {
           "description" : "Structured axiom type to diagnose.",
-          "enum" : [ "subclass_of", "equivalent_classes", "class_assertion", "object_property_assertion", "data_property_assertion" ],
+          "enum" : [ "subclass_of", "equivalent_classes", "disjoint_classes", "class_assertion", "object_property_assertion", "data_property_assertion" ],
           "maxLength" : 64,
           "minLength" : 1,
           "type" : "string"
@@ -49785,6 +49929,47 @@
           },
           "counter_model_exists" : {
             "type" : "boolean"
+          },
+          "counter_model_witness" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "entailed_types" : {
+                "items" : {
+                  "maxLength" : 4096,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              },
+              "failing_direction" : {
+                "maxLength" : 32,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "individual" : {
+                "maxLength" : 4096,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "negated_target" : {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "witness_condition" : {
+                "maxLength" : 65536,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "witness_kind" : {
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [ "witness_kind", "entailed_types" ],
+            "type" : "object"
           },
           "entailed" : {
             "type" : "boolean"

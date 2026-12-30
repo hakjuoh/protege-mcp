@@ -56,13 +56,21 @@ public final class QuerySnapshot {
         RdfQueryService.Snapshot materialized = RdfQueryService.snapshot(
                 asserted.ontology().getOntologyID(), Set.of(asserted.ontology()),
                 asserted.prefixes(), reasoner, true);
-        return new QuerySnapshot(asserted, materialized, null, sourceClosureFingerprint,
+        Map<String, byte[]> combinedNamed = new java.util.LinkedHashMap<>(asserted.namedGraphTurtles());
+        byte[] inferredGraph = materialized.namedGraphTurtles().get(RdfQueryService.INFERRED_GRAPH_IRI);
+        if (inferredGraph != null) {
+            combinedNamed.put(RdfQueryService.INFERRED_GRAPH_IRI, inferredGraph);
+        }
+        RdfQueryService.Snapshot enriched = new RdfQueryService.Snapshot(
+                materialized.ontology(), materialized.prefixes(), materialized.note(),
+                materialized.prebuiltTurtle(), combinedNamed);
+        return new QuerySnapshot(asserted, enriched, null, sourceClosureFingerprint,
                 dlRunner, dlError);
     }
 
     public QuerySnapshot withPrebuiltInferences(byte[] turtle, String note) {
         RdfQueryService.Snapshot materialized = RdfQueryService.Snapshot.fromPrebuiltTurtle(
-                turtle, asserted.prefixes(), note);
+                turtle, asserted.prefixes(), note, asserted.namedGraphTurtles());
         return new QuerySnapshot(asserted, materialized, null, sourceClosureFingerprint,
                 dlRunner, dlError);
     }
@@ -114,6 +122,12 @@ public final class QuerySnapshot {
         return inferred == null ? null : inferred.turtleBytes();
     }
 
+    public Map<String, byte[]> namedGraphTurtles(boolean includeInferred) {
+        RdfQueryService.Snapshot snapshot = includeInferred && inferred != null
+                ? inferred : asserted;
+        return snapshot.namedGraphTurtles();
+    }
+
     public boolean inferredAvailable() {
         return inferred != null;
     }
@@ -147,7 +161,7 @@ public final class QuerySnapshot {
             int limit, long timeoutMs) {
         RdfQueryService.Snapshot snapshot = includeInferred && inferred != null
                 ? inferred : asserted;
-        return RdfQueryService.executeTurtle(snapshot.turtleBytes(), snapshot.prefixes(),
-                query, limit, timeoutMs);
+        return RdfQueryService.executeDataset(snapshot.turtleBytes(), snapshot.namedGraphTurtles(),
+                snapshot.prefixes(), query, limit, timeoutMs);
     }
 }

@@ -207,7 +207,7 @@ public final class HeadlessToolService {
                 case "add_conflict_suite" -> HeadlessSuiteAuthoringHandler.addSuite(
                         sessionWorkspace, reasonerFactory, args, true);
                 case "validate_fol_alignment" -> HeadlessReasoningAndBridgeHandler.validateFolAlignment(
-                        sessionWorkspace, args);
+                        sessionWorkspace, reasonerFactory, args);
                 case "diagnose_missing_inference" -> HeadlessReasoningAndBridgeHandler.diagnoseMissingInference(
                         sessionWorkspace, reasonerFactory, args);
                 case "simulate_framework_merge" -> HeadlessReasoningAndBridgeHandler.simulateFrameworkMerge(

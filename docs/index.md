@@ -61,12 +61,17 @@ Everything an AI client does flows through Protégé's own model manager, so:
   turns that into concrete, previewable axiom changes.
 - **Stay in control.** Preview edits before they apply, gate or confirm every write, and undo anything
   with one keystroke. The AI can never escalate past the gates you set.
-- **Reason, debug, and verify formally.** Run the reasoner, explain entailments with causal derivation steps,
-  AST missing-entailment diagnostics, isolated counter-model & what-if abduction (`diagnose_missing_inference`),
-  minimal hitting-set repair candidates, classify root vs. derived unsatisfiable classes, verify infix FOL and
-  Common Logic (CLIF) alignment against OWL (`validate_fol_alignment`), simulate cross-framework merges and
-  compile standalone OWL bridge modules (`simulate_framework_merge`, `preview_bridge_module`,
-  `compile_bridge_module`), and run **SPARQL 1.1** over the active ontology and its imports — all through tools.
+- **Reason, debug, and verify formally.** Run the reasoner, explain entailments and inconsistencies with
+  causal derivation steps (`premise_steps` and derived intermediate conclusions) and Reiter HS-Tree
+  minimal hitting-set repair plans, classify root vs. derived unsatisfiable classes (justification-based
+  with SCC-aware structural fallback), diagnose missing inferences with isolated counter-model witnesses
+  and what-if DL abduction (`diagnose_missing_inference`), verify infix FOL and Common Logic (CLIF)
+  alignment against OWL (translating the OWL 2 DL fragment for reasoner equivalence/entailment checks and
+  flagging beyond-OWL formulas via `validate_fol_alignment`), simulate cross-framework merges and compile
+  standalone OWL bridge modules (`simulate_framework_merge`, `preview_bridge_module`,
+  `compile_bridge_module`), and run read-only offline **SPARQL 1.1** queries
+  (`SELECT`/`ASK`/`CONSTRUCT`/`DESCRIBE`, with per-ontology named graphs and `urn:protege-mcp:inferred`)
+  over the active ontology and its imports — all through tools.
 - **Reuse, ground, and materialize with evidence.** Batch-ground terms (`search_entities` `queries[]`,
   `get_entity_context` `entities[]` with full OWL 2 DL & SWRL logical renderings, `fol_style`, and inferred
   visual edges), govern SSSOM 1.0 mappings with reasoner-backed conflict checks and isolated triage,

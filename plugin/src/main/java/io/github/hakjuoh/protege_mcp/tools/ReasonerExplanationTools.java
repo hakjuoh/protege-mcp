@@ -91,9 +91,16 @@ final class ReasonerExplanationTools {
                         task.cancel(true);
                         return Tools.error("Missing inference abduction interrupted.");
                     } catch (ExecutionException e) {
-                        Throwable cause = e.getCause();
-                        throw new ToolArgException("Abduction failed: "
-                                + (cause == null ? e.getMessage() : cause.getMessage()));
+                        Throwable cause = e.getCause() == null ? e : e.getCause();
+                        Map<String, Object> dtDetails =
+                                io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(cause);
+                        if (!dtDetails.isEmpty()) {
+                            throw new ToolArgException("unsupported_datatype",
+                                    io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                                            "Abduction failed", cause),
+                                    dtDetails, false);
+                        }
+                        throw new ToolArgException("Abduction failed: " + cause.getMessage());
                     }
                 });
         tools.tool("get_explanations",
@@ -184,6 +191,15 @@ final class ReasonerExplanationTools {
                                     + "search was cancelled and no live state was changed.");
                         } catch (ExecutionException e) {
                             Throwable cause = e.getCause();
+                            Throwable root = cause == null ? e : cause;
+                            Map<String, Object> dtDetails =
+                                    io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(root);
+                            if (!dtDetails.isEmpty()) {
+                                throw new ToolArgException("unsupported_datatype",
+                                        io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                                                "Explanation search failed", root),
+                                        dtDetails, false);
+                            }
                             if (cause instanceof RuntimeException) {
                                 throw (RuntimeException) cause;
                             }

@@ -91,6 +91,10 @@ public final class FolAlignmentToolSchemas {
         p.put("unresolved_predicates", array(unresolvedPredSchema(), 500));
         p.put("owl_entities_missing_from_fol", array(entityRef(), 500));
         p.put("higher_arity_predicates", array(unresolvedPredSchema(), 500));
+        p.put("owl_expressibility", string(1, 32));
+        p.put("translated_owl_axioms", array(string(0, 32768), 1000));
+        p.put("beyond_owl_reasons", array(string(0, 2048), 100));
+        p.put("formal_verification", formalVerificationSchema());
         p.put("connective_alignment", string(1, 32));
         p.put("status", string(1, 32));
         p.put("review_required", boolType());
@@ -129,6 +133,15 @@ public final class FolAlignmentToolSchemas {
         return object(props, List.of("name", "arity"));
     }
 
+    private static Map<String, Object> formalVerificationSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("method", string(1, 64));
+        props.put("verdict", string(1, 64));
+        props.put("owl_entails_fol", boolType());
+        props.put("fol_entails_owl", boolType());
+        return object(props, List.of("method", "verdict"));
+    }
+
     private static Map<String, Object> unresolvedPredSchema() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("name", string(1, 2048));
@@ -158,6 +171,10 @@ public final class FolAlignmentToolSchemas {
         props.put("unresolved_predicates", array(unresolvedPredSchema(), 500));
         props.put("owl_entities_missing_from_fol", array(entityRef(), 500));
         props.put("higher_arity_predicates", array(unresolvedPredSchema(), 500));
+        props.put("owl_expressibility", string(1, 32));
+        props.put("translated_owl_axioms", array(string(0, 32768), 1000));
+        props.put("beyond_owl_reasons", array(string(0, 2048), 100));
+        props.put("formal_verification", formalVerificationSchema());
         props.put("connective_alignment", string(1, 32));
         props.put("status", string(1, 32));
         props.put("review_required", boolType());

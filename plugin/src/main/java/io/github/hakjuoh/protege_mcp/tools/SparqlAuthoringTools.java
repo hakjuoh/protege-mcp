@@ -209,6 +209,9 @@ public final class SparqlAuthoringTools {
             json.put("examples", exampleQueries(
                     firstRef(classRes), firstRef(objRes), firstRef(dataRes)));
         }
+        json.put("named_graphs",
+                io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.namedGraphIris(
+                        active.getOntologyID(), scope));
         json.putIfNotNull("keyword", keyword);
         json.putIfNotNull("truncated", truncated.isEmpty() ? null : truncated);
         String note = "Vocabulary for composing a SPARQL query. Use a CURIE directly (sparql_query "
@@ -410,6 +413,9 @@ public final class SparqlAuthoringTools {
             if (oid.getVersionIRI().isPresent()) {
                 selfIris.add(oid.getVersionIRI().get().toString());
             }
+            selfIris.addAll(io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.namedGraphIris(
+                    oid, mm.getActiveOntology().getImportsClosure()));
+            selfIris.add(io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService.INFERRED_GRAPH_IRI);
             List<String> unknown = new ArrayList<>();
             for (String iri : ins.referencedIris) {
                 if (selfIris.contains(iri)) {
@@ -428,8 +434,9 @@ public final class SparqlAuthoringTools {
         String sampleError = null;
         if (wantSnapshot && res.snapshot != null) {
             try {
-                sample = SparqlTools.execute(res.snapshot.ontology(), res.snapshot.prefixes(),
-                        query, sampleLimit, timeout);
+                byte[] defaultTurtle = SparqlTools.toTurtleBytes(res.snapshot.ontology());
+                sample = SparqlTools.executeDataset(defaultTurtle, res.snapshot.namedGraphs(),
+                        res.snapshot.prefixes(), query, sampleLimit, timeout);
             } catch (ToolArgException e) {
                 sampleError = e.getMessage();
             } catch (RuntimeException e) {

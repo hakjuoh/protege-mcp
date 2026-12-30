@@ -963,8 +963,14 @@ final class HeadlessSessionWorkspace {
         if (exec.verdict().executionError()) {
             reasonerStatus = "OUT_OF_SYNC";
             classifiedSnapshot = null;
-            throw failure("reasoner_failed",
-                    exec.message() == null ? "Reasoner execution failed." : exec.message(), false);
+            String code = "unsupported_datatype".equals(details.get("error_kind"))
+                    ? "unsupported_datatype"
+                    : "reasoner_failed";
+            String msg = exec.message() == null ? "Reasoner execution failed." : exec.message();
+            if (!details.isEmpty()) {
+                throw new HeadlessExecutionException(code, msg, details, false, null);
+            }
+            throw failure(code, msg, false);
         }
 
         boolean consistent = Boolean.TRUE.equals(details.get("consistent"));
@@ -1084,7 +1090,7 @@ final class HeadlessSessionWorkspace {
         out.put("coherent", classes.isEmpty());
         if (classifyRootCauses) {
             out.put("root_cause_analysis", ReasoningDebugDiagnostics.classifyRootCauses(
-                    activeOntology, new LinkedHashSet<>(classes)));
+                    activeOntology, new LinkedHashSet<>(classes), reasonerFactory, 15_000L));
         }
         return out;
     }
@@ -1228,9 +1234,16 @@ final class HeadlessSessionWorkspace {
                 throw new HeadlessExecutionException(re.code(), re.getMessage(), re.details(),
                         re.retryable(), re);
             }
-            throw failure("explanation_failed",
-                    "Explanation search failed: " + (cause == null ? failed.getMessage() : cause.getMessage()),
-                    false);
+            Throwable root = cause == null ? failed : cause;
+            Map<String, Object> errDetails = io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(root);
+            String errCode = errDetails.isEmpty() ? "explanation_failed" : "unsupported_datatype";
+            throw new HeadlessExecutionException(
+                    errCode,
+                    io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                            "Explanation search failed", root),
+                    errDetails,
+                    false,
+                    root);
         }
     }
 
@@ -1619,9 +1632,34 @@ final class HeadlessSessionWorkspace {
         }
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
         if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-            throw failure("policy_invalid",
-                    "Headless session workspace requires a valid project policy at '" + policyPath + "'.",
-                    false);
+            List<Map<String, Object>> errorItems = new ArrayList<>();
+            List<String> summaryParts = new ArrayList<>();
+            for (var issue : policy.issues()) {
+                if ("error".equals(issue.severity())) {
+                    if (summaryParts.size() < 3) {
+                        String loc = issue.path() == null || issue.path().isBlank()
+                                ? "" : " (" + issue.path() + ")";
+                        summaryParts.add(issue.code() + loc + ": " + issue.message());
+                    }
+                    if (errorItems.size() < 10) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("code", issue.code());
+                        if (issue.path() != null) {
+                            row.put("path", issue.path());
+                        }
+                        row.put("message", issue.message());
+                        errorItems.add(row);
+                    }
+                }
+            }
+            String baseMsg = "Headless session workspace requires a valid project policy at '" + policyPath + "'.";
+            String fullMsg = summaryParts.isEmpty()
+                    ? baseMsg
+                    : baseMsg + " Issues: " + String.join("; ", summaryParts);
+            Map<String, Object> details = errorItems.isEmpty()
+                    ? Map.of()
+                    : Map.of("policy_errors", errorItems);
+            throw new HeadlessExecutionException("policy_invalid", fullMsg, details, false, null);
         }
         this.loadedPolicy = policy;
         this.projectRoot = policy.projectRoot().toRealPath();
@@ -1637,12 +1675,16 @@ final class HeadlessSessionWorkspace {
             throw failure("load_failed",
                     "Could not initialize headless session workspace: " + e.getMessage(), false);
         } catch (IOException e) {
-            String detail = e.getMessage();
-            throw failure("workspace_capture_failed",
-                    detail == null || detail.isBlank()
-                            ? "Could not capture headless ontology workspace."
-                            : detail,
-                    false);
+            String raw = e.getMessage();
+            String safeDetail = raw == null || raw.isBlank()
+                    ? e.getClass().getSimpleName()
+                    : raw.replace(projectRoot.toString(), ".");
+            throw new HeadlessExecutionException(
+                    "workspace_capture_failed",
+                    "Could not capture offline workspace: " + safeDetail,
+                    Map.of("hint", "Verify root_ontology IRI and local catalog-v001.xml mappings for all owl:imports."),
+                    false,
+                    e);
         }
     }
 

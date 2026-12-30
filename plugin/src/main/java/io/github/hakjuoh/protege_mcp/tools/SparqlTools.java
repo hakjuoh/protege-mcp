@@ -107,13 +107,13 @@ public final class SparqlTools {
                 long v = cache.version();
                 Snapshot snap = snapshot(mm, inferred);
                 byte[] turtle = toTurtleBytes(snap.ontology());
-                return cache.store(inferred, v, turtle, snap.prefixes(), snap.note());
+                return cache.store(inferred, v, turtle, snap.namedGraphs(), snap.prefixes(), snap.note());
             }, remaining);
         }
         long evalTimeout = remainingBudgetMs(deadline);
         if (hasQueries) {
-            List<Map<String, Object>> results = executeTurtleBatch(
-                    entry.turtle, entry.prefixes, batchQueries, limit, evalTimeout);
+            List<Map<String, Object>> results = executeDatasetBatch(
+                    entry.turtle, entry.namedGraphs, entry.prefixes, batchQueries, limit, evalTimeout);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("query_count", results.size());
             out.put("results", results);
@@ -123,7 +123,7 @@ public final class SparqlTools {
             return out;
         }
         Map<String, Object> result =
-                executeTurtle(entry.turtle, entry.prefixes, singleQuery, limit, evalTimeout);
+                executeDataset(entry.turtle, entry.namedGraphs, entry.prefixes, singleQuery, limit, evalTimeout);
         if (entry.note != null) {
             result.put("note", entry.note);
         }
@@ -144,8 +144,12 @@ public final class SparqlTools {
         return Tools.ok(queryResult(ctx, a));
     }
 
-    /** The imports-closure RDF snapshot, the prefixes to expose to queries, and an optional note. */
-    record Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note) {
+    /** The imports-closure RDF snapshot, per-ontology named graphs, exposed prefixes, and an optional note. */
+    record Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note,
+            Map<String, byte[]> namedGraphs) {
+        Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note) {
+            this(ontology, prefixes, note, Map.of());
+        }
     }
 
     /**
@@ -179,7 +183,8 @@ public final class SparqlTools {
         try {
             RdfQueryService.Snapshot snapshot = RdfQueryService.snapshot(
                     activeId, closure, prefixes, reasoner, includeInferred);
-            return new Snapshot(snapshot.ontology(), snapshot.prefixes(), snapshot.note());
+            return new Snapshot(snapshot.ontology(), snapshot.prefixes(), snapshot.note(),
+                    snapshot.namedGraphTurtles());
         } catch (RdfQueryService.QueryException error) {
             throw new ToolArgException(error.getMessage());
         }
@@ -298,8 +303,13 @@ public final class SparqlTools {
      */
     static Map<String, Object> executeTurtle(byte[] turtle, Map<String, String> prefixes,
             String query, int limit, long timeoutMs) {
+        return executeDataset(turtle, Map.of(), prefixes, query, limit, timeoutMs);
+    }
+
+    static Map<String, Object> executeDataset(byte[] turtle, Map<String, byte[]> namedGraphs,
+            Map<String, String> prefixes, String query, int limit, long timeoutMs) {
         try {
-            return RdfQueryService.executeTurtle(turtle, prefixes, query, limit, timeoutMs);
+            return RdfQueryService.executeDataset(turtle, namedGraphs, prefixes, query, limit, timeoutMs);
         } catch (RdfQueryService.QueryException error) {
             throw new ToolArgException(error.getMessage());
         }
@@ -307,8 +317,13 @@ public final class SparqlTools {
 
     static List<Map<String, Object>> executeTurtleBatch(byte[] turtle, Map<String, String> prefixes,
             List<String> queries, int limit, long timeoutMs) {
+        return executeDatasetBatch(turtle, Map.of(), prefixes, queries, limit, timeoutMs);
+    }
+
+    static List<Map<String, Object>> executeDatasetBatch(byte[] turtle, Map<String, byte[]> namedGraphs,
+            Map<String, String> prefixes, List<String> queries, int limit, long timeoutMs) {
         try {
-            return RdfQueryService.executeTurtleBatch(turtle, prefixes, queries, limit, timeoutMs);
+            return RdfQueryService.executeDatasetBatch(turtle, namedGraphs, prefixes, queries, limit, timeoutMs);
         } catch (RdfQueryService.QueryException error) {
             throw new ToolArgException(error.getMessage());
         }

@@ -67,7 +67,8 @@ final class HeadlessReasoningAndBridgeHandler {
     }
 
     static Map<String, Object> validateFolAlignment(
-            HeadlessSessionWorkspace session, Map<String, Object> args) throws IOException {
+            HeadlessSessionWorkspace session, OWLReasonerFactory reasonerFactory,
+            Map<String, Object> args) throws IOException {
         String entityRef = optText(args, "entity");
         String folText = optText(args, "fol_text");
         String annProp = optText(args, "annotation_property");
@@ -106,7 +107,7 @@ final class HeadlessReasoningAndBridgeHandler {
                 targets.add(new FolAlignmentService.BatchTarget(
                         entity, itemFol, itemAnnProp != null ? itemAnnProp : annProp));
             }
-            return FolAlignmentService.validateExplicitBatch(active, targets);
+            return FolAlignmentService.validateExplicitBatch(active, targets, reasonerFactory, 10_000L);
         }
         if (hasEntity) {
             OWLEntity entity = resolveAnyEntity(active, closure, entityRef);
@@ -116,13 +117,15 @@ final class HeadlessReasoningAndBridgeHandler {
             }
             Map<String, Object> res = new LinkedHashMap<>();
             res.put("mode", "single");
-            res.putAll(FolAlignmentService.validateSingle(active, entity, folText, annProp));
+            res.putAll(FolAlignmentService.validateSingle(active, entity, folText, annProp,
+                    reasonerFactory, 10_000L));
             return res;
         }
         if (hasFolText) {
             throw failure("invalid_request", "'fol_text' requires 'entity'.");
         }
-        return FolAlignmentService.validateBatch(active, includeImports, annProp, limit);
+        return FolAlignmentService.validateBatch(active, includeImports, annProp, limit,
+                reasonerFactory, 10_000L);
     }
 
     static Map<String, Object> diagnoseMissingInference(
@@ -532,6 +535,19 @@ final class HeadlessReasoningAndBridgeHandler {
             Throwable cause = e.getCause();
             if (cause instanceof HeadlessExecutionException typed) {
                 throw typed;
+            }
+            Throwable root = cause == null ? e : cause;
+            Map<String, Object> dtDetails = io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(root);
+            if (!dtDetails.isEmpty()) {
+                Map<String, Object> combined = new LinkedHashMap<>(dtDetails);
+                combined.put("effects_prevented", true);
+                throw new HeadlessExecutionException(
+                        "unsupported_datatype",
+                        io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                                opName + " failed", root),
+                        combined,
+                        false,
+                        root);
             }
             if (cause instanceof IllegalArgumentException invalid) {
                 throw failure("invalid_request", invalid.getMessage());

@@ -200,9 +200,13 @@ public final class HeadlessQcStageService {
                     querySnapshot, materializeInferences, "classification was interrupted");
         } catch (ExecutionException failed) {
             Throwable cause = failed.getCause() == null ? failed : failed.getCause();
-            String reason = "classification failed: " + message(cause);
-            return unavailable(QcStageExecution.error("reasoner", reason,
-                            Map.of("reasoner", name, "error", message(cause))),
+            String reason = io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                    "classification failed", cause);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("reasoner", name);
+            details.put("error", message(cause));
+            details.putAll(io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(cause));
+            return unavailable(QcStageExecution.error("reasoner", reason, details),
                     querySnapshot, materializeInferences, reason);
         }
     }
@@ -266,9 +270,13 @@ public final class HeadlessQcStageService {
             }
             return new ReasoningOutcome(execution, completed);
         } catch (RuntimeException error) {
-            String failure = "classification failed: " + message(error);
-            return unavailable(QcStageExecution.error("reasoner", failure,
-                            Map.of("reasoner", name, "error", message(error))),
+            String failure = io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                    "classification failed", error);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("reasoner", name);
+            details.put("error", message(error));
+            details.putAll(io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(error));
+            return unavailable(QcStageExecution.error("reasoner", failure, details),
                     querySnapshot, materializeInferences, failure);
         } finally {
             if (reasoner != null && running.compareAndSet(reasoner, null)) {

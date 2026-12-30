@@ -209,7 +209,7 @@ Lists the unsatisfiable classes (those the reasoner has found equivalent to `owl
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `classify_root_causes` | boolean | no | `false` | Partition unsatisfiable classes into `root_unsatisfiable` vs `derived_unsatisfiable` with causal `dependency_edges[]` (tracing `SubClassOf`, `EquivalentClasses` conjuncts, nested `ObjectIntersectionOf`, `someValuesFrom`, and `domain`/`range` propagation). |
+| `classify_root_causes` | boolean | no | `false` | Partition unsatisfiable classes into `root_unsatisfiable` vs `derived_unsatisfiable` with causal `dependency_edges[]`, using justification-based dominance (Kalyanpur/Horridge definition) when a reasoner factory is available within budget, or an SCC-aware structural dependency graph (handling `SubClassOf`, `EquivalentClasses` cycles, nested intersections, `someValuesFrom`/`allValuesFrom`, GCIs, and sub-property `domain`/`range` inheritance) as fallback. |
 
 **Returns**
 
@@ -217,7 +217,7 @@ Lists the unsatisfiable classes (those the reasoner has found equivalent to `owl
 - `items`: array of entities, each `{iri, display, type}`, sorted by display name.
 - `truncated`: integer — number omitted; present only if the list was capped (this tool passes no limit, so effectively absent).
 - `coherent`: boolean — `true` when there are no unsatisfiable classes.
-- `root_cause_analysis`: object — present when `classify_root_causes=true` and unsatisfiable classes exist: `{root_unsatisfiable, derived_unsatisfiable, dependency_edges}`.
+- `root_cause_analysis`: object — present when `classify_root_causes=true` and unsatisfiable classes exist: `{root_unsatisfiable, derived_unsatisfiable, dependency_edges, method, root_cycles?, fallback_reason?}`.
 
 If no reasoner is selected, or it has not produced results yet, the tool returns an error object `{error}`. Over an **inconsistent** ontology it returns a pointed error directing to `explain_inconsistency` (an inconsistent ontology entails everything, and reasoners refuse such queries).
 
@@ -318,8 +318,9 @@ Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 - `entailed`: boolean — whether the baseline closure already entails the axiom.
 - `baseline_consistent`: boolean — whether the baseline closure is consistent.
 - `counter_model_exists`: boolean — whether a counter-model witness is satisfiable.
+- `counter_model_witness`: object (present when `counter_model_exists=true`) — isolated counter-model witness `{witness_kind, failing_direction?, individual?, witness_condition, negated_target?, entailed_types[]}`.
 - `static_diagnosis`: object — structural missing-entailment diagnostics (`diagnosed`, `lacks_equivalent_definition`, `owa_blockers`, `missing_conjuncts`, `property_gaps`, etc.).
-- `abduction_candidates`: array — ranked candidate repairs `{kind, added_axioms, axiom_count, achieves_entailment, preserves_consistency, new_unsatisfiable_classes, additional_inferred_superclasses_count}`.
+- `abduction_candidates`: array — ranked candidate repairs (covering equivalent-class upgrades, missing conjuncts, existential filler subsumption, related individual typing, property domain/range/inverse/sub-property/symmetry/transitivity/chains, and ancestor/direct disjointness) `{kind, added_axioms, axiom_count, achieves_entailment, preserves_consistency, new_unsatisfiable_classes, additional_inferred_superclasses_count}`.
 - `tested_candidates`: integer — count of evaluated candidates.
 - `truncated`: boolean — whether candidate generation exceeded `max_candidates` or `timeout_ms`.
 - `timed_out`: boolean — whether abduction reached its internal timeout budget and returned partial results.
@@ -345,8 +346,8 @@ The full axiom schema (see [Axiom types](axiom-types.html)), plus the explanatio
 | `include_justifications` | boolean | no | `true` | When `false`, perform a fast entailment check (`{axiom, entailed}` + optional `missing_entailment_diagnosis`) without computing minimal justifications. |
 | `max` | integer | no | `3` | Maximum number of justifications to compute (`0` = all). Used only for the justification path. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms for the explanation search. |
-| `include_derivation_steps` | boolean | no | `false` | Attach a dependency-ordered causal derivation chain (`derivation_steps[]`) with structured `role` tags (`premise`, `subclass_chain`, `equivalence_unfolding`, `domain_range_inference`, `existential_propagation`, `property_chain`, `disjointness_clash`, `assertion`). |
-| `include_repair_candidates` | boolean | no | `false` | Compute bounded minimal hitting-set repair plans (`plan_size <= 3`, top 10 plans) across all returned justifications, ranked with owned active-ontology axioms first and lowest `blast_radius` first. |
+| `include_derivation_steps` | boolean | no | `false` | Attach a dependency-ordered causal derivation chain (`derivation_steps[]`) with structured `role` tags, `premise_steps[]`, `inference_rule`, and `derived_conclusion` where OWL structural inference rules apply. |
+| `include_repair_candidates` | boolean | no | `false` | Compute Reiter HS-Tree minimal hitting-set repair plans (top 10 minimum-cardinality plans across arbitrary justification counts, reporting `minimal_hitting_set` and `search_complete`) ranked with owned active-ontology axioms first and lowest `blast_radius` first. |
 | `diagnose_missing` | boolean | no | `false` | When `entailed=false`, attach `missing_entailment_diagnosis`. |
 
 **Returns**
@@ -357,9 +358,9 @@ For an explainable `axiom_type` (justification path):
 - `entailed`: boolean — `true` when at least one justification was found.
 - `justification_count`: integer — number of justifications returned.
 - `justifications`: array of rows, each `{size, axioms}` where `axioms` is an array of `{axiom_type, rendering}` sorted by rendering.
-- `derivation_steps`: optional dependency-ordered causal chain when `include_derivation_steps=true`.
-- `repair_candidates`: optional ranked minimal hitting-set plans (`{axioms[], plan_size, justifications_covered, owned_axioms_only, blast_radius}`) when `include_repair_candidates=true`.
-- `missing_entailment_diagnosis`: optional AST missing-entailment diagnostics when `diagnose_missing=true` and `entailed=false`.
+- `derivation_steps`: optional dependency-ordered causal chain (`{step, role, axiom_type, manchester, semi_formal?, premise_steps[], inference_rule?, derived_conclusion?}`) when `include_derivation_steps=true`.
+- `repair_candidates`: optional ranked Reiter HS-Tree minimal hitting-set plans (`{axioms[], plan_size, justifications_covered, minimal_hitting_set, search_complete, owned_axioms_only, blast_radius}`) when `include_repair_candidates=true`.
+- `missing_entailment_diagnosis`: optional structural missing-entailment diagnostics when `diagnose_missing=true` and `entailed=false`.
 
 For any other `axiom_type` (structural-context fallback):
 
@@ -403,8 +404,8 @@ Explains WHY the ontology is INCONSISTENT: finds a set of asserted logical axiom
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `timeout_ms` | integer | no | `60000` | Time budget in ms for the whole search. On expiry the current still-inconsistent axiom set is returned with `minimal=false`. |
-| `include_derivation_steps` | boolean | no | `false` | Include dependency-ordered causal derivation steps over the inconsistent axiom set. |
-| `include_repair_candidates` | boolean | no | `false` | Include minimal hitting-set repair plans (`plan_size <= 3`, ranked by owned axioms and lowest `blast_radius`). |
+| `include_derivation_steps` | boolean | no | `false` | Include dependency-ordered causal derivation steps (`premise_steps[]`, `inference_rule`, `derived_conclusion`) over the inconsistent axiom set. |
+| `include_repair_candidates` | boolean | no | `false` | Include Reiter HS-Tree minimal hitting-set repair plans ranked by owned axioms and lowest `blast_radius`. |
 
 **Returns**
 

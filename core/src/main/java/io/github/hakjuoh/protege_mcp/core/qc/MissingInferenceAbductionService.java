@@ -17,7 +17,9 @@ import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
+import org.semanticweb.owlapi.model.OWLIndividual;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
@@ -83,6 +85,7 @@ public final class MissingInferenceAbductionService {
         Set<String> baselineUnsat = new TreeSet<>();
         Set<OWLClass> baselineSubSuperclasses = Set.of();
         boolean counterModelExists = false;
+        Map<String, Object> counterModelWitness = null;
 
         try {
             OWLOntology baselineClone = cloneClosure(active);
@@ -100,7 +103,12 @@ public final class MissingInferenceAbductionService {
                             .getFlattened();
                 }
                 if (!entailed) {
-                    counterModelExists = proveCounterModel(active, targetAxiom, reasonerFactory, baseline);
+                    long witnessTimeout = Math.max(200L, Math.min(5_000L, softDeadline.remainingMillis() / 3));
+                    CounterModelWitnessExtractor.CounterModelResult cm =
+                            CounterModelWitnessExtractor.extract(
+                                    active, closure, targetAxiom, reasonerFactory, baseline, witnessTimeout);
+                    counterModelExists = cm.exists();
+                    counterModelWitness = cm.witness();
                 }
             }
         } finally {
@@ -110,6 +118,9 @@ public final class MissingInferenceAbductionService {
         out.put("entailed", entailed);
         out.put("baseline_consistent", baselineConsistent);
         out.put("counter_model_exists", counterModelExists);
+        if (counterModelWitness != null) {
+            out.put("counter_model_witness", counterModelWitness);
+        }
 
         if (entailed || !baselineConsistent) {
             out.put("static_diagnosis", Map.of("diagnosed", false));
@@ -173,52 +184,19 @@ public final class MissingInferenceAbductionService {
                 && ((List<?>) m.get("new_unsatisfiable_classes")).isEmpty();
     }
 
-    private static boolean proveCounterModel(OWLOntology active, OWLAxiom targetAxiom,
-            OWLReasonerFactory reasonerFactory, OWLReasoner baseline) {
-        OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
-        if (targetAxiom instanceof OWLSubClassOfAxiom sc) {
-            OWLClassExpression witness = df.getOWLObjectIntersectionOf(
-                    sc.getSubClass(), df.getOWLObjectComplementOf(sc.getSuperClass()));
-            return baseline.isSatisfiable(witness);
-        }
-        if (targetAxiom instanceof OWLClassAssertionAxiom ca) {
-            TrackingReasonerFactory tracking = new TrackingReasonerFactory(
-                reasonerFactory, () -> new IllegalStateException("Abduction cancelled"));
-            try {
-                OWLOntology probe = cloneClosure(active);
-                OWLDataFactory probeDf = probe.getOWLOntologyManager().getOWLDataFactory();
-                probe.getOWLOntologyManager().applyChange(new AddAxiom(probe,
-                        probeDf.getOWLClassAssertionAxiom(
-                                probeDf.getOWLObjectComplementOf(ca.getClassExpression()),
-                                ca.getIndividual())));
-                OWLReasoner r = tracking.createNonBufferingReasoner(probe);
-                return r.isConsistent();
-            } finally {
-                tracking.disposeAll();
-            }
-        }
-        if (targetAxiom instanceof OWLEquivalentClassesAxiom eq) {
-            List<OWLClassExpression> exprs = eq.getClassExpressionsAsList();
-            if (exprs.size() >= 2) {
-                OWLClassExpression a = exprs.get(0);
-                OWLClassExpression b = exprs.get(1);
-                return !baseline.isEntailed(df.getOWLSubClassOfAxiom(a, b))
-                        || !baseline.isEntailed(df.getOWLSubClassOfAxiom(b, a));
-            }
-        }
-        return true;
-    }
-
     private static List<CandidateSpec> generateCandidates(OWLOntology active, Set<OWLOntology> closure,
             OWLAxiom targetAxiom) {
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         List<CandidateSpec> raw = new ArrayList<>();
 
-        if (targetAxiom instanceof OWLSubClassOfAxiom sc
-                && !sc.getSubClass().isAnonymous() && !sc.getSuperClass().isAnonymous()) {
+        if (targetAxiom instanceof OWLSubClassOfAxiom sc && !sc.getSubClass().isAnonymous()) {
             OWLClass sub = sc.getSubClass().asOWLClass();
-            OWLClass sup = sc.getSuperClass().asOWLClass();
-            collectInclusionCandidates(active, sub, sup, null, closure, df, raw);
+            if (!sc.getSuperClass().isAnonymous()) {
+                OWLClass sup = sc.getSuperClass().asOWLClass();
+                collectInclusionCandidates(active, sub, sup, null, closure, df, raw);
+            } else {
+                collectAnonymousSuperCandidates(active, sub, sc.getSuperClass(), closure, df, raw);
+            }
         } else if (targetAxiom instanceof OWLClassAssertionAxiom ca
                 && !ca.getClassExpression().isAnonymous() && ca.getIndividual().isNamed()) {
             OWLClass sup = ca.getClassExpression().asOWLClass();
@@ -233,6 +211,21 @@ public final class MissingInferenceAbductionService {
                 raw.add(new CandidateSpec("add_missing_direction", List.of(df.getOWLSubClassOfAxiom(a, b))));
                 raw.add(new CandidateSpec("add_missing_direction", List.of(df.getOWLSubClassOfAxiom(b, a))));
                 collectInclusionCandidates(active, a, b, null, closure, df, raw);
+            }
+        } else if (targetAxiom instanceof OWLObjectPropertyAssertionAxiom opa
+                && !opa.getProperty().isAnonymous()
+                && opa.getSubject().isNamed() && opa.getObject().isNamed()) {
+            collectPropertyAssertionCandidates(active, closure, df,
+                    opa.getProperty().asOWLObjectProperty(),
+                    opa.getSubject().asOWLNamedIndividual(),
+                    opa.getObject().asOWLNamedIndividual(), raw);
+        } else if (targetAxiom instanceof OWLDisjointClassesAxiom disj) {
+            List<OWLClass> named = disj.getClassExpressionsAsList().stream()
+                    .filter(e -> !e.isAnonymous())
+                    .map(OWLClassExpression::asOWLClass)
+                    .toList();
+            if (named.size() >= 2) {
+                collectDisjointnessCandidates(active, closure, df, named.get(0), named.get(1), raw);
             }
         }
 
@@ -322,7 +315,7 @@ public final class MissingInferenceAbductionService {
                     continue;
                 }
                 OWLObjectProperty srcP = subProp.asOWLObjectProperty();
-                if (isOwnedProperty(active, closure, srcP)
+                if (isOwnedEntity(active, closure, srcP)
                         && !EntitySearcher.getDomains(srcP, closure).contains(sup)) {
                     out.add(new CandidateSpec("add_property_domain",
                             List.of(df.getOWLObjectPropertyDomainAxiom(srcP, sup))));
@@ -340,7 +333,16 @@ public final class MissingInferenceAbductionService {
                         continue;
                     }
                     OWLObjectProperty srcP = subProp.asOWLObjectProperty();
-                    if (!srcP.equals(targetP) && isOwnedProperty(active, closure, srcP)
+                    if (srcP.equals(targetP)
+                            && !subEx.getFiller().isAnonymous()
+                            && !supEx.getFiller().isAnonymous()) {
+                        OWLClass srcFiller = subEx.getFiller().asOWLClass();
+                        OWLClass tgtFiller = supEx.getFiller().asOWLClass();
+                        if (!srcFiller.equals(tgtFiller) && isOwnedEntity(active, closure, srcFiller)) {
+                            out.add(new CandidateSpec("add_filler_subsumption",
+                                    List.of(df.getOWLSubClassOfAxiom(srcFiller, tgtFiller))));
+                        }
+                    } else if (!srcP.equals(targetP) && isOwnedEntity(active, closure, srcP)
                             && EntitySearcher.getInverses(srcP, closure).isEmpty()) {
                         out.add(new CandidateSpec("add_inverse_property",
                                 List.of(df.getOWLInverseObjectPropertiesAxiom(srcP, targetP))));
@@ -350,22 +352,37 @@ public final class MissingInferenceAbductionService {
                 }
             }
         } else if (ind != null) {
+            List<OWLObjectSomeValuesFrom> supExistentials = collectExistentials(sup, closure);
             for (OWLOntology ont : closure) {
                 for (OWLObjectPropertyAssertionAxiom opa : ont.getObjectPropertyAssertionAxioms(ind)) {
                     if (opa.getProperty().isAnonymous()) {
                         continue;
                     }
                     OWLObjectProperty p = opa.getProperty().asOWLObjectProperty();
-                    if (isOwnedProperty(active, closure, p)
+                    if (isOwnedEntity(active, closure, p)
                             && !EntitySearcher.getDomains(p, closure).contains(sup)) {
                         out.add(new CandidateSpec("add_property_domain",
                                 List.of(df.getOWLObjectPropertyDomainAxiom(p, sup))));
+                    }
+                    if (opa.getObject().isNamed()) {
+                        OWLNamedIndividual targetObj = opa.getObject().asOWLNamedIndividual();
+                        for (OWLObjectSomeValuesFrom supEx : supExistentials) {
+                            if (!supEx.getProperty().isAnonymous()
+                                    && supEx.getProperty().asOWLObjectProperty().equals(p)
+                                    && !supEx.getFiller().isAnonymous()) {
+                                OWLClass fillerCls = supEx.getFiller().asOWLClass();
+                                if (!EntitySearcher.getTypes(targetObj, closure).contains(fillerCls)) {
+                                    out.add(new CandidateSpec("add_related_individual_type",
+                                            List.of(df.getOWLClassAssertionAxiom(fillerCls, targetObj))));
+                                }
+                            }
+                        }
                     }
                 }
                 for (OWLObjectPropertyAssertionAxiom opa : ont.getAxioms(AxiomType.OBJECT_PROPERTY_ASSERTION)) {
                     if (opa.getObject().equals(ind) && !opa.getProperty().isAnonymous()) {
                         OWLObjectProperty p = opa.getProperty().asOWLObjectProperty();
-                        if (isOwnedProperty(active, closure, p)
+                        if (isOwnedEntity(active, closure, p)
                                 && !EntitySearcher.getRanges(p, closure).contains(sup)) {
                             out.add(new CandidateSpec("add_property_range",
                                     List.of(df.getOWLObjectPropertyRangeAxiom(p, sup))));
@@ -376,13 +393,127 @@ public final class MissingInferenceAbductionService {
         }
     }
 
-    private static boolean isOwnedProperty(OWLOntology active, Set<OWLOntology> closure,
-            OWLObjectProperty prop) {
-        if (prop.isBuiltIn()) {
+    private static void collectAnonymousSuperCandidates(OWLOntology active, OWLClass sub,
+            OWLClassExpression targetSuper, Set<OWLOntology> closure, OWLDataFactory df,
+            List<CandidateSpec> out) {
+        List<OWLObjectSomeValuesFrom> subExistentials = collectExistentials(sub, closure);
+        for (OWLClassExpression conj : targetSuper.asConjunctSet()) {
+            if (conj instanceof OWLObjectSomeValuesFrom targetEx && !targetEx.getProperty().isAnonymous()) {
+                OWLObjectProperty targetP = targetEx.getProperty().asOWLObjectProperty();
+                for (OWLObjectSomeValuesFrom subEx : subExistentials) {
+                    if (subEx.getProperty().isAnonymous()) continue;
+                    OWLObjectProperty srcP = subEx.getProperty().asOWLObjectProperty();
+                    if (srcP.equals(targetP) && !subEx.getFiller().isAnonymous()
+                            && !targetEx.getFiller().isAnonymous()) {
+                        OWLClass srcFiller = subEx.getFiller().asOWLClass();
+                        OWLClass tgtFiller = targetEx.getFiller().asOWLClass();
+                        if (!srcFiller.equals(tgtFiller) && isOwnedEntity(active, closure, srcFiller)) {
+                            out.add(new CandidateSpec("add_filler_subsumption",
+                                    List.of(df.getOWLSubClassOfAxiom(srcFiller, tgtFiller))));
+                        }
+                    } else if (!srcP.equals(targetP) && isOwnedEntity(active, closure, srcP)) {
+                        out.add(new CandidateSpec("add_sub_property",
+                                List.of(df.getOWLSubObjectPropertyOfAxiom(srcP, targetP))));
+                        out.add(new CandidateSpec("add_inverse_property",
+                                List.of(df.getOWLInverseObjectPropertiesAxiom(srcP, targetP))));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void collectPropertyAssertionCandidates(OWLOntology active,
+            Set<OWLOntology> closure, OWLDataFactory df, OWLObjectProperty targetProp,
+            OWLNamedIndividual subj, OWLNamedIndividual obj, List<CandidateSpec> out) {
+        List<OWLObjectPropertyAssertionAxiom> fromSubj = new ArrayList<>();
+        List<OWLObjectPropertyAssertionAxiom> toObj = new ArrayList<>();
+        List<OWLObjectPropertyAssertionAxiom> fromObjToSubj = new ArrayList<>();
+        for (OWLOntology ont : closure) {
+            for (OWLObjectPropertyAssertionAxiom opa : ont.getAxioms(AxiomType.OBJECT_PROPERTY_ASSERTION)) {
+                if (opa.getProperty().isAnonymous()) continue;
+                if (opa.getSubject().equals(subj)) {
+                    fromSubj.add(opa);
+                }
+                if (opa.getObject().equals(obj)) {
+                    toObj.add(opa);
+                }
+                if (opa.getSubject().equals(obj) && opa.getObject().equals(subj)) {
+                    fromObjToSubj.add(opa);
+                }
+            }
+        }
+        boolean targetOwned = isOwnedEntity(active, closure, targetProp);
+        for (OWLObjectPropertyAssertionAxiom rev : fromObjToSubj) {
+            OWLObjectProperty q = rev.getProperty().asOWLObjectProperty();
+            if (q.equals(targetProp) && targetOwned) {
+                out.add(new CandidateSpec("add_symmetric_property",
+                        List.of(df.getOWLSymmetricObjectPropertyAxiom(targetProp))));
+            } else if (!q.equals(targetProp) && (targetOwned || isOwnedEntity(active, closure, q))) {
+                out.add(new CandidateSpec("add_inverse_property",
+                        List.of(df.getOWLInverseObjectPropertiesAxiom(q, targetProp))));
+            }
+        }
+        for (OWLObjectPropertyAssertionAxiom direct : fromSubj) {
+            if (direct.getObject().equals(obj)) {
+                OWLObjectProperty q = direct.getProperty().asOWLObjectProperty();
+                if (!q.equals(targetProp) && isOwnedEntity(active, closure, q)) {
+                    out.add(new CandidateSpec("add_sub_property",
+                            List.of(df.getOWLSubObjectPropertyOfAxiom(q, targetProp))));
+                }
+            }
+        }
+        if (targetOwned) {
+            for (OWLObjectPropertyAssertionAxiom first : fromSubj) {
+                OWLIndividual mid = first.getObject();
+                OWLObjectProperty q1 = first.getProperty().asOWLObjectProperty();
+                for (OWLObjectPropertyAssertionAxiom second : toObj) {
+                    if (!second.getSubject().equals(mid)) continue;
+                    OWLObjectProperty q2 = second.getProperty().asOWLObjectProperty();
+                    if (q1.equals(targetProp) && q2.equals(targetProp)) {
+                        out.add(new CandidateSpec("add_transitive_property",
+                                List.of(df.getOWLTransitiveObjectPropertyAxiom(targetProp))));
+                    } else {
+                        out.add(new CandidateSpec("add_property_chain",
+                                List.of(df.getOWLSubPropertyChainOfAxiom(List.of(q1, q2), targetProp))));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void collectDisjointnessCandidates(OWLOntology active, Set<OWLOntology> closure,
+            OWLDataFactory df, OWLClass a, OWLClass b, List<CandidateSpec> out) {
+        Set<OWLClass> parentsA = new LinkedHashSet<>();
+        Set<OWLClass> parentsB = new LinkedHashSet<>();
+        for (OWLClassExpression e : EntitySearcher.getSuperClasses(a, closure)) {
+            if (!e.isAnonymous() && !e.isOWLThing()) parentsA.add(e.asOWLClass());
+        }
+        for (OWLClassExpression e : EntitySearcher.getSuperClasses(b, closure)) {
+            if (!e.isAnonymous() && !e.isOWLThing()) parentsB.add(e.asOWLClass());
+        }
+        for (OWLClass pa : parentsA) {
+            if (parentsB.contains(pa)) continue;
+            for (OWLClass pb : parentsB) {
+                if (parentsA.contains(pb) || pa.equals(pb)) continue;
+                if (isOwnedEntity(active, closure, pa) && isOwnedEntity(active, closure, pb)) {
+                    out.add(new CandidateSpec("add_ancestor_disjointness",
+                            List.of(df.getOWLDisjointClassesAxiom(pa, pb))));
+                }
+            }
+        }
+        if (isOwnedEntity(active, closure, a) && isOwnedEntity(active, closure, b)) {
+            out.add(new CandidateSpec("add_direct_disjointness",
+                    List.of(df.getOWLDisjointClassesAxiom(a, b))));
+        }
+    }
+
+    private static boolean isOwnedEntity(OWLOntology active, Set<OWLOntology> closure,
+            org.semanticweb.owlapi.model.OWLEntity entity) {
+        if (entity.isBuiltIn()) {
             return false;
         }
         for (OWLOntology ont : closure) {
-            if (!ont.equals(active) && ont.isDeclared(prop)) {
+            if (!ont.equals(active) && ont.isDeclared(entity)) {
                 return false;
             }
         }

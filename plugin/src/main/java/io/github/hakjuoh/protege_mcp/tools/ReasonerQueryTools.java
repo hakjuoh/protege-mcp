@@ -9,6 +9,7 @@ import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
+import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
 /** Classification and entailment query tools: unsatisfiable classes, inferred relations, DL queries. */
@@ -22,9 +23,41 @@ final class ReasonerQueryTools {
                 (ex, req) -> {
                     boolean classifyRootCauses = Tools.optBool(
                             Tools.args(req), "classify_root_causes", false);
-                    return ReasonerTools.guardInconsistency("get_unsatisfiable_classes",
-                            () -> ctx.access().compute(mm ->
-                                    Tools.ok(unsatisfiableClasses(mm, ReasonerTools.requireReasoner(mm), classifyRootCauses))));
+                    return ReasonerTools.guardInconsistency("get_unsatisfiable_classes", () -> {
+                        if (!classifyRootCauses) {
+                            return ctx.access().compute(mm ->
+                                    Tools.ok(unsatisfiableClasses(mm, ReasonerTools.requireReasoner(mm), false)));
+                        }
+                        Object[] snap = ctx.access().compute(mm -> {
+                            OWLReasoner r = ReasonerTools.requireReasoner(mm);
+                            Set<OWLClass> unsat = r.getUnsatisfiableClasses().getEntitiesMinusBottom();
+                            Map<String, Object> base = Tools.entityList(mm, unsat, Integer.MAX_VALUE);
+                            base.put("coherent", unsat.isEmpty());
+                            if (unsat.isEmpty()) {
+                                return new Object[] {base, null, null, null};
+                            }
+                            IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
+                            OWLOntology working = ReasonerExplanationTools.isolatedClosure(mm.getActiveOntology());
+                            return new Object[] {base, unsat, working, spec};
+                        });
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> result = (Map<String, Object>) snap[0];
+                        @SuppressWarnings("unchecked")
+                        Set<OWLClass> unsat = (Set<OWLClass>) snap[1];
+                        if (unsat == null || unsat.isEmpty()) {
+                            result.put("root_cause_analysis",
+                                    io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                                            .classifyRootCauses(null, Set.of()));
+                            return Tools.ok(result);
+                        }
+                        OWLOntology working = (OWLOntology) snap[2];
+                        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[3];
+                        result.put("root_cause_analysis",
+                                io.github.hakjuoh.protege_mcp.core.qc.ReasoningDebugDiagnostics
+                                        .classifyRootCauses(working, unsat,
+                                                spec == null ? null : spec.configuredFactory(), 15_000L));
+                        return Tools.ok(result);
+                    });
                 });
 
         tools.tool("get_inferred_relations",
@@ -60,6 +93,14 @@ final class ReasonerQueryTools {
                             }, timeout));
                 });
     }
+    private static IsolatedReasonerSpec captureReasonerSpecSafely(OWLModelManager mm) {
+        try {
+            return IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+        } catch (UnsupportedOperationException ignored) {
+            return null;
+        }
+    }
+
     static Map<String, Object> unsatisfiableClasses(OWLModelManager mm, OWLReasoner r) {
         return unsatisfiableClasses(mm, r, false);
     }

@@ -817,4 +817,83 @@ class RdfQueryServiceTest {
         Map<String, Object> res = RdfQueryService.execute(ont, dirty, "ASK { ?s ?p ?o }", 10, 5_000L);
         assertEquals("ASK", res.get("query_type"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void supportsNamedGraphsPerOntologyInferredGraphAndOfflineFromClauses() throws Exception {
+        var manager = OWLManager.createOWLOntologyManager();
+        var df = manager.getOWLDataFactory();
+        IRI importedIri = IRI.create("http://ex.org/upper");
+        IRI activeIri = IRI.create("http://ex.org/domain");
+
+        OWLOntology imported = manager.createOntology(importedIri);
+        OWLClass upperRoot = df.getOWLClass(IRI.create("http://ex.org/upper#UpperRoot"));
+        OWLClass upperMid = df.getOWLClass(IRI.create("http://ex.org/upper#UpperMid"));
+        manager.addAxiom(imported, df.getOWLDeclarationAxiom(upperRoot));
+        manager.addAxiom(imported, df.getOWLSubClassOfAxiom(upperMid, upperRoot));
+
+        OWLOntology active = manager.createOntology(activeIri);
+        OWLClass domainLeaf = df.getOWLClass(IRI.create("http://ex.org/domain#DomainLeaf"));
+        OWLClass definedAlias = df.getOWLClass(IRI.create("http://ex.org/domain#DefinedAlias"));
+        manager.addAxiom(active, df.getOWLSubClassOfAxiom(domainLeaf, upperMid));
+        manager.addAxiom(active, df.getOWLEquivalentClassesAxiom(definedAlias, upperMid));
+        manager.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                active, df.getOWLImportsDeclaration(importedIri)));
+
+        Map<String, String> prefixes = Map.of(
+                "owl", "http://www.w3.org/2002/07/owl#",
+                "rdfs", "http://www.w3.org/2000/01/rdf-schema#",
+                "dom", "http://ex.org/domain#",
+                "up", "http://ex.org/upper#");
+
+        // 1. Asserted snapshot: GRAPH separates active vs imported ontologies
+        RdfQueryService.Snapshot asserted = RdfQueryService.snapshot(
+                active.getOntologyID(), active.getImportsClosure(), prefixes, null, false);
+        assertTrue(asserted.namedGraphTurtles().containsKey(activeIri.toString()));
+        assertTrue(asserted.namedGraphTurtles().containsKey(importedIri.toString()));
+
+        Map<String, Object> inActive = RdfQueryService.executeDataset(
+                asserted.turtleBytes(), asserted.namedGraphTurtles(), prefixes,
+                "SELECT ?c WHERE { GRAPH <http://ex.org/domain> { ?c rdfs:subClassOf ?p } }",
+                50, 10_000L);
+        List<Map<String, Object>> activeBindings = (List<Map<String, Object>>) inActive.get("bindings");
+        assertEquals(1, activeBindings.size(), activeBindings::toString);
+        assertTrue(activeBindings.toString().contains("DomainLeaf"));
+
+        Map<String, Object> byGraphVar = RdfQueryService.executeDataset(
+                asserted.turtleBytes(), asserted.namedGraphTurtles(), prefixes,
+                "SELECT ?g ?c WHERE { GRAPH ?g { ?c rdfs:subClassOf ?p } } ORDER BY ?g",
+                50, 10_000L);
+        List<Map<String, Object>> gBindings = (List<Map<String, Object>>) byGraphVar.get("bindings");
+        assertEquals(2, gBindings.size(), gBindings::toString);
+
+        // 2. FROM / FROM NAMED resolve strictly offline (unknown remote URI yields 0 rows, no network I/O)
+        Map<String, Object> fromActive = RdfQueryService.executeDataset(
+                asserted.turtleBytes(), asserted.namedGraphTurtles(), prefixes,
+                "SELECT ?c FROM <http://ex.org/domain> WHERE { ?c rdfs:subClassOf ?p }",
+                50, 10_000L);
+        assertEquals(1, ((List<?>) fromActive.get("bindings")).size());
+
+        Map<String, Object> fromUnknownRemote = RdfQueryService.executeDataset(
+                asserted.turtleBytes(), asserted.namedGraphTurtles(), prefixes,
+                "SELECT ?s FROM <http://127.0.0.1:9/never-fetched.ttl> WHERE { ?s ?p ?o }",
+                50, 5_000L);
+        assertEquals(0, ((List<?>) fromUnknownRemote.get("bindings")).size());
+
+        // 3. Inferred snapshot exposes dedicated urn:protege-mcp:inferred named graph
+        OWLReasoner reasoner = new org.semanticweb.HermiT.ReasonerFactory().createReasoner(active);
+        try {
+            RdfQueryService.Snapshot inferred = RdfQueryService.snapshot(
+                    active.getOntologyID(), active.getImportsClosure(), prefixes, reasoner, true);
+            assertTrue(inferred.namedGraphTurtles().containsKey(RdfQueryService.INFERRED_GRAPH_IRI));
+            Map<String, Object> infOnly = RdfQueryService.executeDataset(
+                    inferred.turtleBytes(), inferred.namedGraphTurtles(), prefixes,
+                    "ASK { GRAPH <urn:protege-mcp:inferred> { dom:DomainLeaf rdfs:subClassOf dom:DefinedAlias } }",
+                    50, 10_000L);
+            assertEquals(true, infOnly.get("boolean"),
+                    "inferred subsumption under defined equivalent class must appear in urn:protege-mcp:inferred");
+        } finally {
+            reasoner.dispose();
+        }
+    }
 }

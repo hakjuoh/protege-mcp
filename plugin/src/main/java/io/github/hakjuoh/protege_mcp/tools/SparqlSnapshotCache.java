@@ -52,16 +52,23 @@ final class SparqlSnapshotCache {
     private OWLOntologyChangeListener changeListener;
     private OWLModelManagerListener modelListener;
 
-    /** An immutable cached snapshot: the model state stamp, the Turtle bytes, prefixes and optional note. */
+    /** An immutable cached snapshot: the model state stamp, Turtle bytes, per-ontology named graphs, prefixes and optional note. */
     static final class Entry {
         final long stamp;
         final byte[] turtle;
+        final Map<String, byte[]> namedGraphs;
         final Map<String, String> prefixes;
         final String note;
 
         Entry(long stamp, byte[] turtle, Map<String, String> prefixes, String note) {
+            this(stamp, turtle, Map.of(), prefixes, note);
+        }
+
+        Entry(long stamp, byte[] turtle, Map<String, byte[]> namedGraphs,
+                Map<String, String> prefixes, String note) {
             this.stamp = stamp;
             this.turtle = turtle;
+            this.namedGraphs = namedGraphs == null ? Map.of() : namedGraphs;
             this.prefixes = prefixes;
             this.note = note;
         }
@@ -95,7 +102,12 @@ final class SparqlSnapshotCache {
 
     /** Cache and return the snapshot for {@code inferred} at model-state {@code stamp}. */
     Entry store(boolean inferred, long stamp, byte[] turtle, Map<String, String> prefixes, String note) {
-        Entry e = new Entry(stamp, turtle, prefixes, note);
+        return store(inferred, stamp, turtle, Map.of(), prefixes, note);
+    }
+
+    Entry store(boolean inferred, long stamp, byte[] turtle, Map<String, byte[]> namedGraphs,
+            Map<String, String> prefixes, String note) {
+        Entry e = new Entry(stamp, turtle, namedGraphs, prefixes, note);
         if (inferred) {
             this.inferred = new SoftReference<>(e);
         } else {

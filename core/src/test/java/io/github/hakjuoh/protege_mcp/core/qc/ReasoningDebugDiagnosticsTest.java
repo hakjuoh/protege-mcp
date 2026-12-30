@@ -170,4 +170,92 @@ class ReasoningDebugDiagnosticsTest {
         assertEquals(200, capped.size(), "nearest_common_ancestors must stay within schema maxItems");
         assertEquals(true, wideDiag.get("nearest_common_ancestors_truncated"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void preservesMutuallyEquivalentRootUnsatCycleAndUsesJustificationClassificationWithHermit()
+            throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/scc#";
+        OWLOntology ont = mgr.createOntology(IRI.create("http://example.org/scc"));
+
+        OWLClass a = df.getOWLClass(IRI.create(ns + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(ns + "B"));
+        OWLClass root1 = df.getOWLClass(IRI.create(ns + "RootOne"));
+        OWLClass root2 = df.getOWLClass(IRI.create(ns + "RootTwo"));
+        OWLClass child = df.getOWLClass(IRI.create(ns + "ChildDerived"));
+
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(a, b));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(root1, a));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(root1, b));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(root1, root2));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(child, root2));
+
+        // Structural SCC mode: mutually equivalent root1 & root2 must both remain roots (never empty!)
+        Map<String, Object> structural = ReasoningDebugDiagnostics.classifyRootCauses(
+                ont, Set.of(root1, root2, child));
+        assertEquals("structural", structural.get("method"));
+        assertEquals(List.of(root1.getIRI().toString(), root2.getIRI().toString()),
+                structural.get("root_unsatisfiable"));
+        assertEquals(List.of(child.getIRI().toString()), structural.get("derived_unsatisfiable"));
+        assertTrue(structural.containsKey("root_cycles"));
+
+        // Justification-based mode with real HermiT reasoner
+        Map<String, Object> justified = ReasoningDebugDiagnostics.classifyRootCauses(
+                ont, Set.of(root1, root2, child),
+                new org.semanticweb.HermiT.ReasonerFactory(), 15_000L);
+        assertEquals("justification_based", justified.get("method"));
+        assertEquals(List.of(root1.getIRI().toString()), justified.get("root_unsatisfiable"));
+        List<String> derivedList = (List<String>) justified.get("derived_unsatisfiable");
+        assertTrue(derivedList.contains(root2.getIRI().toString()));
+        assertTrue(derivedList.contains(child.getIRI().toString()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void solvesSizeFourMinimalHittingSetAndBuildsCausalDerivationConclusions() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        String ns = "http://example.org/mhs#";
+        OWLOntology ont = mgr.createOntology(IRI.create("http://example.org/mhs"));
+
+        OWLClass z = df.getOWLClass(IRI.create(ns + "Zeta"));
+        OWLClass m = df.getOWLClass(IRI.create(ns + "Mid"));
+        OWLClass a = df.getOWLClass(IRI.create(ns + "Alpha"));
+        OWLClass x1 = df.getOWLClass(IRI.create(ns + "X1"));
+        OWLClass x2 = df.getOWLClass(IRI.create(ns + "X2"));
+        OWLClass x3 = df.getOWLClass(IRI.create(ns + "X3"));
+        OWLClass x4 = df.getOWLClass(IRI.create(ns + "X4"));
+
+        OWLAxiom s1 = df.getOWLSubClassOfAxiom(z, m);
+        OWLAxiom s2 = df.getOWLSubClassOfAxiom(m, a);
+        OWLAxiom j1 = df.getOWLSubClassOfAxiom(x1, a);
+        OWLAxiom j2 = df.getOWLSubClassOfAxiom(x2, a);
+        OWLAxiom j3 = df.getOWLSubClassOfAxiom(x3, a);
+        OWLAxiom j4 = df.getOWLSubClassOfAxiom(x4, a);
+        for (OWLAxiom ax : List.of(s1, s2, j1, j2, j3, j4)) {
+            mgr.addAxiom(ont, ax);
+        }
+
+        // 4 disjoint justifications require an exact size-4 minimal hitting set
+        List<Map<String, Object>> repairs = ReasoningDebugDiagnostics.proposeRepairCandidates(
+                List.of(Set.of(j1), Set.of(j2), Set.of(j3), Set.of(j4)), ont);
+        assertFalse(repairs.isEmpty());
+        Map<String, Object> best = repairs.get(0);
+        assertEquals(4, best.get("plan_size"));
+        assertEquals(4, best.get("justifications_covered"));
+        assertEquals(true, best.get("minimal_hitting_set"));
+        assertEquals(true, best.get("search_complete"));
+
+        // Causal derivation steps order Zeta -> Mid before Mid -> Alpha and emit derived_conclusion
+        List<Map<String, Object>> steps = ReasoningDebugDiagnostics.buildDerivationSteps(
+                Set.of(s2, s1), ont.getImportsClosure());
+        assertEquals(2, steps.size());
+        assertEquals(List.of(), steps.get(0).get("premise_steps"));
+        assertEquals(List.of(1), steps.get(1).get("premise_steps"));
+        assertEquals("subclass_transitivity", steps.get(1).get("inference_rule"));
+        assertTrue(String.valueOf(steps.get(1).get("derived_conclusion")).contains("Zeta"));
+        assertTrue(String.valueOf(steps.get(1).get("derived_conclusion")).contains("Alpha"));
+    }
 }

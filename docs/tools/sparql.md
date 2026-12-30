@@ -8,7 +8,7 @@ nav_order: 5
 # SPARQL
 {: .no_toc }
 
-Query the live ontology with SPARQL 1.1 through an embedded Apache Jena ARQ engine, and author those queries safely: discover the queryable vocabulary and validate a draft before running it. The active ontology's imports closure is snapshotted into a private throwaway model, so Protégé's live ontology is never mutated; only read query forms (SELECT/ASK/CONSTRUCT/DESCRIBE) are allowed, and SPARQL UPDATE and SERVICE are rejected (edits go through the write tools; no network access).
+Query the live ontology with read-only, offline SPARQL 1.1 through an embedded Apache Jena ARQ engine, and author those queries safely: discover the queryable vocabulary and validate a draft before running it. The active ontology's imports closure is snapshotted into a private throwaway dataset whose default graph is the closure union and whose named graphs correspond to each ontology IRI in the closure (plus `urn:protege-mcp:inferred` when `include_inferred=true`), so Protégé's live ontology is never mutated. Only read query forms (`SELECT`/`ASK`/`CONSTRUCT`/`DESCRIBE`, including `GRAPH`, property paths, aggregates, subqueries, and offline-local `FROM`/`FROM NAMED`) are allowed; SPARQL `UPDATE` and `SERVICE` are rejected (edits go through the write tools; no network access).
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -42,6 +42,7 @@ Discovers the queryable vocabulary for authoring a SPARQL query over the active 
 - `matched`: object (only when `keyword` is given) — how many terms matched the keyword, keyed the same as `counts` (`individuals` included only when `include_individuals`).
 - `prefixes`: object — the prefix map (name→namespace, names ending in `:`).
 - `prefix_lines`: string — a ready-to-paste PREFIX block for those prefixes.
+- `named_graphs`: string array — available named graph IRIs (one per ontology in scope) queryable with `GRAPH <iri> { ... }`.
 - `classes`: array of `{curie?, iri, display}` refs.
 - `object_properties`: array of refs, each also with `domains` and `ranges` (arrays of CURIE/`<IRI>`/expression strings, capped).
 - `data_properties`: array of refs, each also with `domains` and `ranges`.
@@ -136,7 +137,7 @@ Trimmed result (note the misspelled local name surfaced as an unknown term):
 
 ## `sparql_query`
 
-Runs a SPARQL 1.1 read query over the active ontology and its imports closure using the embedded Jena ARQ engine. It supports SELECT, ASK, CONSTRUCT, and DESCRIBE (SPARQL UPDATE and SERVICE are rejected). Prefixes declared in the ontology — plus the standard `rdf`/`rdfs`/`owl`/`xsd` — are auto-prepended, so queries can use those CURIEs without their own PREFIX lines. By default the query sees the ASSERTED triples (like Protégé's SPARQL Query tab); set `include_inferred=true` to first materialise the active reasoner's inferences. Reach for it whenever you want ad-hoc, pattern-based analysis of the ontology graph that goes beyond the entity-oriented read tools.
+Runs a read-only, offline SPARQL 1.1 query over the active ontology and its imports closure using the embedded Jena ARQ engine. It supports `SELECT`, `ASK`, `CONSTRUCT`, and `DESCRIBE` (including `GRAPH ?g` / `GRAPH <ontologyIRI>` per ontology in the closure, `GRAPH <urn:protege-mcp:inferred>` when `include_inferred=true`, and strictly offline `FROM`/`FROM NAMED` projection over local named graphs); SPARQL `UPDATE` and `SERVICE` are rejected. Prefixes declared in the ontology — plus the standard `rdf`/`rdfs`/`owl`/`xsd` — are auto-prepended, so queries can use those CURIEs without their own PREFIX lines. By default the query sees the ASSERTED triples (like Protégé's SPARQL Query tab); set `include_inferred=true` to first materialise the active reasoner's inferences. Reach for it whenever you want ad-hoc, pattern-based analysis of the ontology graph that goes beyond the entity-oriented read tools.
 
 **Snapshot cache.** Building the queryable graph — copying the whole imports closure, serialising it,
 and re-parsing it into Jena — is now cached and keyed by an edit-versioned model-state counter. A repeated

@@ -602,6 +602,89 @@ class HeadlessParityToolsTest {
         return root;
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void actionableErrorsForInvalidPolicyUnmappedImportAndUnsupportedDatatype(@TempDir Path temp)
+            throws Exception {
+        withHome(temp.resolve("home"), () -> {
+            // 1. Invalid policy surfaces concrete policy errors instead of opaque path failure
+            Path badPolicyDir = createSampleProject(temp.resolve("bad-policy"));
+            Files.writeString(badPolicyDir.resolve("project.yaml"), """
+                    plugin_version: '>=0.9.0'
+                    project_id: bad-policy
+                    root_ontology: https://example.org/ontology
+                    interoperability:
+                      profile: https://hakjuoh.github.io/protege-mcp/profiles/ontology-project/0.9
+                      root_artifact: ontology.ttl
+                      metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}
+                      canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                    validation:
+                      required_stages: [reasoner]
+                    """);
+            HeadlessToolService badPolicySvc = new HeadlessToolService(
+                    badPolicyDir.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+            HeadlessExecutionException policyEx = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(badPolicySvc, "get_ontology_context", Map.of()));
+            assertEquals("policy_invalid", policyEx.code());
+            assertTrue(policyEx.getMessage().contains("reasoner"), policyEx::getMessage);
+            assertTrue(policyEx.details().get("policy_errors") instanceof List<?> errors
+                    && !errors.isEmpty(), () -> String.valueOf(policyEx.details()));
+
+            // 2. Unmapped offline import surfaces workspace_capture_failed with import IRI and hint
+            Path unmappedDir = createSampleProject(temp.resolve("unmapped-import"));
+            Files.writeString(unmappedDir.resolve("ontology.ttl"), """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    <https://example.org/ontology> a owl:Ontology ;
+                      owl:imports <https://example.org/missing-dependency> .
+                    """);
+            HeadlessToolService unmappedSvc = new HeadlessToolService(
+                    unmappedDir.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+            HeadlessExecutionException captureEx = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(unmappedSvc, "get_ontology_context", Map.of()));
+            assertEquals("workspace_capture_failed", captureEx.code());
+            assertTrue(captureEx.getMessage().contains("https://example.org/missing-dependency"),
+                    captureEx::getMessage);
+            assertTrue(String.valueOf(captureEx.details().get("hint")).contains("catalog-v001.xml"),
+                    () -> String.valueOf(captureEx.details()));
+
+            // 3. Datatype outside OWL 2 datatype map (e.g. rdf:JSON) surfaces unsupported_datatype
+            Path jsonDtDir = createSampleProject(temp.resolve("json-datatype"));
+            Files.writeString(jsonDtDir.resolve("ontology.ttl"), """
+                    @prefix : <https://example.org/ontology#> .
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                    <https://example.org/ontology> a owl:Ontology .
+                    rdf:JSON a rdfs:Datatype .
+                    :Payload a owl:Class ;
+                      rdfs:subClassOf [ a owl:Restriction ;
+                        owl:onProperty :hasJson ;
+                        owl:someValuesFrom rdf:JSON ] .
+                    :hasJson a owl:DatatypeProperty ;
+                      rdfs:domain :Payload ;
+                      rdfs:range rdf:JSON .
+                    :samplePayload a :Payload ;
+                      :hasJson "{\\"k\\":1}"^^rdf:JSON .
+                    """);
+            HeadlessToolService jsonSvc = new HeadlessToolService(
+                    jsonDtDir.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
+            HeadlessExecutionException dtEx = assertThrows(HeadlessExecutionException.class,
+                    () -> exec(jsonSvc, "run_reasoner", Map.of()));
+            assertEquals("unsupported_datatype", dtEx.code());
+            assertTrue(dtEx.getMessage().contains("rdf-syntax-ns#JSON"), dtEx::getMessage);
+            assertEquals("unsupported_datatype", dtEx.details().get("error_kind"));
+            assertTrue(String.valueOf(dtEx.details().get("unsupported_datatype"))
+                    .contains("rdf-syntax-ns#JSON"));
+
+            // Asserted SPARQL still works even when reasoner rejects the datatype
+            Map<String, Object> sparql = exec(jsonSvc, "sparql_query", Map.of(
+                    "query", "PREFIX : <https://example.org/ontology#> ASK { :Payload a <http://www.w3.org/2002/07/owl#Class> }",
+                    "include_inferred", false));
+            assertEquals(true, sparql.get("boolean"));
+            return null;
+        });
+    }
+
     private static <T> T withHome(Path home, ThrowingSupplier<T> body) throws Exception {
         String previous = System.getProperty("user.home");
         try {

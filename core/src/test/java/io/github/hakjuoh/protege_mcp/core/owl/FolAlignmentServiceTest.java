@@ -297,4 +297,108 @@ class FolAlignmentServiceTest {
         assertEquals(false, clifRes.get("syntax_valid"));
         assertTrue(String.valueOf(clifRes.get("syntax_errors")).contains("nesting depth"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifiesFormalOwlEquivalenceDivergenceAndDirectionalStrengthWithHermit() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/fol-formal"));
+
+        OWLClass person = df.getOWLClass(IRI.create(NS + "Person"));
+        OWLClass parent = df.getOWLClass(IRI.create(NS + "Parent"));
+        OWLClass car = df.getOWLClass(IRI.create(NS + "Car"));
+        OWLClass vehicle = df.getOWLClass(IRI.create(NS + "Vehicle"));
+        OWLClass wheel = df.getOWLClass(IRI.create(NS + "Wheel"));
+        OWLObjectProperty hasChild = df.getOWLObjectProperty(IRI.create(NS + "hasChild"));
+        OWLObjectProperty hasPart = df.getOWLObjectProperty(IRI.create(NS + "hasPart"));
+
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(parent,
+                df.getOWLObjectIntersectionOf(person, df.getOWLObjectSomeValuesFrom(hasChild, person))));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(car, vehicle));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(wheel));
+        mgr.addAxiom(ont, df.getOWLDeclarationAxiom(hasPart));
+
+        var hermit = new org.semanticweb.HermiT.ReasonerFactory();
+
+        // 1. Equivalent (Unicode infix & CLIF) -> formally verified equivalent
+        Map<String, Object> eqRes = FolAlignmentService.validateSingle(
+                ont, parent, "∀x (Parent(x) ↔ (Person(x) ∧ ∃y (hasChild(x, y) ∧ Person(y))))",
+                null, hermit, 15_000L);
+        assertEquals("aligned", eqRes.get("status"));
+        assertEquals("owl_dl", eqRes.get("owl_expressibility"));
+        Map<String, Object> eqVer = (Map<String, Object>) eqRes.get("formal_verification");
+        assertEquals("reasoner_entailment", eqVer.get("method"));
+        assertEquals("equivalent", eqVer.get("verdict"));
+        assertEquals(true, eqVer.get("owl_entails_fol"));
+        assertEquals(true, eqVer.get("fol_entails_owl"));
+
+        // 2. Divergent (disjunction '∨' instead of conjunction '∧', SAME predicates & connective!)
+        Map<String, Object> divRes = FolAlignmentService.validateSingle(
+                ont, parent, "∀x (Parent(x) ↔ (Person(x) ∨ ∃y (hasChild(x, y) ∧ Person(y))))",
+                null, hermit, 15_000L);
+        assertEquals("mismatch", divRes.get("status"));
+        assertEquals(true, divRes.get("review_required"));
+        Map<String, Object> divVer = (Map<String, Object>) divRes.get("formal_verification");
+        assertEquals("divergent", divVer.get("verdict"));
+
+        // 3. Reversed binary argument order hasChild(y, x) -> caught as divergent!
+        Map<String, Object> revRes = FolAlignmentService.validateSingle(
+                ont, parent, "∀x (Parent(x) ↔ (Person(x) ∧ ∃y (hasChild(y, x) ∧ Person(y))))",
+                null, hermit, 15_000L);
+        assertEquals("mismatch", revRes.get("status"));
+        assertEquals("divergent", ((Map<?, ?>) revRes.get("formal_verification")).get("verdict"));
+
+        // 4. FOL stronger than OWL (Car only has SubClassOf Vehicle, FOL also requires hasPart some Wheel)
+        Map<String, Object> strongerRes = FolAlignmentService.validateSingle(
+                ont, car, "∀x (Car(x) → (Vehicle(x) ∧ ∃y (hasPart(x, y) ∧ Wheel(y))))",
+                null, hermit, 15_000L);
+        assertEquals("needs_review", strongerRes.get("status"));
+        Map<String, Object> strongerVer = (Map<String, Object>) strongerRes.get("formal_verification");
+        assertEquals("fol_stronger", strongerVer.get("verdict"));
+        assertEquals(false, strongerVer.get("owl_entails_fol"));
+        assertEquals(true, strongerVer.get("fol_entails_owl"));
+
+        // 5. Beyond OWL (ternary predicate) -> explicitly classified as beyond_owl
+        Map<String, Object> beyondRes = FolAlignmentService.validateSingle(
+                ont, car, "∀x (Car(x) → (Vehicle(x) ∧ ∃y, t (hasPart(x, y, t) ∧ Wheel(y))))",
+                null, hermit, 15_000L);
+        assertEquals("beyond_owl", beyondRes.get("owl_expressibility"));
+        assertEquals("beyond_owl", ((Map<?, ?>) beyondRes.get("formal_verification")).get("verdict"));
+        assertFalse(((List<?>) beyondRes.get("beyond_owl_reasons")).isEmpty());
+
+        // 6. Unsatisfiable class refuses vacuous equivalence under HermiT
+        OWLClass unsatCls = df.getOWLClass(IRI.create(NS + "BrokenClass"));
+        mgr.addAxiom(ont, df.getOWLDisjointClassesAxiom(person, vehicle));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(unsatCls, person));
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(unsatCls, vehicle));
+        Map<String, Object> unsatRes = FolAlignmentService.validateSingle(
+                ont, unsatCls, "∀x (BrokenClass(x) → Wheel(x))", null, hermit, 15_000L);
+        assertEquals("unsatisfiable_entity",
+                ((Map<?, ?>) unsatRes.get("formal_verification")).get("verdict"));
+        assertEquals(true, unsatRes.get("review_required"));
+
+        // 7. Structural fallback (no reasoner) distinguishes partial subset as owl_stronger
+        Map<String, Object> partialStruct = FolAlignmentService.validateSingle(
+                ont, unsatCls, "∀x (BrokenClass(x) → Person(x))", null, null, 0L);
+        assertEquals("owl_stronger",
+                ((Map<?, ?>) partialStruct.get("formal_verification")).get("verdict"));
+
+        // 8. Primed variables (p', x') and inverse-property biconditional (iff)
+        OWLObjectProperty isChildOf = df.getOWLObjectProperty(IRI.create(NS + "isChildOf"));
+        mgr.addAxiom(ont, df.getOWLInverseObjectPropertiesAxiom(hasChild, isChildOf));
+        Map<String, Object> invRes = FolAlignmentService.validateSingle(
+                ont, hasChild, "(forall (x y) (iff (hasChild x y) (isChildOf y x)))",
+                null, hermit, 15_000L);
+        assertEquals("aligned", invRes.get("connective_alignment"));
+        assertEquals("aligned", invRes.get("status"));
+        assertEquals("equivalent", ((Map<?, ?>) invRes.get("formal_verification")).get("verdict"));
+
+        Map<String, Object> primedRes = FolAlignmentService.validateSingle(
+                ont, hasChild,
+                "∀p, p', x (hasChild(p, x) ∧ hasPart(p', p) → ∃x' (hasChild(p', x') ∧ hasPart(x', x)))",
+                null, hermit, 15_000L);
+        assertEquals(true, primedRes.get("syntax_valid"));
+        assertEquals(List.of(), primedRes.get("free_variables"));
+    }
 }

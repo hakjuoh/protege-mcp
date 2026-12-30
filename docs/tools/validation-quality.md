@@ -125,7 +125,7 @@ Validate the active ontology's imports-closure RDF against a **SHACL shapes grap
 
 ## `validate_fol_alignment`
 
-Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against OWL axioms.
+Parse and verify First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against OWL axioms. Formulas inside the OWL 2 DL fragment are translated into OWL axioms and verified via isolated reasoner bidirectional entailment checks when a reasoner is configured (or canonical structural comparison otherwise), distinguishing `equivalent`, `fol_stronger`, `owl_stronger`, and `divergent` formulas; formulas requiring higher-arity predicates or non-OWL constructs are explicitly classified as `beyond_owl` with structured reasons.
 
 *Read-only. Capability: `ontology:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
 
@@ -143,7 +143,7 @@ Parse and compare First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLI
 **Returns**
 
 - `mode`: string — `"single"` or `"batch"`.
-- Single mode: summary fields first (`entity_iri`, `entity_label`, `annotation_property`, `status`, `review_required`, `syntax_valid`, `connective_alignment`, `owl_is_primitive`, `incoming_referencing_axiom_count`, `dialect`, `top_level_connective`, `syntax_errors`), followed by parsed details (`quantifiers`, `free_variables`, `uses_equality`, `fol_text`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`), and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`. Alignment compares against all defining logical axioms of the entity without truncation, while `incoming_referencing_axiom_count` reports references from other axioms or GCIs separately.
+- Single mode: summary fields first (`entity_iri`, `entity_label`, `annotation_property`, `status`, `review_required`, `syntax_valid`, `connective_alignment`, `owl_is_primitive`, `incoming_referencing_axiom_count`, `dialect`, `top_level_connective`, `syntax_errors`), followed by parsed details (`quantifiers`, `free_variables`, `uses_equality`, `fol_text`, `owl_fol_reference`, `owl_referenced_entities`, `predicates`, `matched_entities`, `unresolved_predicates`, `owl_entities_missing_from_fol`, `higher_arity_predicates`), OWL 2 DL translation & formal verification (`owl_expressibility`, `translated_owl_axioms`, `beyond_owl_reasons`, `formal_verification`: `{method, verdict, owl_entails_fol?, fol_entails_owl?}`), and when multiple FOL annotations are present on the entity: `annotation_count`, `additional_fol_annotations`. Alignment compares against all defining logical axioms of the entity without truncation, while `incoming_referencing_axiom_count` reports references from other axioms or GCIs separately.
 - Batch mode (`items` or ontology scan): `checked_count`, `aligned_count`, `mismatch_count`, `syntax_error_count`, `needs_review_count`, `truncated`, `coverage_summary` (scan mode), `items`.
 
 ---

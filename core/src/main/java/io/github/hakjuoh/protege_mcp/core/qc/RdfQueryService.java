@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.jena.graph.Triple;
 import org.apache.jena.query.ARQ;
+import org.apache.jena.query.Dataset;
+import org.apache.jena.query.DatasetFactory;
 import org.apache.jena.query.Query;
 import org.apache.jena.query.QueryCancelledException;
 import org.apache.jena.query.QueryExecution;
@@ -30,11 +32,17 @@ import org.apache.jena.rdf.model.ModelFactory;
 import org.apache.jena.rdf.model.RDFNode;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
+import org.apache.jena.sparql.syntax.Element;
+import org.apache.jena.sparql.syntax.ElementNamedGraph;
+import org.apache.jena.sparql.syntax.ElementSubQuery;
+import org.apache.jena.sparql.syntax.ElementVisitorBase;
+import org.apache.jena.sparql.syntax.ElementWalker;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyID;
@@ -49,6 +57,7 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 public final class RdfQueryService {
 
     private static final String SNAPSHOT_IRI = "urn:protege-mcp:sparql-snapshot";
+    public static final String INFERRED_GRAPH_IRI = "urn:protege-mcp:inferred";
     private static final String XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
     /** Distinct triples tracked exactly before the count degrades to a streamed (non-distinct) tally. */
     private static final int DISTINCT_TRACK_CAP = 200_000;
@@ -57,21 +66,34 @@ public final class RdfQueryService {
     }
 
     public record Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note,
-            byte[] prebuiltTurtle) {
+            byte[] prebuiltTurtle, Map<String, byte[]> namedGraphTurtles) {
         public Snapshot {
             prefixes = Collections.unmodifiableMap(new LinkedHashMap<>(prefixes));
+            namedGraphTurtles = namedGraphTurtles == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(namedGraphTurtles));
+        }
+
+        public Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note,
+                byte[] prebuiltTurtle) {
+            this(ontology, prefixes, note, prebuiltTurtle, Map.of());
         }
 
         public Snapshot(OWLOntology ontology, Map<String, String> prefixes, String note) {
-            this(ontology, prefixes, note, null);
+            this(ontology, prefixes, note, null, Map.of());
         }
 
         public static Snapshot fromPrebuiltTurtle(byte[] turtle, Map<String, String> prefixes,
                 String note) {
+            return fromPrebuiltTurtle(turtle, prefixes, note, Map.of());
+        }
+
+        public static Snapshot fromPrebuiltTurtle(byte[] turtle, Map<String, String> prefixes,
+                String note, Map<String, byte[]> namedGraphTurtles) {
             if (turtle == null) {
                 throw new IllegalArgumentException("turtle must not be null");
             }
-            return new Snapshot(null, prefixes, note, turtle.clone());
+            return new Snapshot(null, prefixes, note, turtle.clone(), namedGraphTurtles);
         }
 
         public byte[] turtleBytes() {
@@ -125,10 +147,104 @@ public final class RdfQueryService {
         }
         OWLOntologyManager manager = OwlManagers.create();
         OWLOntology isolated = buildSnapshotOntology(manager, activeId, closure);
+        Set<OWLAxiom> assertedAxioms = includeInferred ? new HashSet<>(isolated.getAxioms()) : Set.of();
         String note = includeInferred
                 ? RdfInferredMaterializer.materialize(manager, isolated, reasoner, budgets)
                 : null;
-        return new Snapshot(isolated, prefixes, note);
+        Set<OWLAxiom> inferredOnly = Set.of();
+        if (includeInferred) {
+            Set<OWLAxiom> delta = new HashSet<>(isolated.getAxioms());
+            delta.removeAll(assertedAxioms);
+            inferredOnly = delta;
+        }
+        Map<String, byte[]> namedGraphs = buildNamedGraphTurtles(activeId, closure, inferredOnly);
+        return new Snapshot(isolated, prefixes, note, null, namedGraphs);
+    }
+
+    /** Returns deterministic named graph IRIs for each ontology in {@code closure}. */
+    public static List<String> namedGraphIris(OWLOntologyID activeId, Set<OWLOntology> closure) {
+        if (closure == null || closure.isEmpty()) {
+            return List.of();
+        }
+        List<OWLOntology> ordered = orderClosure(activeId, closure);
+        List<String> iris = new ArrayList<>(ordered.size());
+        Set<String> used = new HashSet<>();
+        int anonCounter = 0;
+        for (OWLOntology ont : ordered) {
+            String base = graphIriFor(ont, ++anonCounter);
+            String candidate = base;
+            int suffix = 2;
+            while (!used.add(candidate)) {
+                candidate = base + "#graph-" + suffix++;
+            }
+            iris.add(candidate);
+        }
+        return iris;
+    }
+
+    /** Serializes each ontology in {@code closure} (and optional inferred-only axioms) to its own Turtle bytes. */
+    public static Map<String, byte[]> buildNamedGraphTurtles(OWLOntologyID activeId,
+            Set<OWLOntology> closure, Set<OWLAxiom> inferredOnlyAxioms) {
+        Map<String, byte[]> named = new LinkedHashMap<>();
+        if (closure != null && !closure.isEmpty()) {
+            List<OWLOntology> ordered = orderClosure(activeId, closure);
+            List<String> iris = namedGraphIris(activeId, closure);
+            for (int i = 0; i < ordered.size(); i++) {
+                OWLOntology ont = ordered.get(i);
+                String graphIri = iris.get(i);
+                OWLOntology single = buildSingleOntologySnapshot(ont);
+                named.put(graphIri, toTurtleBytes(single));
+            }
+        }
+        if (inferredOnlyAxioms != null && !inferredOnlyAxioms.isEmpty()) {
+            try {
+                OWLOntologyManager infMgr = OwlManagers.create();
+                OWLOntology infOnt = infMgr.createOntology(
+                        new OWLOntologyID(IRI.create(INFERRED_GRAPH_IRI), null));
+                infMgr.addAxioms(infOnt, inferredOnlyAxioms);
+                named.put(INFERRED_GRAPH_IRI, toTurtleBytes(infOnt));
+            } catch (OWLOntologyCreationException ignored) {
+                // Non-fatal: default graph still contains all inferred triples.
+            }
+        }
+        return Collections.unmodifiableMap(named);
+    }
+
+    private static List<OWLOntology> orderClosure(OWLOntologyID activeId, Set<OWLOntology> closure) {
+        List<OWLOntology> ordered = new ArrayList<>(closure);
+        ordered.sort(Comparator
+                .<OWLOntology>comparingInt(o -> activeId != null && o.getOntologyID().equals(activeId) ? 0 : 1)
+                .thenComparing(o -> o.getOntologyID().toString()));
+        return ordered;
+    }
+
+    private static String graphIriFor(OWLOntology ont, int anonIndex) {
+        OWLOntologyID id = ont.getOntologyID();
+        if (id.getOntologyIRI().isPresent()) {
+            return id.getOntologyIRI().get().toString();
+        }
+        if (id.getVersionIRI().isPresent()) {
+            return id.getVersionIRI().get().toString();
+        }
+        return "urn:protege-mcp:anonymous-ontology-" + anonIndex;
+    }
+
+    private static OWLOntology buildSingleOntologySnapshot(OWLOntology source) {
+        OWLOntologyManager priv = OwlManagers.create();
+        OWLOntologyID id = source.getOntologyID();
+        try {
+            OWLOntology copy = priv.createOntology(id != null && !id.isAnonymous() ? id : new OWLOntologyID());
+            priv.addAxioms(copy, source.getAxioms());
+            for (OWLAnnotation ann : source.getAnnotations()) {
+                priv.applyChange(new AddOntologyAnnotation(copy, ann));
+            }
+            for (var imp : source.getImportsDeclarations()) {
+                priv.applyChange(new AddImport(copy, imp));
+            }
+            return copy;
+        } catch (OWLOntologyCreationException error) {
+            throw new QueryException("Could not prepare named graph snapshot: " + message(error));
+        }
     }
 
     public static OWLOntology buildSnapshotOntology(OWLOntologyManager manager,
@@ -179,32 +295,76 @@ public final class RdfQueryService {
 
     public static Map<String, Object> executeTurtle(byte[] turtle,
             Map<String, String> prefixes, String query, int limit, long timeoutMs) {
-        if (turtle == null || query == null) {
-            throw new IllegalArgumentException("turtle and query must not be null");
+        return executeDataset(turtle, Map.of(), prefixes, query, limit, timeoutMs);
+    }
+
+    /**
+     * Evaluates a SPARQL 1.1 read query against a fresh in-memory dataset whose default graph is
+     * {@code defaultTurtle} and whose named graphs are loaded from {@code namedGraphTurtles}
+     * (only parsed when the query actually references {@code GRAPH}, {@code FROM}, or
+     * {@code FROM NAMED}).
+     */
+    public static Map<String, Object> executeDataset(byte[] defaultTurtle,
+            Map<String, byte[]> namedGraphTurtles, Map<String, String> prefixes,
+            String query, int limit, long timeoutMs) {
+        if (defaultTurtle == null || query == null) {
+            throw new IllegalArgumentException("defaultTurtle and query must not be null");
         }
         return SparqlInspector.withJena(() -> {
+            Query parsed = SparqlInspector.parse(query, prefixes);
+            SparqlInspector.rejectService(parsed);
+            if (usesNamedGraphs(parsed) && namedGraphTurtles != null && !namedGraphTurtles.isEmpty()) {
+                Dataset dataset = buildDataset(defaultTurtle, namedGraphTurtles);
+                return executeParsedOnDataset(dataset, parsed, limit, timeoutMs);
+            }
             Model model = ModelFactory.createDefaultModel();
-            RDFDataMgr.read(model, new ByteArrayInputStream(turtle), SNAPSHOT_IRI, Lang.TURTLE);
-            return executeOnModel(model, prefixes, query, limit, timeoutMs);
+            RDFDataMgr.read(model, new ByteArrayInputStream(defaultTurtle), SNAPSHOT_IRI, Lang.TURTLE);
+            if (parsed.hasDatasetDescription()) {
+                Dataset localOnly = DatasetFactory.create(model);
+                return executeParsedOnDataset(localOnly, parsed, limit, timeoutMs);
+            }
+            return executeParsedOnModel(model, parsed, limit, timeoutMs);
         });
     }
 
     /**
-     * Evaluates a batch of SPARQL read queries against a single freshly parsed Jena model so the
-     * Turtle snapshot is parsed once and all queries see an identical graph.
+     * Evaluates a batch of SPARQL read queries against a single freshly parsed Jena dataset so the
+     * snapshot is parsed once and all queries see an identical graph.
      */
     public static List<Map<String, Object>> executeTurtleBatch(byte[] turtle,
             Map<String, String> prefixes, List<String> queries, int limit, long timeoutMs) {
-        if (turtle == null || queries == null) {
-            throw new IllegalArgumentException("turtle and queries must not be null");
+        return executeDatasetBatch(turtle, Map.of(), prefixes, queries, limit, timeoutMs);
+    }
+
+    public static List<Map<String, Object>> executeDatasetBatch(byte[] defaultTurtle,
+            Map<String, byte[]> namedGraphTurtles, Map<String, String> prefixes,
+            List<String> queries, int limit, long timeoutMs) {
+        if (defaultTurtle == null || queries == null) {
+            throw new IllegalArgumentException("defaultTurtle and queries must not be null");
         }
         return SparqlInspector.withJena(() -> {
-            Model model = ModelFactory.createDefaultModel();
-            RDFDataMgr.read(model, new ByteArrayInputStream(turtle), SNAPSHOT_IRI, Lang.TURTLE);
+            List<Query> parsedQueries = new ArrayList<>(queries.size());
+            boolean needsDataset = false;
+            for (String q : queries) {
+                Query parsed = SparqlInspector.parse(q, prefixes);
+                SparqlInspector.rejectService(parsed);
+                if (usesNamedGraphs(parsed)) {
+                    needsDataset = true;
+                }
+                parsedQueries.add(parsed);
+            }
+            Dataset dataset = needsDataset && namedGraphTurtles != null && !namedGraphTurtles.isEmpty()
+                    ? buildDataset(defaultTurtle, namedGraphTurtles)
+                    : null;
+            Model defaultModel = dataset == null ? ModelFactory.createDefaultModel() : null;
+            if (defaultModel != null) {
+                RDFDataMgr.read(defaultModel, new ByteArrayInputStream(defaultTurtle), SNAPSHOT_IRI, Lang.TURTLE);
+            }
             Deadline deadline = timeoutMs > 0 ? Deadline.afterMillis(timeoutMs) : null;
             List<Map<String, Object>> results = new ArrayList<>(queries.size());
             for (int i = 0; i < queries.size(); i++) {
                 String q = queries.get(i);
+                Query parsed = parsedQueries.get(i);
                 long remaining = timeoutMs;
                 if (deadline != null) {
                     remaining = deadline.remainingMillis();
@@ -217,43 +377,133 @@ public final class RdfQueryService {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("index", i);
                 row.put("query", q);
-                row.putAll(executeOnModel(model, prefixes, q, limit, remaining));
+                if (dataset != null) {
+                    row.putAll(executeParsedOnDataset(dataset, parsed, limit, remaining));
+                } else if (parsed.hasDatasetDescription()) {
+                    row.putAll(executeParsedOnDataset(
+                            DatasetFactory.create(defaultModel), parsed, limit, remaining));
+                } else {
+                    row.putAll(executeParsedOnModel(defaultModel, parsed, limit, remaining));
+                }
                 results.add(row);
             }
             return results;
         });
     }
 
-    private static Map<String, Object> executeOnModel(Model model, Map<String, String> prefixes,
-            String query, int limit, long timeoutMs) {
-        Query parsed = SparqlInspector.parse(query, prefixes);
-        SparqlInspector.rejectService(parsed);
+    private static Dataset buildDataset(byte[] defaultTurtle, Map<String, byte[]> namedGraphTurtles) {
+        Dataset dataset = DatasetFactory.create();
+        RDFDataMgr.read(dataset.getDefaultModel(), new ByteArrayInputStream(defaultTurtle),
+                SNAPSHOT_IRI, Lang.TURTLE);
+        for (Map.Entry<String, byte[]> entry : namedGraphTurtles.entrySet()) {
+            Model named = ModelFactory.createDefaultModel();
+            RDFDataMgr.read(named, new ByteArrayInputStream(entry.getValue()),
+                    entry.getKey(), Lang.TURTLE);
+            dataset.addNamedModel(entry.getKey(), named);
+        }
+        return dataset;
+    }
+
+    private static boolean usesNamedGraphs(Query query) {
+        if (query.hasDatasetDescription()) {
+            return true;
+        }
+        boolean[] found = {false};
+        scanForNamedGraph(query.getQueryPattern(), found);
+        return found[0];
+    }
+
+    private static void scanForNamedGraph(Element element, boolean[] found) {
+        if (element == null || found[0]) {
+            return;
+        }
+        ElementWalker.walk(element, new ElementVisitorBase() {
+            @Override
+            public void visit(ElementNamedGraph el) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(ElementSubQuery el) {
+                if (!found[0] && el.getQuery() != null && usesNamedGraphs(el.getQuery())) {
+                    found[0] = true;
+                }
+            }
+        });
+    }
+
+    private static Map<String, Object> executeParsedOnDataset(Dataset dataset, Query parsed,
+            int limit, long timeoutMs) {
+        Dataset effective = projectOfflineDataset(dataset, parsed);
+        try (QueryExecution execution = QueryExecutionFactory.create(parsed, effective)) {
+            return runExecution(execution, parsed, effective.getDefaultModel(), limit, timeoutMs);
+        }
+    }
+
+    /**
+     * Resolves any {@code FROM} / {@code FROM NAMED} clauses strictly against local in-memory
+     * named graphs, stripping dataset description clauses from {@code parsed} afterwards so ARQ
+     * can never attempt remote HTTP resolution.
+     */
+    private static Dataset projectOfflineDataset(Dataset source, Query parsed) {
+        if (!parsed.hasDatasetDescription()) {
+            return source;
+        }
+        Dataset projected = DatasetFactory.create();
+        List<String> fromUris = new ArrayList<>(parsed.getGraphURIs());
+        List<String> fromNamedUris = new ArrayList<>(parsed.getNamedGraphURIs());
+        if (fromUris.isEmpty()) {
+            projected.getDefaultModel().add(source.getDefaultModel());
+        } else {
+            for (String uri : fromUris) {
+                if (source.containsNamedModel(uri)) {
+                    projected.getDefaultModel().add(source.getNamedModel(uri));
+                }
+            }
+        }
+        for (String uri : fromNamedUris) {
+            if (source.containsNamedModel(uri)) {
+                projected.addNamedModel(uri, source.getNamedModel(uri));
+            }
+        }
+        parsed.getGraphURIs().clear();
+        parsed.getNamedGraphURIs().clear();
+        return projected;
+    }
+
+    private static Map<String, Object> executeParsedOnModel(Model model, Query parsed,
+            int limit, long timeoutMs) {
         try (QueryExecution execution = QueryExecutionFactory.create(parsed, model)) {
-            execution.getContext().set(ARQ.httpServiceAllowed, false);
-            if (timeoutMs > 0) {
-                execution.setTimeout(timeoutMs, TimeUnit.MILLISECONDS,
-                        timeoutMs, TimeUnit.MILLISECONDS);
+            return runExecution(execution, parsed, model, limit, timeoutMs);
+        }
+    }
+
+    private static Map<String, Object> runExecution(QueryExecution execution, Query parsed,
+            Model prefixModel, int limit, long timeoutMs) {
+        execution.getContext().set(ARQ.httpServiceAllowed, false);
+        if (timeoutMs > 0) {
+            execution.setTimeout(timeoutMs, TimeUnit.MILLISECONDS,
+                    timeoutMs, TimeUnit.MILLISECONDS);
+        }
+        try {
+            if (parsed.isSelectType()) return selectJson(execution, limit);
+            if (parsed.isAskType()) {
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("query_type", "ASK");
+                out.put("boolean", execution.execAsk());
+                return out;
             }
-            try {
-                if (parsed.isSelectType()) return selectJson(execution, limit);
-                if (parsed.isAskType()) {
-                    Map<String, Object> out = new LinkedHashMap<>();
-                    out.put("query_type", "ASK");
-                    out.put("boolean", execution.execAsk());
-                    return out;
-                }
-                if (parsed.isConstructType()) {
-                    return graphJson("CONSTRUCT", execution.execConstructTriples(), model, limit);
-                }
-                if (parsed.isDescribeType()) {
-                    return graphJson("DESCRIBE", execution.execDescribeTriples(), model, limit);
-                }
-                throw new QueryException("Unsupported query form. Use SELECT, ASK, CONSTRUCT, or "
-                        + "DESCRIBE (SPARQL UPDATE is not allowed — use the write tools to edit).");
-            } catch (QueryCancelledException timeout) {
-                throw new QueryException("SPARQL query exceeded the " + timeoutMs + " ms time "
-                        + "budget — add a LIMIT, constrain the pattern, or raise timeout_ms.");
+            if (parsed.isConstructType()) {
+                return graphJson("CONSTRUCT", execution.execConstructTriples(), prefixModel, limit);
             }
+            if (parsed.isDescribeType()) {
+                return graphJson("DESCRIBE", execution.execDescribeTriples(), prefixModel, limit);
+            }
+            throw new QueryException("Unsupported query form. Use SELECT, ASK, CONSTRUCT, or "
+                    + "DESCRIBE (SPARQL UPDATE is not allowed — use the write tools to edit).");
+        } catch (QueryCancelledException timeout) {
+            throw new QueryException("SPARQL query exceeded the " + timeoutMs + " ms time "
+                    + "budget — add a LIMIT, constrain the pattern, or raise timeout_ms.");
         }
     }
 

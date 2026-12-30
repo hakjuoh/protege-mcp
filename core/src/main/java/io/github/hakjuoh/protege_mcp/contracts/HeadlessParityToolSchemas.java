@@ -529,6 +529,7 @@ public final class HeadlessParityToolSchemas {
                     Map.entry("matched", intMap()),
                     Map.entry("prefixes", strMap()),
                     Map.entry("prefix_lines", strType()),
+                    Map.entry("named_graphs", arr(strType())),
                     Map.entry("classes", arr(openJsonObject())),
                     Map.entry("object_properties", arr(openJsonObject())),
                     Map.entry("data_properties", arr(openJsonObject())),

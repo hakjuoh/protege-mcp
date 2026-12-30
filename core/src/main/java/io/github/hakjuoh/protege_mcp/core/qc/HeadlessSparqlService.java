@@ -163,6 +163,7 @@ public final class HeadlessSparqlService {
         }
         out.put("prefixes", prefixes);
         out.put("prefix_lines", RdfQueryService.withPrefixes("", prefixes));
+        out.put("named_graphs", RdfQueryService.namedGraphIris(active.getOntologyID(), scope));
         out.put("classes", classRes.items);
         out.put("object_properties", objRes.items);
         out.put("data_properties", dataRes.items);
@@ -196,6 +197,8 @@ public final class HeadlessSparqlService {
         if (oid.getVersionIRI().isPresent()) {
             selfIris.add(oid.getVersionIRI().get().toString());
         }
+        selfIris.addAll(RdfQueryService.namedGraphIris(oid, closure));
+        selfIris.add(RdfQueryService.INFERRED_GRAPH_IRI);
 
         List<Map<String, Object>> unknownTerms = new ArrayList<>();
         for (String iriString : ins.referencedIris()) {
@@ -225,10 +228,10 @@ public final class HeadlessSparqlService {
         String sampleError = null;
         if (dryRun && ins.executable()) {
             try {
-                OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
-                        OwlManagers.create(),
-                        active.getOntologyID(), closure);
-                sample = RdfQueryService.execute(snapshot, prefixes, query, sampleLimit, timeoutMs);
+                RdfQueryService.Snapshot snap = RdfQueryService.snapshot(
+                        active.getOntologyID(), closure, prefixes, null, false);
+                sample = RdfQueryService.executeDataset(snap.turtleBytes(), snap.namedGraphTurtles(),
+                        prefixes, query, sampleLimit, timeoutMs);
             } catch (RuntimeException e) {
                 sampleError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             }
@@ -277,10 +280,10 @@ public final class HeadlessSparqlService {
             String query) {
         Map<String, String> prefixes = HeadlessEntitySupport.prefixes(active);
         if (!includeInferred) {
-            OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
-                    OwlManagers.create(),
-                    active.getOntologyID(), closure);
-            return RdfQueryService.execute(snapshot, prefixes, query, limit, timeoutMs);
+            RdfQueryService.Snapshot snap = RdfQueryService.snapshot(
+                    active.getOntologyID(), closure, prefixes, null, false);
+            return RdfQueryService.executeDataset(snap.turtleBytes(), snap.namedGraphTurtles(),
+                    prefixes, query, limit, timeoutMs);
         }
         if (inferredSnapshot == null || !inferredSnapshot.inferredAvailable()) {
             throw new IllegalStateException("Reasoner results are not available or inconsistent; "
@@ -295,13 +298,14 @@ public final class HeadlessSparqlService {
             List<String> queries) {
         Map<String, String> prefixes;
         byte[] turtle;
+        Map<String, byte[]> namedGraphs;
         String note = null;
         if (!includeInferred) {
             prefixes = HeadlessEntitySupport.prefixes(active);
-            OWLOntology snapshot = RdfQueryService.buildSnapshotOntology(
-                    OwlManagers.create(),
-                    active.getOntologyID(), closure);
-            turtle = RdfQueryService.toTurtleBytes(snapshot);
+            RdfQueryService.Snapshot snap = RdfQueryService.snapshot(
+                    active.getOntologyID(), closure, prefixes, null, false);
+            turtle = snap.turtleBytes();
+            namedGraphs = snap.namedGraphTurtles();
         } else {
             if (inferredSnapshot == null || !inferredSnapshot.inferredAvailable()) {
                 throw new IllegalStateException("Reasoner results are not available or inconsistent; "
@@ -309,10 +313,11 @@ public final class HeadlessSparqlService {
             }
             prefixes = inferredSnapshot.prefixes();
             turtle = inferredSnapshot.inferredTurtle();
+            namedGraphs = inferredSnapshot.namedGraphTurtles(true);
             note = inferredSnapshot.inferredNote();
         }
-        List<Map<String, Object>> results = RdfQueryService.executeTurtleBatch(
-                turtle, prefixes, queries, limit, timeoutMs);
+        List<Map<String, Object>> results = RdfQueryService.executeDatasetBatch(
+                turtle, namedGraphs, prefixes, queries, limit, timeoutMs);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("query_count", results.size());
         out.put("results", results);

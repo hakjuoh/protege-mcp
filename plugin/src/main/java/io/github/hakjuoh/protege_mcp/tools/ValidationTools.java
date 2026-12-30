@@ -266,7 +266,7 @@ public final class ValidationTools {
                             throw new ToolArgException("'items' must contain between 1 and "
                                     + FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS + " entries.");
                         }
-                        return ctx.access().compute(mm -> {
+                        Object[] snap = ctx.access().compute(mm -> {
                             OWLOntology active = mm.getActiveOntology();
                             List<FolAlignmentService.BatchTarget> targets = new ArrayList<>(rawItems.size());
                             for (int i = 0; i < rawItems.size(); i++) {
@@ -285,29 +285,94 @@ public final class ValidationTools {
                                 targets.add(new FolAlignmentService.BatchTarget(
                                         entity, itemFol, itemAnnProp != null ? itemAnnProp : annProp));
                             }
-                            return Tools.ok(FolAlignmentService.validateExplicitBatch(active, targets));
+                            IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
+                            OWLOntology working = ReasonerExplanationTools.isolatedClosure(active);
+                            return new Object[] {working, targets, spec};
                         });
+                        OWLOntology working = (OWLOntology) snap[0];
+                        @SuppressWarnings("unchecked")
+                        List<FolAlignmentService.BatchTarget> targets =
+                                (List<FolAlignmentService.BatchTarget>) snap[1];
+                        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[2];
+                        return Tools.ok(FolAlignmentService.validateExplicitBatch(
+                                working, targets, spec == null ? null : spec.configuredFactory(), 10_000L));
                     }
-                    return ctx.access().compute(mm -> {
-                        OWLOntology active = mm.getActiveOntology();
-                        if (hasEntity) {
+                    if (hasEntity) {
+                        Object[] snap = ctx.access().compute(mm -> {
+                            OWLOntology active = mm.getActiveOntology();
                             OWLEntity entity = EntityResolver.findEntity(mm, entityRef, false);
                             if (entity == null) {
                                 throw new ToolArgException("No entity found for '" + entityRef
                                         + "'. Use search_entities to discover IRIs.");
                             }
-                            Map<String, Object> res = new LinkedHashMap<>();
-                            res.put("mode", "single");
-                            res.putAll(FolAlignmentService.validateSingle(active, entity, folText, annProp));
-                            return Tools.ok(res);
-                        }
-                        if (hasFolText) {
-                            throw new ToolArgException("'fol_text' requires 'entity'.");
-                        }
-                        return Tools.ok(FolAlignmentService.validateBatch(
-                                active, includeImports, annProp, limit));
+                            IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
+                            OWLOntology working = ReasonerExplanationTools.isolatedClosure(active);
+                            return new Object[] {working, entity, spec};
+                        });
+                        OWLOntology working = (OWLOntology) snap[0];
+                        OWLEntity entity = (OWLEntity) snap[1];
+                        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[2];
+                        Map<String, Object> res = new LinkedHashMap<>();
+                        res.put("mode", "single");
+                        res.putAll(FolAlignmentService.validateSingle(working, entity, folText, annProp,
+                                spec == null ? null : spec.configuredFactory(), 10_000L));
+                        return Tools.ok(res);
+                    }
+                    if (hasFolText) {
+                        throw new ToolArgException("'fol_text' requires 'entity'.");
+                    }
+                    Object[] snap = ctx.access().compute(mm -> {
+                        OWLOntology active = mm.getActiveOntology();
+                        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+                        OWLOntology working = isolatedClosurePreservingActive(active);
+                        return new Object[] {working, spec};
                     });
+                    OWLOntology working = (OWLOntology) snap[0];
+                    IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[1];
+                    return Tools.ok(FolAlignmentService.validateBatch(
+                            working, includeImports, annProp, limit,
+                            spec == null ? null : spec.configuredFactory(), 10_000L));
                 });
+    }
+
+    private static IsolatedReasonerSpec captureReasonerSpecSafely(OWLModelManager mm) {
+        try {
+            return IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+        } catch (UnsupportedOperationException ignored) {
+            return null;
+        }
+    }
+
+    private static OWLOntology isolatedClosurePreservingActive(OWLOntology active) {
+        try {
+            org.semanticweb.owlapi.model.OWLOntologyManager mgr =
+                    io.github.hakjuoh.protege_mcp.core.owl.OwlManagers.create();
+            org.semanticweb.owlapi.model.OWLDataFactory df = mgr.getOWLDataFactory();
+            org.semanticweb.owlapi.model.IRI activeIri = active.getOntologyID().getOntologyIRI()
+                    .or(org.semanticweb.owlapi.model.IRI.create("urn:protege-mcp:isolated-active"));
+            OWLOntology activeCopy = mgr.createOntology(
+                    new org.semanticweb.owlapi.model.OWLOntologyID(activeIri, null));
+            mgr.addAxioms(activeCopy, active.getAxioms());
+            int idx = 0;
+            for (OWLOntology imp : active.getImportsClosure()) {
+                if (imp.equals(active)) {
+                    continue;
+                }
+                org.semanticweb.owlapi.model.IRI impIri = imp.getOntologyID().getOntologyIRI()
+                        .or(org.semanticweb.owlapi.model.IRI.create("urn:protege-mcp:isolated-import-" + (++idx)));
+                if (mgr.contains(impIri)) {
+                    impIri = org.semanticweb.owlapi.model.IRI.create(impIri + "#copy-" + (++idx));
+                }
+                OWLOntology impCopy = mgr.createOntology(
+                        new org.semanticweb.owlapi.model.OWLOntologyID(impIri, null));
+                mgr.addAxioms(impCopy, imp.getAxioms());
+                mgr.applyChange(new org.semanticweb.owlapi.model.AddImport(
+                        activeCopy, df.getOWLImportsDeclaration(impIri)));
+            }
+            return activeCopy;
+        } catch (org.semanticweb.owlapi.model.OWLOntologyCreationException e) {
+            return ReasonerExplanationTools.isolatedClosure(active);
+        }
     }
 
     static Map<String, Object> reasonerVerdict(OWLModelManager mm, int limit) {

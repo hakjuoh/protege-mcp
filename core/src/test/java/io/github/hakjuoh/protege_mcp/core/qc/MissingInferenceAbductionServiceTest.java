@@ -132,4 +132,58 @@ class MissingInferenceAbductionServiceTest {
                         && Boolean.TRUE.equals(c.get("achieves_entailment"))
                         && Boolean.TRUE.equals(c.get("preserves_consistency"))));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void extractsCounterModelWitnessAndAbductsFillerSubsumptionAndTransitivity() throws Exception {
+        OWLOntologyManager mgr = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = mgr.getOWLDataFactory();
+        OWLOntology ont = mgr.createOntology(IRI.create("https://example.org/abduction-rich"));
+
+        OWLClass condition = df.getOWLClass(IRI.create(NS + "Condition"));
+        OWLClass organDisorder = df.getOWLClass(IRI.create(NS + "OrganDisorder"));
+        OWLClass subTissue = df.getOWLClass(IRI.create(NS + "SubTissue"));
+        OWLClass organ = df.getOWLClass(IRI.create(NS + "Organ"));
+        OWLObjectProperty locatedIn = df.getOWLObjectProperty(IRI.create(NS + "locatedIn"));
+
+        mgr.addAxiom(ont, df.getOWLSubClassOfAxiom(condition,
+                df.getOWLObjectSomeValuesFrom(locatedIn, subTissue)));
+        mgr.addAxiom(ont, df.getOWLEquivalentClassesAxiom(organDisorder,
+                df.getOWLObjectSomeValuesFrom(locatedIn, organ)));
+
+        Map<String, Object> fillerRes = MissingInferenceAbductionService.diagnose(
+                ont, df.getOWLSubClassOfAxiom(condition, organDisorder),
+                new ReasonerFactory(), 6, 30_000L);
+        assertEquals(false, fillerRes.get("entailed"));
+        assertEquals(true, fillerRes.get("counter_model_exists"));
+        Map<String, Object> witness = (Map<String, Object>) fillerRes.get("counter_model_witness");
+        assertEquals("class_expression_instance", witness.get("witness_kind"));
+        assertTrue(((List<String>) witness.get("entailed_types")).contains(condition.getIRI().toString()));
+        List<Map<String, Object>> fillerCands = (List<Map<String, Object>>) fillerRes.get("abduction_candidates");
+        assertTrue(fillerCands.stream().anyMatch(c ->
+                "add_filler_subsumption".equals(c.get("kind"))
+                        && Boolean.TRUE.equals(c.get("achieves_entailment"))
+                        && Boolean.TRUE.equals(c.get("preserves_consistency"))));
+
+        // Transitivity abduction on property assertion chain a p b, b p c -> a p c
+        OWLObjectProperty partOf = df.getOWLObjectProperty(IRI.create(NS + "partOf"));
+        var a = df.getOWLNamedIndividual(IRI.create(NS + "a"));
+        var b = df.getOWLNamedIndividual(IRI.create(NS + "b"));
+        var c = df.getOWLNamedIndividual(IRI.create(NS + "c"));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyAssertionAxiom(partOf, a, b));
+        mgr.addAxiom(ont, df.getOWLObjectPropertyAssertionAxiom(partOf, b, c));
+
+        Map<String, Object> transRes = MissingInferenceAbductionService.diagnose(
+                ont, df.getOWLObjectPropertyAssertionAxiom(partOf, a, c),
+                new ReasonerFactory(), 6, 30_000L);
+        assertEquals(false, transRes.get("entailed"));
+        assertEquals(true, transRes.get("counter_model_exists"));
+        Map<String, Object> transWitness = (Map<String, Object>) transRes.get("counter_model_witness");
+        assertEquals("negative_property_assertion", transWitness.get("witness_kind"));
+        List<Map<String, Object>> transCands = (List<Map<String, Object>>) transRes.get("abduction_candidates");
+        assertTrue(transCands.stream().anyMatch(cand ->
+                "add_transitive_property".equals(cand.get("kind"))
+                        && Boolean.TRUE.equals(cand.get("achieves_entailment"))
+                        && Boolean.TRUE.equals(cand.get("preserves_consistency"))));
+    }
 }

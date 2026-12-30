@@ -37,8 +37,8 @@ public final class MissingInferenceToolSchemas {
         requireName(name);
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("axiom_type", boundedEnum(
-                List.of("subclass_of", "equivalent_classes", "class_assertion",
-                        "object_property_assertion", "data_property_assertion"),
+                List.of("subclass_of", "equivalent_classes", "disjoint_classes",
+                        "class_assertion", "object_property_assertion", "data_property_assertion"),
                 "Structured axiom type to diagnose."));
         p.put("sub", stringWithDesc(1, 4096, "Subject class expression for subclass_of."));
         p.put("super", stringWithDesc(1, 4096, "Superclass expression for subclass_of."));
@@ -67,6 +67,7 @@ public final class MissingInferenceToolSchemas {
         p.put("entailed", boolType());
         p.put("baseline_consistent", boolType());
         p.put("counter_model_exists", boolType());
+        p.put("counter_model_witness", counterModelWitnessSchema());
         p.put("static_diagnosis", staticDiagnosisSchema());
         p.put("abduction_candidates", array(abductionCandidateSchema(), 32));
         p.put("tested_candidates", integer(0, 100));
@@ -74,6 +75,17 @@ public final class MissingInferenceToolSchemas {
         p.put("timed_out", boolType());
         p.put("review_required", boolType());
         return object(p, List.of());
+    }
+
+    private static Map<String, Object> counterModelWitnessSchema() {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("witness_kind", string(1, 64));
+        props.put("failing_direction", string(1, 32));
+        props.put("individual", string(1, 4096));
+        props.put("witness_condition", string(0, 65536));
+        props.put("negated_target", string(0, 65536));
+        props.put("entailed_types", array(string(1, 4096), 50));
+        return object(props, List.of("witness_kind", "entailed_types"));
     }
 
     private static Map<String, Object> staticDiagnosisSchema() {
