@@ -206,4 +206,37 @@ class RobotBidirectionalAndCrossFormatTest {
         assertTrue(fromRobot.isPresent(), () -> diags.toString());
         assertEquals("en-us", fromRobot.get().entities().get(0).labelLang());
     }
+
+    @Test
+    void stOttrWithORdfTypeConvertsLosslesslyToPatternIrAndRobot() {
+        String stottr = """
+                @prefix ax: <http://tpl.ottr.xyz/owl/axiom/0.1/> .
+                @prefix o-rdfs: <http://tpl.ottr.xyz/rdfs/0.2/> .
+                @prefix o-rdf: <http://tpl.ottr.xyz/rdf/0.1/> .
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <https://example.org/demo#> .
+
+                ex:Artifact [ owl:Class ?c, rdfs:Literal ?lbl, owl:Class ?parent ] :: {
+                  o-rdf:Type(?c, owl:Class),
+                  o-rdfs:Label(?c, ?lbl),
+                  ax:SubClassOf(?c, ?parent)
+                } .
+
+                ex:Artifact(ex:Cell, "Cell", ex:Device) .
+                """;
+        TemplateContext ctx = TemplateContext.of(Map.of("ex", "https://example.org/demo#"));
+        OttrFormatCodec ottr = new OttrFormatCodec();
+        RobotFormatCodec robot = new RobotFormatCodec();
+        List<TemplateDiagnostic> diags = new ArrayList<>();
+        Optional<PatternBundle> bundle = ottr.toPatternBundle(
+                TemplateSourceInput.fromInlineText("artifact.stottr", stottr, List.of()), ctx, diags);
+        assertTrue(bundle.isPresent(), () -> diags.toString());
+        assertEquals(1, bundle.get().entities().size());
+        assertEquals("class", bundle.get().entities().get(0).entityType());
+
+        TemplateEmission emitted = robot.emit(bundle.get(), ctx, EmitOptions.defaults());
+        assertTrue(emitted.success(), () -> emitted.diagnostics().toString());
+        assertTrue(emitted.templateText().contains("ex:Cell"));
+    }
 }

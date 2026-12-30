@@ -250,6 +250,68 @@ class HeadlessChangeSetUndoSaveTest {
         assertEquals(Boolean.TRUE, discarded.get("discarded"));
     }
 
+    @Test
+    void loadOntologyWithMissingImportsWarnSucceedsOnPartialCheckout(@TempDir Path tempDir) throws Exception {
+        Path policy = tempDir.resolve("project.yaml");
+        Files.writeString(policy, """
+                plugin_version: '>=0.9.0'
+                project_id: partial-imports
+                root_ontology: https://example.org/partial
+                workspace:
+                  files: [partial.ttl]
+                  ontologies:
+                    - iri: https://example.org/partial
+                      documents: [partial.ttl]
+                reasoning:
+                  reasoner: HermiT
+                  owl_profile: DL
+                """, StandardCharsets.UTF_8);
+        Files.writeString(tempDir.resolve("partial.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <https://example.org/partial#> .
+                <https://example.org/partial> a owl:Ontology ;
+                  owl:imports <https://example.org/missing-remote.owl> .
+                ex:Sensor a owl:Class ;
+                  rdfs:label "Sensor" .
+                """, StandardCharsets.UTF_8);
+
+        HeadlessToolService service = new HeadlessToolService(
+                policy, new ReasonerFactory(), Clock.systemUTC());
+        Map<String, Object> loaded = service.execute(
+                "load_ontology",
+                Map.of("source", "partial.ttl", "missing_imports", "warn"),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT);
+        assertEquals("https://example.org/partial", loaded.get("active_ontology"));
+        assertTrue(((Number) loaded.get("loaded_axioms")).intValue() >= 2);
+        assertEquals(List.of("https://example.org/missing-remote.owl"),
+                loaded.get("unresolved_imports"));
+    }
+
+    @Test
+    void invalidPolicySurfacesConcreteIssuesInErrorMessage(@TempDir Path tempDir) throws Exception {
+        Path policy = tempDir.resolve("project.yaml");
+        Files.writeString(policy, """
+                plugin_version: '>=0.9.0'
+                project_id: broken
+                root_ontology: https://example.org/broken
+                interoperability:
+                  profile: https://example.org/wrong-profile
+                  root_artifact: missing.ttl
+                  metadata: {path: ro-crate-metadata.json, format: ro-crate-1.1}
+                  canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
+                """, StandardCharsets.UTF_8);
+
+        HeadlessToolService service = new HeadlessToolService(
+                policy, new ReasonerFactory(), Clock.systemUTC());
+        HeadlessExecutionException ex = assertThrows(HeadlessExecutionException.class,
+                () -> service.execute("summarize_ontology", Map.of(),
+                        HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT));
+        assertEquals("policy_invalid", ex.code());
+        assertTrue(ex.getMessage().contains("schema_invalid"),
+                "Expected concrete issue code in error message, got: " + ex.getMessage());
+    }
+
     private static Path writeProject(Path root, String projectId) throws Exception {
         Path policy = root.resolve("project.yaml");
         Files.writeString(policy, """

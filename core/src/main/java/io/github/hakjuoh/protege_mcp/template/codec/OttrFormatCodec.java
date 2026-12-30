@@ -242,16 +242,29 @@ public final class OttrFormatCodec implements TemplateFormatCodec {
                     "property", "http://www.w3.org/2000/01/rdf-schema#label", "value", val));
             return true;
         }
+        if (iri.equals(OttrStandardLibrary.O_RDF_NS + "Type") && call.args().size() == 2) {
+            String s = renderTermAsPlaceholder(call.args().get(0).term());
+            String t = renderTermAsPlaceholder(call.args().get(1).term());
+            String entityType = owlEntityTypeFromIri(t);
+            if (entityType != null) {
+                String role = roleNameFor(s, entities.size() + 1);
+                entities.add(new PatternEntitySlot(role, entityType, s, null, null, null, true, List.of()));
+                roleByVar.put(s, "{{@" + role + "}}");
+                return true;
+            }
+        }
         if (iri.equals(OttrStandardLibrary.OTTR_NS + "Triple") && call.args().size() == 3) {
             String s = renderTermAsPlaceholder(call.args().get(0).term());
             String p = renderTermAsPlaceholder(call.args().get(1).term());
             String o = renderTermAsPlaceholder(call.args().get(2).term());
-            if ("http://www.w3.org/1999/02/22-rdf-syntax-ns#type".equals(p)
-                    && "http://www.w3.org/2002/07/owl#Class".equals(o)) {
-                String role = roleNameFor(s, entities.size() + 1);
-                entities.add(new PatternEntitySlot(role, "class", s, null, null, null, true, List.of()));
-                roleByVar.put(s, "{{@" + role + "}}");
-                return true;
+            if ("http://www.w3.org/1999/02/22-rdf-syntax-ns#type".equals(p)) {
+                String entityType = owlEntityTypeFromIri(o);
+                if (entityType != null) {
+                    String role = roleNameFor(s, entities.size() + 1);
+                    entities.add(new PatternEntitySlot(role, entityType, s, null, null, null, true, List.of()));
+                    roleByVar.put(s, "{{@" + role + "}}");
+                    return true;
+                }
             }
             if ("http://www.w3.org/2000/01/rdf-schema#subClassOf".equals(p)) {
                 axioms.add(Map.of("axiom_type", "subclass_of",
@@ -266,6 +279,20 @@ public final class OttrFormatCodec implements TemplateFormatCodec {
                 "Template body call <" + iri + "> cannot be converted losslessly to Pattern IR.",
                 call.pos().line(), call.pos().col()));
         return false;
+    }
+
+    private static String owlEntityTypeFromIri(String iri) {
+        if (iri == null) {
+            return null;
+        }
+        return switch (iri) {
+            case "http://www.w3.org/2002/07/owl#Class" -> "class";
+            case "http://www.w3.org/2002/07/owl#ObjectProperty" -> "object_property";
+            case "http://www.w3.org/2002/07/owl#DatatypeProperty" -> "data_property";
+            case "http://www.w3.org/2002/07/owl#AnnotationProperty" -> "annotation_property";
+            case "http://www.w3.org/2002/07/owl#NamedIndividual" -> "individual";
+            default -> null;
+        };
     }
 
     private static String replaceRole(String ref, Map<String, String> roleByVar) {

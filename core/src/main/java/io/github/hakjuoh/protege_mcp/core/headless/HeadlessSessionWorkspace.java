@@ -487,8 +487,12 @@ final class HeadlessSessionWorkspace {
     }
 
     Map<String, Object> loadOntology(Map<String, Object> args) throws IOException {
-        ensureLoaded();
         String sourceRaw = optText(args, "source");
+        if (activeOntology == null && sourceRaw != null) {
+            ensurePolicyLoaded();
+        } else {
+            ensureLoaded();
+        }
         boolean keepActive = bool(args, "keep_active", false);
         String missingMode = optEnum(args, "missing_imports", "warn",
                 Set.of("warn", "error", "silent"));
@@ -2154,8 +2158,8 @@ final class HeadlessSessionWorkspace {
         return new LinkedHashMap<>(report.toMap());
     }
 
-    private void ensureLoaded() throws IOException {
-        if (activeOntology != null) {
+    private void ensurePolicyLoaded() throws IOException {
+        if (loadedPolicy != null && projectRoot != null && manager != null) {
             return;
         }
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
@@ -2184,24 +2188,37 @@ final class HeadlessSessionWorkspace {
             String fullMsg = summaryParts.isEmpty()
                     ? baseMsg
                     : baseMsg + " Issues: " + String.join("; ", summaryParts);
-            Map<String, Object> details = errorItems.isEmpty()
-                    ? Map.of()
-                    : Map.of("policy_errors", errorItems);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("effects_prevented", true);
+            if (!errorItems.isEmpty()) {
+                details.put("policy_errors", errorItems);
+            }
             throw new HeadlessExecutionException("policy_invalid", fullMsg, details, false, null);
         }
         this.loadedPolicy = policy;
         this.projectRoot = policy.projectRoot().toRealPath();
+        if (this.manager == null) {
+            this.manager = OwlManagers.create();
+        }
+    }
+
+    private void ensureLoaded() throws IOException {
+        if (activeOntology != null) {
+            return;
+        }
+        ensurePolicyLoaded();
         try (WorkspaceSnapshot snapshot = fsWorkspaces.get().capture()) {
             this.manager = OwlManagers.create();
             this.activeOntology = cloneClosure(manager, snapshot.root(), snapshot.closure());
-            List<Path> rootAssets = policy.assets().getOrDefault("root_artifact", List.of());
+            List<Path> rootAssets = loadedPolicy.assets().getOrDefault("root_artifact", List.of());
             this.activeDocumentPath = rootAssets.isEmpty() ? null : rootAssets.get(0);
             if (activeDocumentPath != null) {
                 documentPaths.put(activeOntology, activeDocumentPath);
             }
         } catch (OWLOntologyCreationException e) {
-            throw failure("load_failed",
-                    "Could not initialize headless session workspace: " + e.getMessage(), false);
+            throw new HeadlessExecutionException("load_failed",
+                    "Could not initialize headless session workspace: " + e.getMessage(),
+                    Map.of("effects_prevented", true), false, e);
         } catch (IOException e) {
             String raw = e.getMessage();
             String safeDetail = raw == null || raw.isBlank()
@@ -2210,7 +2227,8 @@ final class HeadlessSessionWorkspace {
             throw new HeadlessExecutionException(
                     "workspace_capture_failed",
                     "Could not capture offline workspace: " + safeDetail,
-                    Map.of("hint", "Verify root_ontology IRI and local catalog-v001.xml mappings for all owl:imports."),
+                    Map.of("effects_prevented", true,
+                            "hint", "Verify root_ontology IRI and local catalog-v001.xml mappings for all owl:imports."),
                     false,
                     e);
         }

@@ -88,9 +88,31 @@ final class CliTemplateCommands {
         }
         ProjectPolicy policy = ProjectPolicyLoader.load(Path.of(projectArg), null, null, null, true);
         if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-            throw new IOException("template commands require a valid project policy with a canonical root");
+            String summary = formatPolicyIssues(policy);
+            String msg = "template commands require a valid project policy with a canonical root";
+            if (!summary.isEmpty()) {
+                msg = msg + ": " + summary;
+            }
+            throw new IOException(msg);
         }
         return policy;
+    }
+
+    private static String formatPolicyIssues(ProjectPolicy policy) {
+        if (policy == null || policy.issues() == null || policy.issues().isEmpty()) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        for (var issue : policy.issues()) {
+            if (parts.size() >= 3) {
+                break;
+            }
+            String loc = issue.path() != null && !issue.path().isBlank() ? " (" + issue.path() + ")" : "";
+            parts.add("[" + issue.code() + "]" + loc + " " + issue.message());
+        }
+        int remaining = policy.issues().size() - parts.size();
+        String joined = String.join("; ", parts);
+        return remaining > 0 ? joined + " (+" + remaining + " more)" : joined;
     }
 
     static int template(String[] args, PrintStream out) throws Exception {
