@@ -113,7 +113,9 @@ cross-format conversion `ROBOT <-> stOTTR`, `--split-instances`, `--delimiter`, 
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**63 tools**):
+only the project-confined headless operations that share completed core services (**65 tools**), with bundled
+**HermiT 1.3.8.431**, **ELK 0.5.0**, and **OWLAPI Structural 4.5.29** selectable via `--reasoner`,
+`project.yaml` `reasoning.reasoner`, or live session `set_reasoner`:
 
 - `get_headless_capabilities`
 - `get_project_policy`
@@ -153,6 +155,8 @@ only the project-confined headless operations that share completed core services
 - `sparql_schema`
 - `sparql_validate`
 - `sparql_query`
+- `list_reasoners` (list bundled HermiT, ELK, and Structural reasoners with structured OWL/SWRL capability summaries)
+- `set_reasoner` (switch the active headless session reasoner by name or factory id)
 - `run_reasoner`
 - `get_unsatisfiable_classes`
 - `get_explanations`
@@ -216,7 +220,7 @@ Changing `reasoning.timeout_ms` changes the complete runtime identity but not th
 profile when every inference-relevant setting remains identical.
 
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
-the exact capabilities needed by the 63 supported tools, including `server:admin` for the fixed
+the exact capabilities needed by the 65 supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
 can narrow it further with a comma- or whitespace-separated list of exact public scopes, for example:
 

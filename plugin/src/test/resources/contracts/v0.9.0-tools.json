@@ -32216,12 +32216,19 @@
       "readOnlyHint" : true,
       "title" : "Get Reasoner Capabilities"
     },
-    "description" : "Report the selected reasoner identity and fail-closed OWL/SWRL capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
+    "description" : "Report the selected (or explicitly named) reasoner identity and fail-closed OWL/SWRL capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
     "documented_result_fields" : [ "identity", "reviewed_code_scopes", "reviewed_code_class_count", "reviewed_code_digest", "configuration_digest", "semantic_configuration_digest", "capability_digest", "profile_status", "exact_profile_match", "owl_capabilities", "rule_capabilities", "swrl_atom_capabilities", "swrl_builtin_capabilities", "known_incompatibilities", "absence_means_supported" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
-      "properties" : { },
+      "properties" : {
+        "reasoner" : {
+          "description" : "Optional reasoner id or display name (see list_reasoners). When omitted, reports the currently selected reasoner without switching.",
+          "maxLength" : 512,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
       "type" : "object"
     },
     "meta" : {
@@ -38683,7 +38690,7 @@
       "readOnlyHint" : true,
       "title" : "List Reasoners"
     },
-    "description" : "List every reasoner factory installed in Protégé, mark the one currently selected, and report the live reasoner status (status, classified, in_progress, precomputed_inferences). Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
+    "description" : "List every reasoner factory installed in Protégé (or bundled in headless mode), mark the one currently selected, include structured per-reasoner OWL/SWRL capability summaries, and report the live reasoner status (status, classified, in_progress, precomputed_inferences). Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
     "documented_result_fields" : [ "count", "reasoners", "current_id", "status", "classified", "in_progress", "precomputed_inferences" ],
     "icons" : null,
     "input_schema" : {
@@ -39236,7 +39243,7 @@
       "title" : "Validate Ontology"
     },
     "description" : "Audit the active ontology for modelling-quality issues (not logical consistency — use run_reasoner for that). Runs structural checks and reports, per check, a count, sample offenders, and a fix suggestion. Checks: missing_label, missing_definition, duplicate_label, multiple_labels, deprecated_in_use, undeclared_entity, property_missing_domain, property_missing_range, self_subclass, subclass_cycle, isolated_class. Set include_quality_smells=true to also run 28 opt-in modeling quality smell checks (including unformalized_definition_mention for definition-vs-OWL gaps, circular_definition, near_duplicate_concepts, redundant_subclass_axiom, redundant_restriction_or_equivalence, sibling_pattern_asymmetry, missing_sibling_disjointness, asymmetric_inverse_property, vacuous_axiom, and unused_property). Imported terms (declared upstream) are not flagged for missing label/definition/domain/range when auditing the active ontology alone; set include_imports=true to audit the whole imports closure. Pass 'checks' to run a subset (including individual smell check ids). These are modelling-quality checks only; set with_reasoner=true to also include the reasoner's consistency / unsatisfiable-class verdict (a clean audit is NOT proof of logical consistency).",
-    "documented_result_fields" : [ "scope", "total_issues", "checks", "reasoner", "profile", "recommended_next_step", "batch_remediation_hint", "reasoner_note" ],
+    "documented_result_fields" : [ "scope", "total_issues", "checks", "reasoner", "profile", "profiles", "conforming_profiles", "owned_conforming_profiles", "recommended_next_step", "batch_remediation_hint", "reasoner_note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -39265,7 +39272,7 @@
           "type" : "integer"
         },
         "owl_profile" : {
-          "description" : "Target OWL 2 profile when check_profile=true: DL (default or active project.yaml reasoning.owl_profile), EL, QL, or RL.",
+          "description" : "Target OWL 2 profile when check_profile=true: DL (default or active project.yaml reasoning.owl_profile), EL, QL, RL, or 'all' to evaluate all four decidable profiles at once.",
           "type" : "string"
         },
         "timeout_ms" : {

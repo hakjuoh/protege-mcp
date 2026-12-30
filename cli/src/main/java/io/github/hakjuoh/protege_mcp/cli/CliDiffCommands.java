@@ -41,7 +41,7 @@ final class CliDiffCommands {
 
     static int diff(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(args,
-                Set.of("--left", "--right", "--mode", "--policy", "--limit", "--timeout-ms"),
+                Set.of("--left", "--right", "--mode", "--reasoner", "--policy", "--limit", "--timeout-ms"),
                 Set.of("--check", "--no-network", "--include-imports"));
         ResolvedOperand left = resolveOperand(Path.of(CliSupport.required(opts, "--left")));
         ResolvedOperand right = resolveOperand(Path.of(CliSupport.required(opts, "--right")));
@@ -65,10 +65,16 @@ final class CliDiffCommands {
         List<String> rightUnresolved = new ArrayList<>();
         OWLOntology leftOntology = loadDocument(left, leftUnresolved, includeImports);
         OWLOntology rightOntology = loadDocument(right, rightUnresolved, includeImports);
+        org.semanticweb.owlapi.reasoner.OWLReasonerFactory diffFactory = "asserted".equals(mode)
+                ? null
+                : io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                        .defaultRegistry()
+                        .resolveForStartup(opts.values.get("--reasoner"), policy)
+                        .factory();
         Map<String, Object> result = new LinkedHashMap<>(
                 io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService.evaluate(
                         leftOntology, rightOntology, includeImports, mode,
-                        "asserted".equals(mode) ? null : new org.semanticweb.HermiT.ReasonerFactory(),
+                        diffFactory,
                         policy, rightUnresolved, true, timeoutMs, limit));
         result.put("left_unresolved_imports", List.copyOf(leftUnresolved));
         result.put("right_unresolved_imports", List.copyOf(rightUnresolved));

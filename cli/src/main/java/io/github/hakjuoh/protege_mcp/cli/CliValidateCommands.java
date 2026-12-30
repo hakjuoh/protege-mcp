@@ -44,7 +44,7 @@ final class CliValidateCommands {
     /** Validate policy first, then execute the complete offline project gate with bundled HermiT. */
     static int validate(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(args,
-                Set.of("--project", "--format", "--graph-mode", "--parallel",
+                Set.of("--project", "--reasoner", "--format", "--graph-mode", "--parallel",
                         "--output-json", "--output-junit", "--output-sarif", "--output-markdown"),
                 Set.of("--no-network", "--no-external", "--obfuscate"));
         boolean explicitFormat = opts.values.containsKey("--format");
@@ -82,7 +82,10 @@ final class CliValidateCommands {
         }
 
         FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policyPath);
-        var factory = new org.semanticweb.HermiT.ReasonerFactory();
+        var factory = io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                .defaultRegistry()
+                .resolveForStartup(opts.values.get("--reasoner"), policy)
+                .factory();
         final HeadlessProjectQcService.Result qc;
         try (WorkspaceSnapshot snapshot = workspace.capture()) {
             qc = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,

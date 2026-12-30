@@ -246,13 +246,17 @@ final class CliTemplateCommands {
 
     private static int templatePreview(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(args,
-                Set.of("--source", "--format", "--project", "--library", "--gates", "--timeout-ms"),
+                Set.of("--source", "--format", "--project", "--reasoner", "--library", "--gates", "--timeout-ms"),
                 Set.of("--no-network", "--strict"));
         String projectArg = CliSupport.required(opts, "--project");
-        loadTemplatePolicy(projectArg);
+        ProjectPolicy policy = loadTemplatePolicy(projectArg);
         Map<String, Object> toolArgs = buildPreviewToolArgs(opts);
+        var factory = io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                .defaultRegistry()
+                .resolveForStartup(opts.values.get("--reasoner"), policy)
+                .factory();
         HeadlessToolService service = new HeadlessToolService(
-                Path.of(projectArg), new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+                Path.of(projectArg), factory, Clock.systemUTC());
         try {
             Map<String, Object> preview = new LinkedHashMap<>(service.execute(
                     "preview_ontology_template", toolArgs,
@@ -276,16 +280,20 @@ final class CliTemplateCommands {
 
     private static int templateApply(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(args,
-                Set.of("--source", "--format", "--project", "--library", "--gates", "--timeout-ms",
+                Set.of("--source", "--format", "--project", "--reasoner", "--library", "--gates", "--timeout-ms",
                         "--output", "--ontology-format"),
                 Set.of("--no-network", "--strict", "--dry-run", "--backup"));
         String projectArg = CliSupport.required(opts, "--project");
-        loadTemplatePolicy(projectArg);
+        ProjectPolicy policy = loadTemplatePolicy(projectArg);
         boolean dryRun = opts.flags.contains("--dry-run");
         boolean backup = opts.flags.contains("--backup");
         Map<String, Object> previewArgs = buildPreviewToolArgs(opts);
+        var factory = io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                .defaultRegistry()
+                .resolveForStartup(opts.values.get("--reasoner"), policy)
+                .factory();
         HeadlessToolService service = new HeadlessToolService(
-                Path.of(projectArg), new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+                Path.of(projectArg), factory, Clock.systemUTC());
         final Map<String, Object> preview;
         try {
             preview = new LinkedHashMap<>(service.execute(

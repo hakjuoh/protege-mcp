@@ -107,7 +107,8 @@ final class HeadlessSessionWorkspace {
 
     private final Path policyPath;
     private final String workspaceId;
-    private final OWLReasonerFactory reasonerFactory;
+    private final HeadlessReasonerRegistry reasonerRegistry;
+    private OWLReasonerFactory reasonerFactory;
     private final Clock clock;
     private final Supplier<FilesystemProjectWorkspace> fsWorkspaces;
     private final HeadlessCompetencyQuestionStore competencyQuestions =
@@ -139,10 +140,19 @@ final class HeadlessSessionWorkspace {
                 ? workspaceId.substring("stdio-".length()) : workspaceId;
         this.workspaceId = candidate != null ? UUID.fromString(candidate).toString()
                 : UUID.randomUUID().toString();
+        this.reasonerRegistry = HeadlessReasonerRegistry.withPrimary(reasonerFactory);
         this.reasonerFactory = reasonerFactory;
         this.clock = clock;
         this.fsWorkspaces = fsWorkspaces;
         this.changeSets = new HeadlessChangeSetStore(clock);
+    }
+
+    OWLReasonerFactory reasonerFactory() {
+        return reasonerFactory;
+    }
+
+    HeadlessReasonerRegistry reasonerRegistry() {
+        return reasonerRegistry;
     }
 
     OWLOntology activeOntology() throws IOException {
@@ -695,9 +705,9 @@ final class HeadlessSessionWorkspace {
                             + "request is refused rather than silently ignored.",
                     false);
         }
-        if (!"asserted".equals(mode) && reasonerRef != null) {
-            validateHeadlessReasoner(reasonerRef);
-        }
+        OWLReasonerFactory diffFactory = "asserted".equals(mode)
+                ? null
+                : (reasonerRef != null ? resolveHeadlessReasoner(reasonerRef) : reasonerFactory);
 
         ProjectPolicy diffPolicy = policyArg == null ? null : resolvePolicyForDiff(policyArg);
 
@@ -726,7 +736,7 @@ final class HeadlessSessionWorkspace {
         try {
             return io.github.hakjuoh.protege_mcp.core.diff.HeadlessInferredDiffService.evaluate(
                     left, right, includeImports, mode,
-                    "asserted".equals(mode) ? null : reasonerFactory,
+                    diffFactory,
                     diffPolicy, unresolvedRight, rightIsDoc, timeoutMs, limit);
         } catch (IllegalArgumentException invalid) {
             throw failure("invalid_request", invalid.getMessage(), false);
@@ -875,18 +885,74 @@ final class HeadlessSessionWorkspace {
         return matches.isEmpty() ? null : matches.get(0);
     }
 
-    private void validateHeadlessReasoner(String requested) {
-        String currentName = reasonerName();
-        String currentId = reasonerFactory.getClass().getName();
-        var res = io.github.hakjuoh.protege_mcp.policy.ReasonerNames.resolve(
-                requested, List.of(new io.github.hakjuoh.protege_mcp.policy.ReasonerNames.Candidate(
-                        currentName, currentId)));
-        if (!res.unique()) {
-            throw failure("invalid_request",
-                    "Unknown headless reasoner '" + requested + "'; only '" + currentName
-                            + "' [" + currentId + "] is available in headless mode.",
-                    false);
+    private OWLReasonerFactory resolveHeadlessReasoner(String requested) {
+        try {
+            return reasonerRegistry.resolve(requested).factory();
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
         }
+    }
+
+    Map<String, Object> listReasoners() {
+        ProjectPolicy policy = loadedPolicy != null
+                ? loadedPolicy
+                : ProjectPolicyLoader.load(policyPath, null, null, null, true);
+        String currentId = reasonerFactory.getClass().getName();
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (HeadlessReasonerRegistry.Entry entry : reasonerRegistry.entries()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", entry.name());
+            row.put("id", entry.id());
+            row.put("current", entry.id().equals(currentId));
+            try {
+                var report = HeadlessReasonerProfiles.report(entry.factory(), policy);
+                Map<String, Object> summary = io.github.hakjuoh.protege_mcp.reasoner
+                        .ReasonerCapabilitySummaries.summarize(report);
+                if (!summary.isEmpty()) {
+                    row.put("capabilities", summary);
+                }
+            } catch (RuntimeException ignored) {
+                // Keep listing available reasoners even if capability capture fails on a custom factory.
+            }
+            items.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("count", items.size());
+        out.put("reasoners", items);
+        out.put("current_id", currentId);
+        out.put("status", reasonerStatus);
+        out.put("classified", "INITIALIZED".equals(reasonerStatus)
+                || "INCONSISTENT".equals(reasonerStatus));
+        out.put("in_progress", false);
+        out.put("precomputed_inferences", PrecomputedInferenceType.toWireNames(sessionPrecomputedTypes));
+        return out;
+    }
+
+    Map<String, Object> setReasoner(Map<String, Object> args) {
+        String requested = reqNonBlank(args, "reasoner");
+        final HeadlessReasonerRegistry.Entry match;
+        try {
+            match = reasonerRegistry.resolve(requested);
+        } catch (IllegalArgumentException invalid) {
+            throw failure("invalid_request", invalid.getMessage(), false);
+        }
+        String previousId = reasonerFactory.getClass().getName();
+        String previousName = reasonerName();
+        this.reasonerFactory = match.factory();
+        this.reasonerStatus = "REASONER_NOT_INITIALIZED";
+        this.lastConsistent = false;
+        this.lastUnsatisfiable = List.of();
+        this.classifiedSnapshot = null;
+        this.lastSwrlWarning = null;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("previous_id", previousId);
+        out.put("previous_name", previousName);
+        out.put("current_id", match.id());
+        out.put("current_name", match.name());
+        out.put("status", reasonerStatus);
+        out.put("message", "Selected headless reasoner '" + match.name()
+                + "'. Call run_reasoner to classify.");
+        return out;
     }
 
     private ProjectPolicy resolvePolicyForDiff(String raw) throws IOException {
@@ -1266,7 +1332,7 @@ final class HeadlessSessionWorkspace {
         final String explicitProfile;
         if (explicitProfileRaw != null) {
             try {
-                explicitProfile = ValidationSupport.normalizeOwlProfile(explicitProfileRaw);
+                explicitProfile = ValidationSupport.normalizeOwlProfileForValidation(explicitProfileRaw);
             } catch (IllegalArgumentException invalid) {
                 throw failure("invalid_request", invalid.getMessage(), false);
             }
@@ -1336,15 +1402,6 @@ final class HeadlessSessionWorkspace {
         }
 
         if (checkProfile) {
-            String targetProfile = explicitProfile != null
-                    ? explicitProfile
-                    : ValidationSupport.policyOwlProfile(loadedPolicy);
-            if (explicitProfile == null && loadedPolicy != null && loadedPolicy.loaded()) {
-                policyEffects.record("reasoning.owl_profile",
-                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
-                        targetProfile,
-                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_OWL_PROFILE_REASON);
-            }
             OWLOntology flattened = HeadlessQcStageService.flatten(
                     activeOntology.getOntologyID(), closure);
             Set<OWLAxiom> ownedAxioms;
@@ -1356,9 +1413,26 @@ final class HeadlessSessionWorkspace {
                 ownedAxioms = new LinkedHashSet<>(activeOntology.getAxioms());
                 ownedHeaders = new LinkedHashSet<>(activeOntology.getAnnotations());
             }
-            QcStageExecution prof = HeadlessQcStageService.profileSnapshot(
-                    flattened, ownedAxioms, ownedHeaders, targetProfile, limit);
-            out.put("profile", prof.details());
+            if (ValidationSupport.OWL_PROFILE_ALL.equals(explicitProfile)) {
+                Map<String, Object> allProfiles = HeadlessQcStageService.allProfilesSnapshot(
+                        flattened, ownedAxioms, ownedHeaders, limit);
+                out.put("profiles", allProfiles.get("profiles"));
+                out.put("conforming_profiles", allProfiles.get("conforming_profiles"));
+                out.put("owned_conforming_profiles", allProfiles.get("owned_conforming_profiles"));
+            } else {
+                String targetProfile = explicitProfile != null
+                        ? explicitProfile
+                        : ValidationSupport.policyOwlProfile(loadedPolicy);
+                if (explicitProfile == null && loadedPolicy != null && loadedPolicy.loaded()) {
+                    policyEffects.record("reasoning.owl_profile",
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                            targetProfile,
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_OWL_PROFILE_REASON);
+                }
+                QcStageExecution prof = HeadlessQcStageService.profileSnapshot(
+                        flattened, ownedAxioms, ownedHeaders, targetProfile, limit);
+                out.put("profile", prof.details());
+            }
         }
 
         out.put("recommended_next_step", ValidationSupport.recommendedNextStep(loadedPolicy));
@@ -2479,11 +2553,7 @@ final class HeadlessSessionWorkspace {
     }
 
     private String reasonerName() {
-        if (reasonerFactory.getClass().getName().startsWith("org.semanticweb.HermiT.")) {
-            return "HermiT";
-        }
-        String n = reasonerFactory.getReasonerName();
-        return (n == null || n.isBlank()) ? reasonerFactory.getClass().getName() : n;
+        return HeadlessReasonerRegistry.displayName(reasonerFactory);
     }
 
     private static Set<OWLAxiom> relatedLogicalAxioms(OWLAxiom target, Set<OWLOntology> closure,

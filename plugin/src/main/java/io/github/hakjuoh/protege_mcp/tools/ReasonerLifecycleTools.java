@@ -177,12 +177,28 @@ final class ReasonerLifecycleTools {
                                     Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER))
                             .thenComparing(ProtegeOWLReasonerInfo::getReasonerId,
                                     Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+                    io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityRegistry registry =
+                            new io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityRegistry();
                     List<Map<String, Object>> reasoners = new ArrayList<>();
                     for (ProtegeOWLReasonerInfo info : infos) {
                         Map<String, Object> entry = new LinkedHashMap<>();
                         entry.put("name", info.getReasonerName());
                         entry.put("id", info.getReasonerId());
                         entry.put("current", Objects.equals(info.getReasonerId(), currentId));
+                        if (!org.protege.editor.owl.model.inference.NoOpReasonerInfo.NULL_REASONER_ID
+                                .equals(info.getReasonerId())) {
+                            try {
+                                IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(info);
+                                Map<String, Object> summary = io.github.hakjuoh.protege_mcp.reasoner
+                                        .ReasonerCapabilitySummaries.summarize(
+                                                registry.report(spec.capabilityIdentity()));
+                                if (!summary.isEmpty()) {
+                                    entry.put("capabilities", summary);
+                                }
+                            } catch (RuntimeException ignored) {
+                                // Minimal mock reasoner infos or broken plugins still list cleanly.
+                            }
+                        }
                         reasoners.add(entry);
                     }
                     if (reasoners.isEmpty()) {

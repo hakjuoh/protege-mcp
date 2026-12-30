@@ -81,7 +81,6 @@ public final class HeadlessToolService {
             Capability.FILESYSTEM_PROJECT_WRITE.value(), Capability.SERVER_ADMIN.value());
 
     private final Path policyPath;
-    private final OWLReasonerFactory reasonerFactory;
     private final Clock clock;
     private final String workspaceId = "stdio-" + UUID.randomUUID();
     private FilesystemProjectWorkspace projectWorkspace;
@@ -98,12 +97,11 @@ public final class HeadlessToolService {
             throw new IllegalArgumentException("headless tool service arguments must not be null");
         }
         this.policyPath = policyPath.toAbsolutePath().normalize();
-        this.reasonerFactory = reasonerFactory;
         this.clock = clock.withZone(ZoneOffset.UTC);
-        this.materializations = new HeadlessMaterializationService(
-                this.policyPath, reasonerFactory, this.clock, this::workspace);
         this.sessionWorkspace = new HeadlessSessionWorkspace(
                 this.policyPath, this.workspaceId, reasonerFactory, this.clock, this::workspace);
+        this.materializations = new HeadlessMaterializationService(
+                this.policyPath, this.sessionWorkspace::reasonerFactory, this.clock, this::workspace);
     }
 
     public Path policyPath() {
@@ -153,7 +151,7 @@ public final class HeadlessToolService {
                 case HeadlessToolCatalog.SURFACE_TOOL -> surface(capabilities,
                         maxInboundBytes, maxOutboundBytes);
                 case "get_project_policy" -> policyResult(loadPolicy());
-                case "get_reasoner_capabilities" -> reasonerCapabilities();
+                case "get_reasoner_capabilities" -> reasonerCapabilities(args);
                 case "validate_rules" -> validateRules(args);
                 case "materialize_inferences" -> materializations.preview(args);
                 case "commit_materialization" -> materializations.commit(args);
@@ -175,7 +173,8 @@ public final class HeadlessToolService {
                 case "summarize_ontology", "get_ontology_context",
                         "search_entities", "get_entity", "get_entity_context",
                         "get_axioms_for_entity", "sparql_schema", "sparql_validate",
-                        "sparql_query", "load_ontology", "run_reasoner",
+                        "sparql_query", "load_ontology", "list_reasoners", "set_reasoner",
+                        "run_reasoner",
                         "get_unsatisfiable_classes", "get_explanations",
                         "validate_ontology", "semantic_diff", "preview_change_set",
                         "commit_change_set", "discard_change_set", "rebase_change_set",
@@ -185,21 +184,21 @@ public final class HeadlessToolService {
                 case "analyze_cq_coverage" -> HeadlessSuiteAuthoringHandler.analyzeCqCoverage(
                         sessionWorkspace, args);
                 case "scaffold_abox_fixture" -> HeadlessSuiteAuthoringHandler.scaffoldAboxFixture(
-                        sessionWorkspace, reasonerFactory, args);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 case "add_test_suite" -> HeadlessSuiteAuthoringHandler.addSuite(
-                        sessionWorkspace, reasonerFactory, args, false);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args, false);
                 case "add_conflict_suite" -> HeadlessSuiteAuthoringHandler.addSuite(
-                        sessionWorkspace, reasonerFactory, args, true);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args, true);
                 case "validate_fol_alignment" -> HeadlessReasoningAndBridgeHandler.validateFolAlignment(
-                        sessionWorkspace, reasonerFactory, args);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 case "diagnose_missing_inference" -> HeadlessReasoningAndBridgeHandler.diagnoseMissingInference(
-                        sessionWorkspace, reasonerFactory, args);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 case "simulate_framework_merge" -> HeadlessReasoningAndBridgeHandler.simulateFrameworkMerge(
-                        sessionWorkspace, reasonerFactory, args);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 case "preview_bridge_module" -> HeadlessReasoningAndBridgeHandler.previewBridgeModule(
-                        sessionWorkspace, reasonerFactory, args);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 case "compile_bridge_module" -> HeadlessReasoningAndBridgeHandler.compileBridgeModule(
-                        sessionWorkspace, reasonerFactory, args);
+                        sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -361,6 +360,8 @@ public final class HeadlessToolService {
                 case "sparql_validate" -> sessionWorkspace.sparqlValidate(args);
                 case "sparql_query" -> sessionWorkspace.sparqlQuery(args);
                 case "load_ontology" -> sessionWorkspace.loadOntology(args);
+                case "list_reasoners" -> sessionWorkspace.listReasoners();
+                case "set_reasoner" -> sessionWorkspace.setReasoner(args);
                 case "run_reasoner" -> sessionWorkspace.runReasoner(args);
                 case "get_unsatisfiable_classes" -> sessionWorkspace.getUnsatisfiableClasses(args);
                 case "get_explanations" -> sessionWorkspace.getExplanations(args);
@@ -416,7 +417,7 @@ public final class HeadlessToolService {
         final HeadlessProjectQcService.Result result;
         try {
             result = HeadlessProjectQcService.run(
-                    workspace(), reasonerFactory, limit, LocalDate.now(clock),
+                    workspace(), sessionWorkspace.reasonerFactory(), limit, LocalDate.now(clock),
                     new HeadlessProjectQcService.Options(graphMode, obfuscate, parallel, includeQualitySmells));
         } catch (IOException captureFailure) {
             if (unsafePolicySource || (captureFailure.getMessage() != null
@@ -457,8 +458,20 @@ public final class HeadlessToolService {
         return root instanceof String s && !s.isBlank() ? s : "ontology";
     }
 
-    private Map<String, Object> reasonerCapabilities() {
-        return new LinkedHashMap<>(reasonerProfile(loadPolicy()).toMap());
+    private Map<String, Object> reasonerCapabilities(Map<String, Object> args) {
+        String requested = string(args, "reasoner");
+        OWLReasonerFactory targetFactory;
+        if (requested != null && !requested.isBlank()) {
+            try {
+                targetFactory = sessionWorkspace.reasonerRegistry().resolve(requested).factory();
+            } catch (IllegalArgumentException invalid) {
+                throw new HeadlessExecutionException("invalid_request", invalid.getMessage(),
+                        Map.of("effects_prevented", true), false, invalid);
+            }
+        } else {
+            targetFactory = sessionWorkspace.reasonerFactory();
+        }
+        return new LinkedHashMap<>(HeadlessReasonerProfiles.report(targetFactory, loadPolicy()).toMap());
     }
 
     private Map<String, Object> validateRules(Map<String, Object> args) throws IOException {
@@ -492,7 +505,7 @@ public final class HeadlessToolService {
     }
 
     private ReasonerCapabilityReport reasonerProfile(ProjectPolicy policy) {
-        return HeadlessReasonerProfiles.report(reasonerFactory, policy);
+        return HeadlessReasonerProfiles.report(sessionWorkspace.reasonerFactory(), policy);
     }
 
     private Map<String, Object> mapping(String tool, Map<String, Object> args) {
@@ -814,7 +827,7 @@ public final class HeadlessToolService {
         String createdAt = string(args, "created_at");
         if (dryRun && createdAt == null) createdAt = HeadlessReleaseGateService.PREVIEW;
         HeadlessReleaseService.Result release = HeadlessReleaseService.execute(
-                workspace(), reasonerFactory,
+                workspace(), sessionWorkspace.reasonerFactory(),
                 new HeadlessReleaseService.Request(output, baseline, dryRun, createdAt, limit), clock);
         return HeadlessReleaseResults.project(release);
     }
@@ -1387,7 +1400,7 @@ public final class HeadlessToolService {
                     HeadlessProjectQcService.Result qcResult;
                     try (WorkspaceSnapshot snap = ws.captureForCrateBootstrap()) {
                         qcResult = HeadlessProjectQcService.runCaptured(
-                                ws, snap, reasonerFactory, 25, LocalDate.now(clock),
+                                ws, snap, sessionWorkspace.reasonerFactory(), 25, LocalDate.now(clock),
                                 HeadlessProjectQcService.Options.defaults());
                     }
                     var record = io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache

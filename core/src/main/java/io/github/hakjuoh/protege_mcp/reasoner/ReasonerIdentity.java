@@ -261,10 +261,23 @@ public record ReasonerIdentity(
 
 
     private static String implementationVersion(Class<?> type) {
-        Package pkg = type.getPackage();
-        String raw = pkg == null ? null : pkg.getImplementationVersion();
+        String raw = null;
+        if ("org.semanticweb.elk.owlapi.ElkReasonerFactory".equals(type.getName())
+                || "org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory"
+                        .equals(type.getName())) {
+            raw = mavenVersion(type);
+        }
         if (raw == null || raw.isBlank()) {
-            raw = pkg == null ? null : pkg.getSpecificationVersion();
+            Package pkg = type.getPackage();
+            boolean hermitFatJarManifest = pkg != null
+                    && "HermiT reasoner runtime".equals(pkg.getImplementationTitle())
+                    && !"org.semanticweb.HermiT.ReasonerFactory".equals(type.getName());
+            if (!hermitFatJarManifest && pkg != null) {
+                raw = pkg.getImplementationVersion();
+                if (raw == null || raw.isBlank()) {
+                    raw = pkg.getSpecificationVersion();
+                }
+            }
         }
         if (raw == null || raw.isBlank()) raw = mavenVersion(type);
         if (raw == null || raw.isBlank() || raw.length() > 128) return "unknown";
@@ -290,6 +303,8 @@ public record ReasonerIdentity(
                     "META-INF/maven/net.sourceforge.owlapi/org.semanticweb.hermit/pom.properties";
             case "org.semanticweb.elk.owlapi.ElkReasonerFactory" ->
                     "META-INF/maven/au.csiro/elk-owlapi4/pom.properties";
+            case "org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory" ->
+                    "META-INF/maven/net.sourceforge.owlapi/owlapi-osgidistribution/pom.properties";
             default -> null;
         };
         if (resource == null) return null;

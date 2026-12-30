@@ -105,6 +105,12 @@ public final class HeadlessQcStageService {
                 flattened, ownedAxioms, ownedHeaderAnnotations, profileName, limit);
     }
 
+    public static Map<String, Object> allProfilesSnapshot(OWLOntology flattened,
+            Set<OWLAxiom> ownedAxioms, Set<OWLAnnotation> ownedHeaderAnnotations, int limit) {
+        return ProfileQcService.allProfilesSnapshot(
+                flattened, ownedAxioms, ownedHeaderAnnotations, limit);
+    }
+
     /** Classify one snapshot with a private reasoner and dispose it on every completion path. */
     public static QcStageExecution reasoner(OWLOntology root, OWLReasonerFactory factory,
             String requiredReasoner, long timeoutMs, int limit) {
@@ -226,7 +232,16 @@ public final class HeadlessQcStageService {
             }
             boolean consistent = reasoner.isConsistent();
             if (consistent && inferenceTypes != null && !inferenceTypes.isEmpty()) {
-                reasoner.precomputeInferences(inferenceTypes.toArray(new InferenceType[0]));
+                Set<InferenceType> supported = reasoner.getPrecomputableInferenceTypes();
+                EnumSet<InferenceType> toPrecompute = EnumSet.noneOf(InferenceType.class);
+                for (InferenceType type : inferenceTypes) {
+                    if (supported == null || supported.contains(type)) {
+                        toPrecompute.add(type);
+                    }
+                }
+                if (!toPrecompute.isEmpty()) {
+                    reasoner.precomputeInferences(toPrecompute.toArray(new InferenceType[0]));
+                }
             }
             Set<org.semanticweb.owlapi.model.OWLClass> unsatisfiable = consistent
                     ? reasoner.getUnsatisfiableClasses().getEntitiesMinusBottom() : Set.of();
@@ -341,6 +356,11 @@ public final class HeadlessQcStageService {
     public static String displayReasonerName(OWLReasonerFactory factory, String discoveredName) {
         String className = factory.getClass().getName();
         if (className.startsWith("org.semanticweb.HermiT.")) return "HermiT";
+        if (className.startsWith("org.semanticweb.elk.")) return "ELK";
+        if (org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory.class.getName()
+                .equals(className)) {
+            return "Structural Reasoner";
+        }
         return discoveredName == null || discoveredName.isBlank() ? className : discoveredName;
     }
 }

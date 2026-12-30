@@ -60,7 +60,7 @@ public final class ValidationTools {
                     final String explicitProfile;
                     if (explicitProfileRaw != null && !explicitProfileRaw.isBlank()) {
                         try {
-                            explicitProfile = ValidationSupport.normalizeOwlProfile(explicitProfileRaw);
+                            explicitProfile = ValidationSupport.normalizeOwlProfileForValidation(explicitProfileRaw);
                         } catch (IllegalArgumentException invalidProfile) {
                             throw new ToolArgException(invalidProfile.getMessage());
                         }
@@ -226,19 +226,28 @@ public final class ValidationTools {
                         json.put("reasoner", captured.reasonerJson());
                     }
                     if (checkProfile) {
-                        String profileName = explicitProfile != null
-                                ? explicitProfile
-                                : ValidationSupport.policyOwlProfile(policy);
-                        if (explicitProfile == null && policy != null && policy.loaded()) {
-                            finalEffects.record("reasoning.owl_profile",
-                                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
-                                    profileName,
-                                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_OWL_PROFILE_REASON);
+                        if (ValidationSupport.OWL_PROFILE_ALL.equals(explicitProfile)) {
+                            Map<String, Object> allProfiles = HeadlessQcStageService.allProfilesSnapshot(
+                                    captured.flattenedClosure(), captured.ownedAxioms(),
+                                    captured.ownedHeaders(), limit);
+                            json.put("profiles", allProfiles.get("profiles"));
+                            json.put("conforming_profiles", allProfiles.get("conforming_profiles"));
+                            json.put("owned_conforming_profiles", allProfiles.get("owned_conforming_profiles"));
+                        } else {
+                            String profileName = explicitProfile != null
+                                    ? explicitProfile
+                                    : ValidationSupport.policyOwlProfile(policy);
+                            if (explicitProfile == null && policy != null && policy.loaded()) {
+                                finalEffects.record("reasoning.owl_profile",
+                                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.EFFECT_DEFAULTED,
+                                        profileName,
+                                        io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.DEFAULT_OWL_PROFILE_REASON);
+                            }
+                            QcStageExecution profileExecution = HeadlessQcStageService.profileSnapshot(
+                                    captured.flattenedClosure(), captured.ownedAxioms(),
+                                    captured.ownedHeaders(), profileName, limit);
+                            json.put("profile", profileExecution.details());
                         }
-                        QcStageExecution profileExecution = HeadlessQcStageService.profileSnapshot(
-                                captured.flattenedClosure(), captured.ownedAxioms(),
-                                captured.ownedHeaders(), profileName, limit);
-                        json.put("profile", profileExecution.details());
                     }
                     json.put("recommended_next_step", ValidationSupport.recommendedNextStep(policy));
                     Map<String, Object> batchHint = ValidationSupport.batchRemediationHint(

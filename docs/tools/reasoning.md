@@ -27,7 +27,7 @@ rules, SQWRL queries, and built-in catalog discovery over an optional installed 
 
 ## `list_reasoners`
 
-Lists every reasoner factory installed in Protégé and marks the one currently selected. Factories remain separate even when they share a display name, so their ids can still be discovered and used to disambiguate `set_reasoner` before classifying with `run_reasoner`.
+Lists every reasoner factory installed in Protégé (or bundled in headless CLI/stdio: `HermiT`, `ELK`, and `Structural`), marks the one currently selected, and attaches structured per-reasoner capability summaries (`capabilities`: `profile_status`, `owl_profiles_supported`, `consistency_supported`, `satisfiability_supported`, `property_chains_supported`, `swrl_supported`, `swrl_builtins_supported`, `incremental_reasoning`) from the exact-profile registry so callers can compare installed reasoners against an ontology's OWL 2 profile fit (`validate_ontology(check_profile=true, owl_profile="all")`) before switching. Factories remain separate even when they share a display name, so their ids can still be discovered and used to disambiguate `set_reasoner` before classifying with `run_reasoner`.
 
 *Read-only.*
 
@@ -37,8 +37,8 @@ None.
 
 **Returns**
 
-- `count`: integer — number of installed reasoner plugins.
-- `reasoners`: array of rows sorted by name, each `{name, id, current}` where `current` is a boolean flagging the selected reasoner.
+- `count`: integer — number of installed/bundled reasoners.
+- `reasoners`: array of rows sorted by name (or deterministic registry order in headless mode), each `{name, id, current, capabilities?}` where `current` flags the selected reasoner and `capabilities` reports factual OWL/SWRL support from `ReasonerCapabilityRegistry`.
 - `current_id`: string — the currently selected reasoner factory id; present only when non-null.
 - `status`: string — current `ReasonerStatus` (e.g. `NO_REASONER_FACTORY_CHOSEN`, `REASONER_NOT_INITIALIZED`, `INITIALIZED`, `OUT_OF_SYNC`, `INCONSISTENT`).
 - `classified`: boolean — whether the active reasoner currently has classified results.
@@ -125,8 +125,7 @@ If classification could not be started (no reasoner selected, or one already run
 
 ## `get_reasoner_capabilities`
 
-Reports capabilities for the reasoner currently selected in Protege without creating or running a
-reasoner. The identity includes the factory id/class and class-file SHA-256, a digest and explicit list
+Reports capabilities for the currently selected reasoner — or any other installed/bundled reasoner passed via the optional `reasoner` argument — without switching the active selection or running classification. The identity includes the factory id/class and class-file SHA-256, a digest and explicit list
 of the reviewed runtime package scopes plus their class count, implementation version, configuration-class
 SHA-256, complete configuration digest,
 semantic configuration digest, configuration profile, buffering mode, and a stable profile key. Profile
@@ -137,12 +136,13 @@ those changes do not falsely erase identical inference capabilities. Only the re
 `1.3.8.431`, OWLAPI structural reasoner `4.5.29`, and ELK `0.5.0` identities receive a `reviewed` profile;
 all other versions or non-reviewed/uninspectable semantic configurations remain `unknown`.
 
-*Read-only.* Also available through headless stdio for its fixed bundled reasoner; headless execution additionally
-requires `filesystem:project:read` because the exact policy-governed configuration is loaded from the project.
+*Read-only.* Available in both live Protégé and headless stdio (where HermiT, ELK, and Structural are bundled); headless execution additionally requires `filesystem:project:read` because the exact policy-governed configuration is loaded from the project.
 
 **Arguments**
 
-None.
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `reasoner` | string | no | current selection | Optional reasoner id or display name (see `list_reasoners`). Inspects that installed/bundled reasoner without changing the active selection. |
 
 **Returns**
 

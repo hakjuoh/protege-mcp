@@ -79,6 +79,28 @@
             </exclusions>
         </dependency>
         <dependency>
+            <!-- ELK 0.5.0 (Apache-2.0) provides fast polynomial-time OWL 2 EL reasoning alongside
+                 HermiT in the standalone headless CLI/MCP runtime. Exclude its transitive OWLAPI,
+                 SLF4J, and Guava artifacts so the shaded jar keeps the reactor's single pinned set. -->
+            <groupId>au.csiro</groupId>
+            <artifactId>elk-owlapi4</artifactId>
+            <version>${elk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>net.sourceforge.owlapi</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.google.guava</groupId>
+                    <artifactId>guava</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
             <!-- HermiT calls only three generic automaton types while processing complex object
                  properties. Local binary-compatibility classes retain that tiny API and delegate
                  storage to this maintained Apache-2.0 implementation. -->
@@ -189,7 +211,7 @@
                                              coordinates and ProGuard hints are build metadata, not
                                              runtime resources for this non-obfuscated CLI. -->
                                         <exclude>META-INF/MANIFEST.MF</exclude>
-                                        <exclude>META-INF/maven/**</exclude>
+                                        <exclude>META-INF/maven/**/pom.xml</exclude>
                                         <exclude>META-INF/proguard/**</exclude>
                                         <exclude>module-info.class</exclude>
                                         <exclude>META-INF/versions/*/module-info.class</exclude>

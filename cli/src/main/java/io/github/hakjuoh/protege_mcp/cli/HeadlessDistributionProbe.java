@@ -66,9 +66,34 @@ public final class HeadlessDistributionProbe {
                         + ", reviewed_code_class_count=" + check.classCount()
                         + ", reviewed_code_digest=" + check.codeDigest());
             }
+            verifyBundledAuxiliaryProfiles();
         }
-        System.out.println("Headless HermiT distribution probe passed."
-                + (args.length == 5 ? " Version: " + args[4] : ""));
+        System.out.println("Headless multi-reasoner distribution probe passed (HermiT, ELK, Structural)."
+                + (args.length == 5 ? " HermiT version: " + args[4] : ""));
+    }
+
+    private static void verifyBundledAuxiliaryProfiles() {
+        var registry = new ReasonerCapabilityRegistry();
+        var elkFactory = new org.semanticweb.elk.owlapi.ElkReasonerFactory();
+        ReasonerIdentity elkIdentity = ReasonerIdentity.capture(
+                elkFactory.getClass().getName(), "ELK", elkFactory,
+                new SimpleConfiguration(120_000L), BufferingMode.BUFFERING,
+                "headless_distribution_probe");
+        ReasonerCapabilityReport elkReport = registry.report(elkIdentity);
+        require("reviewed".equals(elkReport.profileStatus()),
+                "shaded ELK runtime did not match the reviewed capability profile: "
+                        + elkReport.toMap().get("known_incompatibilities"));
+
+        var structuralFactory =
+                new org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory();
+        ReasonerIdentity structuralIdentity = ReasonerIdentity.capture(
+                structuralFactory.getClass().getName(), "Structural", structuralFactory,
+                new SimpleConfiguration(120_000L), BufferingMode.BUFFERING,
+                "headless_distribution_probe");
+        ReasonerCapabilityReport structuralReport = registry.report(structuralIdentity);
+        require("reviewed".equals(structuralReport.profileStatus()),
+                "shaded Structural runtime did not match the reviewed capability profile: "
+                        + structuralReport.toMap().get("known_incompatibilities"));
     }
 
     static void verifyRuntime() throws Exception {
@@ -78,13 +103,38 @@ public final class HeadlessDistributionProbe {
         requireClass("dk.brics.automaton.Automaton");
         requireClass("org.apache.axiom.om.OMNode");
         requireClass("org.apache.commons.logging.LogFactory");
+        requireClass("org.semanticweb.elk.owlapi.ElkReasonerFactory");
         requireClass("io.modelcontextprotocol.server.transport.StdioServerTransportProvider");
         requireClass("io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper");
 
         verifySatisfiableAndUnsatisfiable();
+        verifyElkSatisfiableAndUnsatisfiable();
         verifyInconsistent();
         verifyRoleChainAutomaton();
         verifyDatatypeCorners();
+    }
+
+    private static void verifyElkSatisfiableAndUnsatisfiable() throws Exception {
+        OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = manager.getOWLDataFactory();
+        OWLOntology ontology = manager.createOntology(IRI.create("urn:probe:elk-satisfiability"));
+        OWLClass left = df.getOWLClass(IRI.create("urn:probe:ElkLeft"));
+        OWLClass right = df.getOWLClass(IRI.create("urn:probe:ElkRight"));
+        OWLClass impossible = df.getOWLClass(IRI.create("urn:probe:ElkImpossible"));
+        manager.addAxiom(ontology, df.getOWLDisjointClassesAxiom(left, right));
+        manager.addAxiom(ontology, df.getOWLSubClassOfAxiom(impossible, left));
+        manager.addAxiom(ontology, df.getOWLSubClassOfAxiom(impossible, right));
+
+        OWLReasoner reasoner = new org.semanticweb.elk.owlapi.ElkReasonerFactory()
+                .createReasoner(ontology);
+        try {
+            reasoner.precomputeInferences(InferenceType.CLASS_HIERARCHY);
+            require(reasoner.isConsistent(), "ELK reported satisfiable probe ontology inconsistent");
+            require(reasoner.getUnsatisfiableClasses().contains(impossible),
+                    "ELK did not report the deliberately unsatisfiable class");
+        } finally {
+            reasoner.dispose();
+        }
     }
 
     private static ProfileCheck verifyShadedProfile(String hermitVersion) {

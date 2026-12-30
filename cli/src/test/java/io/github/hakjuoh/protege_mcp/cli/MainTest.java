@@ -1093,7 +1093,7 @@ class MainTest {
                   metadata: {path: ro-crate-metadata.json, format: ro-crate-1.3}
                   canonicalization: {algorithm: RDFC-1.0, hash: SHA-256, scope: root-ontology}
                 reasoning:
-                  reasoner: ELK
+                  reasoner: Pellet
                 validation:
                   required_stages: [reasoner]
                   fail_on: error
@@ -1105,7 +1105,7 @@ class MainTest {
                 new PrintStream(erroredOut), new PrintStream(new ByteArrayOutputStream())));
         assertTrue(erroredOut.toString().contains("\"gate\" : \"error\""),
                 erroredOut::toString);
-        assertTrue(erroredOut.toString().contains("requires reasoner 'ELK'"),
+        assertTrue(erroredOut.toString().contains("requires reasoner 'Pellet'"),
                 erroredOut::toString);
     }
 
@@ -1545,5 +1545,66 @@ class MainTest {
         assertTrue(capErr.contains("valid scopes:"), () -> capErr);
         assertTrue(capErr.contains("ontology:curate"), () -> capErr);
         assertEquals("", out.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void validateAndDiffSupportElkReasonerViaFlagAndPolicy() throws Exception {
+        Path project = temp.resolve("elk-cli-project");
+        Files.createDirectories(project);
+        Path ont = project.resolve("ontology.ttl");
+        Files.writeString(ont, """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <https://example.org/elk#> .
+                <https://example.org/elk> a owl:Ontology .
+                ex:Animal a owl:Class ; rdfs:label "Animal"@en .
+                ex:Mammal a owl:Class ; rdfs:label "Mammal"@en ; rdfs:subClassOf ex:Animal .
+                """);
+        Path policy = project.resolve("project.yaml");
+        Files.writeString(policy, """
+                plugin_version: '>=0.9.0'
+                project_id: elk-cli-project
+                root_ontology: https://example.org/elk
+                project_root: .
+                workspace:
+                  files: [ontology.ttl]
+                  ontologies:
+                    - iri: https://example.org/elk
+                      documents: [ontology.ttl]
+                reasoning:
+                  owl_profile: EL
+                  required: true
+                  reasoner: ELK
+                validation:
+                  required_stages: [reasoner, profile]
+                """);
+
+        // Policy reasoning.reasoner=ELK auto-selects ELK
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        assertEquals(0, Main.run(new String[] {"validate", "--project", policy.toString()},
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8)), () -> out + "\n" + err);
+        var report = CliSupport.JSON.readTree(out.toString(StandardCharsets.UTF_8));
+        assertEquals("pass", report.path("gate").asText());
+        assertEquals("ELK", report.path("reasoner").asText());
+
+        // Explicit --reasoner UnknownReasoner fails closed with exit 2 listing bundled reasoners
+        out.reset();
+        err.reset();
+        assertEquals(2, Main.run(new String[] {
+                "validate", "--project", policy.toString(), "--reasoner", "UnknownReasoner"
+        }, new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8)));
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("ELK"), () -> err.toString());
+
+        // diff --mode inferred --reasoner ELK runs cleanly
+        out.reset();
+        err.reset();
+        assertEquals(0, Main.run(new String[] {
+                "diff", "--left", ont.toString(), "--right", ont.toString(),
+                "--mode", "inferred", "--reasoner", "ELK"
+        }, new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8)), () -> out + "\n" + err);
     }
 }

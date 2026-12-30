@@ -3207,7 +3207,7 @@
     },
     {
       "name": "get_reasoner_capabilities",
-      "description": "Report the selected reasoner identity and fail-closed OWL/SWRL capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
+      "description": "Report the selected (or explicitly named) reasoner identity and fail-closed OWL/SWRL capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
       "annotations": {
         "title": "Get Reasoner Capabilities",
         "readOnlyHint": true,
@@ -3217,7 +3217,14 @@
       },
       "input_schema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "reasoner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Optional reasoner id or display name (see list_reasoners). When omitted, reports the currently selected reasoner without switching."
+          }
+        },
         "additionalProperties": false
       }
     },
@@ -3824,7 +3831,7 @@
     },
     {
       "name": "list_reasoners",
-      "description": "List every reasoner factory installed in Protégé, mark the one currently selected, and report the live reasoner status (status, classified, in_progress, precomputed_inferences). Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
+      "description": "List every reasoner factory installed in Protégé (or bundled in headless mode), mark the one currently selected, include structured per-reasoner OWL/SWRL capability summaries, and report the live reasoner status (status, classified, in_progress, precomputed_inferences). Factories with the same display name remain separate so their ids can disambiguate set_reasoner; then call run_reasoner to classify.",
       "annotations": {
         "title": "List Reasoners",
         "readOnlyHint": true,
@@ -4016,7 +4023,7 @@
           },
           "owl_profile": {
             "type": "string",
-            "description": "Target OWL 2 profile when check_profile=true: DL (default or active project.yaml reasoning.owl_profile), EL, QL, or RL."
+            "description": "Target OWL 2 profile when check_profile=true: DL (default or active project.yaml reasoning.owl_profile), EL, QL, RL, or 'all' to evaluate all four decidable profiles at once."
           },
           "limit": {
             "type": "integer",

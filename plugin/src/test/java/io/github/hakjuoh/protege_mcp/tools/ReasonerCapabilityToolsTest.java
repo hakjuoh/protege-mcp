@@ -109,6 +109,74 @@ class ReasonerCapabilityToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void liveListReasonersAndCapabilitiesInspectNonSelectedElkWithoutSwitching() throws Exception {
+        var manager = OWLManager.createOWLOntologyManager();
+        var ontology = manager.createOntology(IRI.create("https://example.org/live-multi-reasoner"));
+        var hermit = new org.semanticweb.HermiT.ProtegeReasonerFactory();
+        hermit.setup(manager, "HermiT.reasoner.factory", "HermiT");
+        var elk = new org.semanticweb.elk.protege.ProtegeReasonerFactory();
+        elk.setup(manager, "au.csiro.elk.reasoner.factory", "ELK 0.5.0");
+        OWLReasonerManager reasoners = (OWLReasonerManager) Proxy.newProxyInstance(
+                ReasonerCapabilityToolsTest.class.getClassLoader(),
+                new Class<?>[] {OWLReasonerManager.class}, (proxy, method, args) -> switch (
+                        method.getName()) {
+                    case "getReasonerStatus" -> ReasonerStatus.REASONER_NOT_INITIALIZED;
+                    case "getCurrentReasonerFactory" -> hermit;
+                    case "getCurrentReasonerFactoryId" -> hermit.getReasonerId();
+                    case "getCurrentReasonerName" -> hermit.getReasonerName();
+                    case "getInstalledReasonerFactories" -> Set.of(hermit, elk);
+                    case "isClassified", "isClassificationInProgress" -> false;
+                    case "getReasonerPreferences" -> null;
+                    case "toString" -> "HermitAndElkReasonerManager";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        OWLModelManager base = FakeModelManager.over(ontology);
+        OWLModelManager model = (OWLModelManager) Proxy.newProxyInstance(
+                ReasonerCapabilityToolsTest.class.getClassLoader(),
+                new Class<?>[] {OWLModelManager.class}, (proxy, method, args) -> {
+                    if ("getOWLReasonerManager".equals(method.getName())) return reasoners;
+                    try {
+                        return method.invoke(base, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+        ToolRegistry registry = new ToolRegistry();
+        ToolContext ctx = new ToolContext(HeadlessAccess.over(model), null);
+        ReasonerCapabilityTools.register(registry, ctx);
+        ReasonerLifecycleTools.registerReasonerManagement(registry, ctx);
+
+        var listed = call(registry, "list_reasoners", Map.of());
+        assertEquals(Boolean.FALSE, listed.isError(), listed::toString);
+        Map<String, Object> listedBody = (Map<String, Object>) listed.structuredContent();
+        assertEquals(2, ((Number) listedBody.get("count")).intValue());
+        var rows = (java.util.List<Map<String, Object>>) listedBody.get("reasoners");
+        Map<String, Object> elkRow = rows.stream()
+                .filter(r -> "ELK 0.5.0".equals(r.get("name"))).findFirst().orElseThrow();
+        assertEquals(false, elkRow.get("current"));
+        Map<String, Object> elkCaps = (Map<String, Object>) elkRow.get("capabilities");
+        assertEquals("reviewed", elkCaps.get("profile_status"));
+        assertEquals(java.util.List.of("EL"), elkCaps.get("owl_profiles_supported"));
+        assertEquals("supported", elkCaps.get("incremental_reasoning"));
+
+        // Inspect ELK via get_reasoner_capabilities(reasoner="ELK") without switching active HermiT
+        var elkReport = call(registry, "get_reasoner_capabilities", Map.of("reasoner", "ELK"));
+        assertEquals(Boolean.FALSE, elkReport.isError(), elkReport::toString);
+        Map<String, Object> elkBody = (Map<String, Object>) elkReport.structuredContent();
+        assertEquals("reviewed", elkBody.get("profile_status"));
+        assertEquals("ELK", ((Map<String, Object>) elkBody.get("identity")).get("reasoner_name"));
+
+        // Default call still reports the currently selected HermiT
+        var currentReport = call(registry, "get_reasoner_capabilities", Map.of());
+        assertEquals(Boolean.FALSE, currentReport.isError(), currentReport::toString);
+        assertEquals("HermiT", ((Map<String, Object>) ((Map<String, Object>)
+                currentReport.structuredContent()).get("identity")).get("reasoner_name"));
+    }
+
+    @Test
     void liveSnapshotMismatchUsesTheSharedRetryableError() throws Exception {
         var manager = OWLManager.createOWLOntologyManager();
         var ontology = manager.createOntology(IRI.create("https://example.org/live-snapshot"));

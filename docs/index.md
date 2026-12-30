@@ -129,7 +129,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | [Tools](tools/) | All 118 tools by category. |
 | [QC checks & smells](tools/qc-checks.html) | Complete catalog of every QC stage, 11 built-in structural checks, 28 modeling quality smells, severities, and `project.yaml` gating. |
 | [Prompts](prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template inspect/preview/compile/apply/export, RO-Crate inspect/manage/validate/generate, releases, semantic diffs, and the 63-tool stdio MCP server without Protégé. |
+| [Headless CLI](cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template inspect/preview/compile/apply/export, RO-Crate inspect/manage/validate/generate, releases, semantic diffs, and the 65-tool stdio MCP server (with bundled HermiT, ELK, and Structural reasoners) without Protégé. |
 | [Ontology CI](ci.html) | Gate your own ontology repository's PRs with the reusable, fork-safe workflow: full project QC with parallel suites, JSON/JUnit/SARIF/Markdown evidence, a dry-run release preview, and semantic diff annotations. |
 | [Project policy & QC](project-policy.html) | Policy discovery and validation, workspace membership, positive/negative test suites, SSSOM/provider/job/materialization controls, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [RO-Crate & RDFC](interoperability/) | General-purpose RO-Crate 1.0–1.3 authoring, OWL bridging, offline SHACL validation, ZIP/BagIt-ZIP packaging, and W3C RDFC-1.0 dataset identity. |

@@ -19,8 +19,8 @@ public final class ReasonerToolSchemas {
             "materialize_inferences", "commit_materialization");
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "get_reasoner_capabilities",
-            "Report the selected reasoner identity and fail-closed OWL/SWRL capabilities "
-                    + "for an exact reviewed runtime-code and semantic configuration tuple.",
+            "Report the selected (or explicitly named) reasoner identity and fail-closed OWL/SWRL "
+                    + "capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
             "validate_rules",
             "Validate every captured SWRL atom and built-in without executing rules. Reports "
                     + "body-variable safety separately from reasoner-profile DL-safety evidence "
@@ -39,7 +39,13 @@ public final class ReasonerToolSchemas {
 
     public static Map<String, Object> input(String name) {
         requireName(name);
-        if ("get_reasoner_capabilities".equals(name)) return object(Map.of(), List.of());
+        if ("get_reasoner_capabilities".equals(name)) {
+            return object(Map.of(
+                    "reasoner", described(string(1, 512),
+                            "Optional reasoner id or display name (see list_reasoners). "
+                                    + "When omitted, reports the currently selected reasoner without switching.")),
+                    List.of());
+        }
         if ("validate_rules".equals(name)) {
             return object(Map.of(
                     "include_imports", Map.of("type", "boolean",

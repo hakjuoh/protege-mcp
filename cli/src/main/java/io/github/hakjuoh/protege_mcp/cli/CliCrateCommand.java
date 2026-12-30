@@ -197,7 +197,7 @@ final class CliCrateCommand {
      */
     private static int generate(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(Arrays.copyOfRange(args, 1, args.length),
-                Set.of("--project", "--ontology", "--created-at", "--description", "--qc",
+                Set.of("--project", "--ontology", "--reasoner", "--created-at", "--description", "--qc",
                         "--archive", "--archive-format"),
                 Set.of("--attach"),
                 Set.of("--write", "--no-network", "--no-external"));
@@ -244,7 +244,10 @@ final class CliCrateCommand {
         ProjectQcReport qcReport = null;
         if ("run".equals(qcMode)) {
             FilesystemProjectWorkspace workspace = new FilesystemProjectWorkspace(policyPath);
-            var factory = new org.semanticweb.HermiT.ReasonerFactory();
+            var factory = io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                    .defaultRegistry()
+                    .resolveForStartup(opts.values.get("--reasoner"), policy)
+                    .factory();
             try (WorkspaceSnapshot snapshot = workspace.captureForCrateBootstrap()) {
                 qcReport = HeadlessProjectQcService.runCaptured(workspace, snapshot, factory, 25,
                         LocalDate.now(ZoneOffset.UTC),

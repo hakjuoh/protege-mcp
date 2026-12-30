@@ -143,6 +143,36 @@ public final class ProfileQcService {
         }
     }
 
+    /**
+     * Evaluate conformance against all four decidable OWL 2 profiles ({@code EL}, {@code QL},
+     * {@code RL}, {@code DL}) on one pre-flattened ontology snapshot.
+     */
+    public static Map<String, Object> allProfilesSnapshot(OWLOntology flattened,
+            Set<OWLAxiom> ownedAxioms, Set<OWLAnnotation> ownedHeaderAnnotations, int limit) {
+        Map<String, Object> byProfile = new LinkedHashMap<>();
+        List<String> conforming = new ArrayList<>();
+        List<String> ownedConforming = new ArrayList<>();
+        for (String profileName : ValidationSupport.DECIDABLE_OWL_PROFILES) {
+            QcStageExecution exec = profileSnapshot(
+                    flattened, ownedAxioms, ownedHeaderAnnotations, profileName, limit);
+            Map<String, Object> details = exec.details() == null
+                    ? Map.of("profile", profileName, "error", exec.message())
+                    : exec.details();
+            byProfile.put(profileName, details);
+            if (Boolean.TRUE.equals(details.get("in_profile"))) {
+                conforming.add(profileName);
+            }
+            if (Boolean.TRUE.equals(details.get("owned_in_profile"))) {
+                ownedConforming.add(profileName);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("profiles", byProfile);
+        out.put("conforming_profiles", List.copyOf(conforming));
+        out.put("owned_conforming_profiles", List.copyOf(ownedConforming));
+        return out;
+    }
+
     public static Map<String, Object> profileCheck(Profiles profile, String profileName,
             OWLOntology snapshot, Set<OWLAxiom> ownedAxioms, Set<OWLAnnotation> ownedAnnotations,
             int limit, Set<String> identityOut) {

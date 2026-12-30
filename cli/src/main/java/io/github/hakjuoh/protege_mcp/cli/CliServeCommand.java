@@ -19,7 +19,7 @@ final class CliServeCommand {
 
     static int serve(String[] args, InputStream in, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(args,
-                Set.of("--transport", "--project", "--capabilities", "--output-schema"),
+                Set.of("--transport", "--project", "--reasoner", "--capabilities", "--output-schema"),
                 Set.of());
         String transport = CliSupport.required(opts, "--transport");
         if (!"stdio".equals(transport)) {
@@ -33,8 +33,19 @@ final class CliServeCommand {
         OutputSchemaProfile outputSchemaProfile = opts.values.containsKey("--output-schema")
                 ? OutputSchemaProfile.parse(opts.values.get("--output-schema"))
                 : OutputSchemaProfile.fromConfig(System.getenv("PROTEGE_MCP_OUTPUT_SCHEMA"));
-        HeadlessToolService service = new HeadlessToolService(policyPath,
-                new org.semanticweb.HermiT.ReasonerFactory(), Clock.systemUTC());
+        io.github.hakjuoh.protege_mcp.policy.ProjectPolicy initialPolicy = null;
+        try {
+            initialPolicy = io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader.load(
+                    policyPath, null, null, null, true);
+        } catch (RuntimeException ignored) {
+            // Keep serving even when policy is invalid so get_project_policy can report issues.
+        }
+        var initialFactory = io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                .defaultRegistry()
+                .resolveForStartup(opts.values.get("--reasoner"), initialPolicy)
+                .factory();
+        HeadlessToolService service = new HeadlessToolService(
+                policyPath, initialFactory, Clock.systemUTC());
         return HeadlessStdioServer.serve(
                 in, out, service, capabilities, outputSchemaProfile);
     }

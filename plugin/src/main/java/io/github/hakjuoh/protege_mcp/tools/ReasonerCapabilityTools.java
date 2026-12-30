@@ -20,10 +20,13 @@ public final class ReasonerCapabilityTools {
 
     public static void register(ToolRegistry tools, ToolContext context) {
         tools.tool("get_reasoner_capabilities", (exchange, request) -> {
-            requireKeys(Tools.args(request), Set.of());
-            IsolatedReasonerSpec selected = context.access().compute(
-                    manager -> selected(manager.getOWLReasonerManager()));
-            ReasonerIdentity identity = selected.capabilityIdentity();
+            Map<String, Object> arguments = Tools.args(request);
+            requireKeys(arguments, Set.of("reasoner"));
+            String requestedReasoner = strictOptionalString(arguments, "reasoner", 512);
+            IsolatedReasonerSpec target = context.access().compute(manager -> requestedReasoner == null
+                    ? selected(manager.getOWLReasonerManager())
+                    : resolveInstalled(manager.getOWLReasonerManager(), requestedReasoner));
+            ReasonerIdentity identity = target.capabilityIdentity();
             return Tools.ok(PROFILES.report(identity).toMap());
         });
         tools.tool("validate_rules", (exchange, request) -> {
@@ -78,6 +81,53 @@ public final class ReasonerCapabilityTools {
                     + "Reasoner menu, then retry.");
         }
         return selected;
+    }
+
+    private static IsolatedReasonerSpec resolveInstalled(
+            org.protege.editor.owl.model.inference.OWLReasonerManager manager, String ref) {
+        java.util.TreeSet<String> available = new java.util.TreeSet<>();
+        java.util.List<io.github.hakjuoh.protege_mcp.policy.ReasonerNames.Candidate> installed =
+                new java.util.ArrayList<>();
+        java.util.List<org.protege.editor.owl.model.inference.ProtegeOWLReasonerInfo> infos =
+                new java.util.ArrayList<>();
+        for (org.protege.editor.owl.model.inference.ProtegeOWLReasonerInfo info
+                : manager.getInstalledReasonerFactories()) {
+            available.add(info.getReasonerName() + " [" + info.getReasonerId() + "]");
+            installed.add(new io.github.hakjuoh.protege_mcp.policy.ReasonerNames.Candidate(
+                    info.getReasonerName(), info.getReasonerId()));
+            infos.add(info);
+        }
+        io.github.hakjuoh.protege_mcp.policy.ReasonerNames.Resolution resolution =
+                io.github.hakjuoh.protege_mcp.policy.ReasonerNames.resolve(ref, installed);
+        if (resolution.ambiguous()) {
+            throw new ToolArgException("Reasoner reference '" + ref
+                    + "' matches more than one installed reasoner ("
+                    + String.join(", ", resolution.candidateLabels())
+                    + "). Use a full display name or factory id that identifies one installed reasoner.");
+        }
+        if (!resolution.unique()) {
+            throw new ToolArgException("No reasoner matches '" + ref + "'. Available: "
+                    + String.join(", ", available) + ".");
+        }
+        int matchIdx = installed.indexOf(resolution.match());
+        org.protege.editor.owl.model.inference.ProtegeOWLReasonerInfo match = infos.get(matchIdx);
+        if (org.protege.editor.owl.model.inference.NoOpReasonerInfo.NULL_REASONER_ID
+                .equals(match.getReasonerId())) {
+            throw new ToolArgException("Reasoner '" + match.getReasonerName()
+                    + "' is the NoOp placeholder and has no OWL reasoner capabilities.");
+        }
+        return IsolatedReasonerSpec.capture(match);
+    }
+
+    private static String strictOptionalString(Map<String, Object> arguments, String key,
+            int maxLength) {
+        Object value = arguments.get(key);
+        if (value == null) return null;
+        if (!(value instanceof String text) || text.isBlank() || text.length() > maxLength) {
+            throw new ToolArgException("Argument '" + key
+                    + "' must be a non-blank string of at most " + maxLength + " characters.");
+        }
+        return text.trim();
     }
 
     private static void requireKeys(Map<String, Object> arguments, Set<String> allowed) {

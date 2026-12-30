@@ -50,16 +50,16 @@ final class HeadlessMaterializationService {
             "stdio-local".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
     private final Path policyPath;
-    private final OWLReasonerFactory reasonerFactory;
+    private final Supplier<OWLReasonerFactory> reasonerFactorySupplier;
     private final Supplier<FilesystemProjectWorkspace> workspaces;
     private final MaterializationService materializations;
     private final MaterializationArtifactStore artifacts;
 
-    HeadlessMaterializationService(Path policyPath, OWLReasonerFactory reasonerFactory,
+    HeadlessMaterializationService(Path policyPath, Supplier<OWLReasonerFactory> reasonerFactorySupplier,
             Clock clock, Supplier<FilesystemProjectWorkspace> workspaces) {
         this.policyPath = java.util.Objects.requireNonNull(policyPath, "policyPath");
-        this.reasonerFactory = java.util.Objects.requireNonNull(
-                reasonerFactory, "reasonerFactory");
+        this.reasonerFactorySupplier = java.util.Objects.requireNonNull(
+                reasonerFactorySupplier, "reasonerFactorySupplier");
         this.workspaces = java.util.Objects.requireNonNull(workspaces, "workspaces");
         Clock utc = java.util.Objects.requireNonNull(clock, "clock");
         this.materializations = new MaterializationService(utc);
@@ -81,8 +81,9 @@ final class HeadlessMaterializationService {
         }
         try (WorkspaceSnapshot snapshot = workspaces.get().capture()) {
             ProjectPolicy policy = snapshot.policy();
+            OWLReasonerFactory currentFactory = reasonerFactorySupplier.get();
             ReasonerCapabilityReport profile = HeadlessReasonerProfiles.report(
-                    reasonerFactory, policy);
+                    currentFactory, policy);
             MaterializationPolicy.requireAllowed(policy, request, profile.identity());
             Path target = target(snapshot, request.destination().identifier());
             rejectSourceDestination(snapshot, target);
@@ -96,7 +97,7 @@ final class HeadlessMaterializationService {
             OWLOntology isolated = RdfQueryService.buildSnapshotOntology(
                     isolatedManager, snapshot.root().getOntologyID(), snapshot.closure());
             MaterializationArtifact artifact = materializations.preview(isolated,
-                    ontology -> reasonerFactory.createReasoner(ontology,
+                    ontology -> currentFactory.createReasoner(ontology,
                             new SimpleConfiguration(timeout)), profile, request, identity);
             artifacts.put(ARTIFACT_OWNER, artifact);
             return new LinkedHashMap<>(artifact.report());
@@ -130,7 +131,7 @@ final class HeadlessMaterializationService {
         try (WorkspaceSnapshot snapshot = workspaces.get().capture()) {
             ProjectPolicy policy = snapshot.policy();
             ReasonerCapabilityReport profile = HeadlessReasonerProfiles.report(
-                    reasonerFactory, policy);
+                    reasonerFactorySupplier.get(), policy);
             MaterializationPolicy.requireAllowed(policy, artifact.request(), profile.identity());
             recheckIdentity(snapshot, policy, profile.identity(), artifact);
             Path requestedTarget = target(snapshot,

@@ -165,7 +165,7 @@
     },
     "required_capabilities" : [ "filesystem:project:read", "ontology:read" ]
   }, {
-    "description" : "Report the selected reasoner identity and fail-closed OWL/SWRL capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
+    "description" : "Report the selected (or explicitly named) reasoner identity and fail-closed OWL/SWRL capabilities for an exact reviewed runtime-code and semantic configuration tuple.",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -199,7 +199,14 @@
     },
     "input_schema" : {
       "additionalProperties" : false,
-      "properties" : { },
+      "properties" : {
+        "reasoner" : {
+          "description" : "Optional reasoner id or display name (see list_reasoners). When omitted, reports the currently selected reasoner without switching.",
+          "maxLength" : 512,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
       "type" : "object"
     },
     "name" : "get_reasoner_capabilities",
@@ -23931,7 +23938,711 @@
     },
     "required_capabilities" : [ "ontology:read" ]
   }, {
-    "description" : "Start/synchronize or stop the bundled headless OWL reasoner (with optional selective inference_types and session preference persistence).",
+    "description" : "List every bundled headless OWL reasoner (e.g. HermiT, ELK, Structural), mark the currently selected one, and report structured OWL/SWRL capability summaries alongside live session reasoner status.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : { },
+      "type" : "object"
+    },
+    "name" : "list_reasoners",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "classified" : {
+            "type" : "boolean"
+          },
+          "count" : {
+            "type" : "integer"
+          },
+          "current_id" : {
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "in_progress" : {
+            "type" : "boolean"
+          },
+          "precomputed_inferences" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "reasoners" : {
+            "items" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "capabilities" : {
+                  "additionalProperties" : {
+                    "anyOf" : [ {
+                      "type" : "string"
+                    }, {
+                      "type" : "integer"
+                    }, {
+                      "type" : "number"
+                    }, {
+                      "type" : "boolean"
+                    }, {
+                      "type" : "null"
+                    }, {
+                      "additionalProperties" : {
+                        "anyOf" : [ {
+                          "type" : "string"
+                        }, {
+                          "type" : "integer"
+                        }, {
+                          "type" : "number"
+                        }, {
+                          "type" : "boolean"
+                        }, {
+                          "type" : "null"
+                        }, {
+                          "additionalProperties" : {
+                            "anyOf" : [ {
+                              "type" : "string"
+                            }, {
+                              "type" : "integer"
+                            }, {
+                              "type" : "number"
+                            }, {
+                              "type" : "boolean"
+                            }, {
+                              "type" : "null"
+                            }, {
+                              "additionalProperties" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "object"
+                            }, {
+                              "items" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "array"
+                            } ]
+                          },
+                          "type" : "object"
+                        }, {
+                          "items" : {
+                            "anyOf" : [ {
+                              "type" : "string"
+                            }, {
+                              "type" : "integer"
+                            }, {
+                              "type" : "number"
+                            }, {
+                              "type" : "boolean"
+                            }, {
+                              "type" : "null"
+                            }, {
+                              "additionalProperties" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "object"
+                            }, {
+                              "items" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "array"
+                            } ]
+                          },
+                          "type" : "array"
+                        } ]
+                      },
+                      "type" : "object"
+                    }, {
+                      "items" : {
+                        "anyOf" : [ {
+                          "type" : "string"
+                        }, {
+                          "type" : "integer"
+                        }, {
+                          "type" : "number"
+                        }, {
+                          "type" : "boolean"
+                        }, {
+                          "type" : "null"
+                        }, {
+                          "additionalProperties" : {
+                            "anyOf" : [ {
+                              "type" : "string"
+                            }, {
+                              "type" : "integer"
+                            }, {
+                              "type" : "number"
+                            }, {
+                              "type" : "boolean"
+                            }, {
+                              "type" : "null"
+                            }, {
+                              "additionalProperties" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "object"
+                            }, {
+                              "items" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "array"
+                            } ]
+                          },
+                          "type" : "object"
+                        }, {
+                          "items" : {
+                            "anyOf" : [ {
+                              "type" : "string"
+                            }, {
+                              "type" : "integer"
+                            }, {
+                              "type" : "number"
+                            }, {
+                              "type" : "boolean"
+                            }, {
+                              "type" : "null"
+                            }, {
+                              "additionalProperties" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "object"
+                            }, {
+                              "items" : {
+                                "anyOf" : [ {
+                                  "type" : "string"
+                                }, {
+                                  "type" : "integer"
+                                }, {
+                                  "type" : "number"
+                                }, {
+                                  "type" : "boolean"
+                                }, {
+                                  "type" : "null"
+                                }, {
+                                  "additionalProperties" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "object"
+                                }, {
+                                  "items" : {
+                                    "anyOf" : [ {
+                                      "type" : "string"
+                                    }, {
+                                      "type" : "integer"
+                                    }, {
+                                      "type" : "number"
+                                    }, {
+                                      "type" : "boolean"
+                                    }, {
+                                      "type" : "null"
+                                    } ]
+                                  },
+                                  "type" : "array"
+                                } ]
+                              },
+                              "type" : "array"
+                            } ]
+                          },
+                          "type" : "array"
+                        } ]
+                      },
+                      "type" : "array"
+                    } ]
+                  },
+                  "type" : "object"
+                },
+                "current" : {
+                  "type" : "boolean"
+                },
+                "id" : {
+                  "type" : "string"
+                },
+                "name" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "name", "id", "current" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "count", "reasoners", "current_id", "status" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:read" ]
+  }, {
+    "description" : "Select the active headless reasoner for this session by name or factory id (see list_reasoners). Clears any stale classification state; call run_reasoner afterwards to classify.",
+    "error_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "code" : {
+          "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "details" : {
+          "additionalProperties" : true,
+          "maxProperties" : 32,
+          "type" : "object"
+        },
+        "error" : {
+          "description" : "Backward-compatible alias of message.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "message" : {
+          "description" : "Bounded sanitized human-readable failure.",
+          "maxLength" : 2048,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "retryable" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "error", "code", "message", "retryable" ],
+      "type" : "object"
+    },
+    "input_schema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "reasoner" : {
+          "description" : "Reasoner name or factory id (see list_reasoners), e.g. 'HermiT', 'ELK', or 'Structural'.",
+          "type" : "string"
+        }
+      },
+      "required" : [ "reasoner" ],
+      "type" : "object"
+    },
+    "name" : "set_reasoner",
+    "output_schema" : {
+      "additionalProperties" : true,
+      "anyOf" : [ {
+        "additionalProperties" : false,
+        "properties" : {
+          "current_id" : {
+            "type" : "string"
+          },
+          "current_name" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "previous_id" : {
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "previous_name" : {
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "current_id", "current_name", "status", "message" ],
+        "type" : "object"
+      }, {
+        "additionalProperties" : false,
+        "properties" : {
+          "code" : {
+            "pattern" : "^[a-z][a-z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "details" : {
+            "additionalProperties" : true,
+            "maxProperties" : 32,
+            "type" : "object"
+          },
+          "error" : {
+            "description" : "Backward-compatible alias of message.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Bounded sanitized human-readable failure.",
+            "maxLength" : 2048,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "error", "code", "message", "retryable" ],
+        "type" : "object"
+      } ],
+      "type" : "object"
+    },
+    "required_capabilities" : [ "ontology:admin" ]
+  }, {
+    "description" : "Start/synchronize or stop the active headless OWL reasoner (with optional selective inference_types and session preference persistence).",
     "error_schema" : {
       "additionalProperties" : false,
       "properties" : {
@@ -27811,7 +28522,7 @@
           "type" : "integer"
         },
         "owl_profile" : {
-          "description" : "Target OWL 2 profile (DL, EL, QL, RL).",
+          "description" : "Target OWL 2 profile (DL, EL, QL, RL, or 'all' to evaluate all four decidable profiles).",
           "type" : "string"
         },
         "timeout_ms" : {
@@ -28766,6 +29477,18 @@
             },
             "type" : "array"
           },
+          "conforming_profiles" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "owned_conforming_profiles" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "policy_effects" : {
             "description" : "Concrete effects applied by the active project.yaml policy during this tool call (omitted when no policy rule affected execution).",
             "items" : {
@@ -28808,6 +29531,472 @@
             "type" : "array"
           },
           "profile" : {
+            "additionalProperties" : {
+              "anyOf" : [ {
+                "type" : "string"
+              }, {
+                "type" : "integer"
+              }, {
+                "type" : "number"
+              }, {
+                "type" : "boolean"
+              }, {
+                "type" : "null"
+              }, {
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "integer"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "null"
+                  }, {
+                    "additionalProperties" : {
+                      "anyOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "integer"
+                      }, {
+                        "type" : "number"
+                      }, {
+                        "type" : "boolean"
+                      }, {
+                        "type" : "null"
+                      }, {
+                        "additionalProperties" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "object"
+                      }, {
+                        "items" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "array"
+                      } ]
+                    },
+                    "type" : "object"
+                  }, {
+                    "items" : {
+                      "anyOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "integer"
+                      }, {
+                        "type" : "number"
+                      }, {
+                        "type" : "boolean"
+                      }, {
+                        "type" : "null"
+                      }, {
+                        "additionalProperties" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "object"
+                      }, {
+                        "items" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "array"
+                      } ]
+                    },
+                    "type" : "array"
+                  } ]
+                },
+                "type" : "object"
+              }, {
+                "items" : {
+                  "anyOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "integer"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "null"
+                  }, {
+                    "additionalProperties" : {
+                      "anyOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "integer"
+                      }, {
+                        "type" : "number"
+                      }, {
+                        "type" : "boolean"
+                      }, {
+                        "type" : "null"
+                      }, {
+                        "additionalProperties" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "object"
+                      }, {
+                        "items" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "array"
+                      } ]
+                    },
+                    "type" : "object"
+                  }, {
+                    "items" : {
+                      "anyOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "integer"
+                      }, {
+                        "type" : "number"
+                      }, {
+                        "type" : "boolean"
+                      }, {
+                        "type" : "null"
+                      }, {
+                        "additionalProperties" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "object"
+                      }, {
+                        "items" : {
+                          "anyOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "integer"
+                          }, {
+                            "type" : "number"
+                          }, {
+                            "type" : "boolean"
+                          }, {
+                            "type" : "null"
+                          }, {
+                            "additionalProperties" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "object"
+                          }, {
+                            "items" : {
+                              "anyOf" : [ {
+                                "type" : "string"
+                              }, {
+                                "type" : "integer"
+                              }, {
+                                "type" : "number"
+                              }, {
+                                "type" : "boolean"
+                              }, {
+                                "type" : "null"
+                              } ]
+                            },
+                            "type" : "array"
+                          } ]
+                        },
+                        "type" : "array"
+                      } ]
+                    },
+                    "type" : "array"
+                  } ]
+                },
+                "type" : "array"
+              } ]
+            },
+            "type" : "object"
+          },
+          "profiles" : {
             "additionalProperties" : {
               "anyOf" : [ {
                 "type" : "string"
@@ -29867,7 +31056,7 @@
           "type" : "string"
         },
         "reasoner" : {
-          "description" : "Reasoner name or id for mode=inferred|both (bundled HermiT).",
+          "description" : "Reasoner name or id for mode=inferred|both (e.g. HermiT, ELK, Structural).",
           "type" : "string"
         },
         "right" : {

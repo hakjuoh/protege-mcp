@@ -16,6 +16,8 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 public final class ValidationSupport {
 
     public static final String DEFAULT_OWL_PROFILE = "DL";
+    public static final String OWL_PROFILE_ALL = "ALL";
+    public static final List<String> DECIDABLE_OWL_PROFILES = List.of("EL", "QL", "RL", "DL");
     public static final int DEFAULT_BATCH_SIZE = 25;
     public static final List<Integer> BATCH_SIZE_RANGE = List.of(20, 50);
     public static final int MECHANICAL_SINGLE_CHECK_THRESHOLD = 3;
@@ -54,6 +56,27 @@ public final class ValidationSupport {
      * values fail closed with {@link IllegalArgumentException}.
      */
     public static String normalizeOwlProfile(String raw) {
+        return normalizeOwlProfile(raw, false);
+    }
+
+    /**
+     * Normalize an explicit {@code owl_profile} argument for {@code validate_ontology}, permitting
+     * {@code all} (returned as {@link #OWL_PROFILE_ALL}) in addition to {@code DL}, {@code EL},
+     * {@code QL}, and {@code RL}.
+     */
+    public static String normalizeOwlProfileForValidation(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_OWL_PROFILE;
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT)
+                .replace("OWL2_", "")
+                .replace("OWL2", "")
+                .replace("OWL 2 ", "")
+                .replace("-", "")
+                .replace(" ", "");
+        if ("ALL".equals(normalized)) {
+            return OWL_PROFILE_ALL;
+        }
         return normalizeOwlProfile(raw, false);
     }
 

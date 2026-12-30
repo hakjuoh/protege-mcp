@@ -23,7 +23,7 @@ final class CliReleaseCommands {
 
     static int release(String[] args, PrintStream out) throws Exception {
         CliSupport.Options opts = CliSupport.parse(args,
-                Set.of("--project", "--output", "--baseline", "--created-at", "--limit"),
+                Set.of("--project", "--reasoner", "--output", "--baseline", "--created-at", "--limit"),
                 Set.of("--dry-run", "--no-network", "--no-external"));
         Path policyPath = Path.of(CliSupport.required(opts, "--project"));
         boolean dryRun = opts.flags.contains("--dry-run");
@@ -54,11 +54,15 @@ final class CliReleaseCommands {
                 ? Path.of(opts.values.get("--output")) : null;
         Path baseline = opts.values.containsKey("--baseline")
                 ? Path.of(opts.values.get("--baseline")) : null;
+        var factory = io.github.hakjuoh.protege_mcp.core.headless.HeadlessReasonerRegistry
+                .defaultRegistry()
+                .resolveForStartup(opts.values.get("--reasoner"), policy)
+                .factory();
         final HeadlessReleaseService.Result release;
         try {
             release = HeadlessReleaseService.execute(
                     new FilesystemProjectWorkspace(policyPath),
-                    new org.semanticweb.HermiT.ReasonerFactory(),
+                    factory,
                     new HeadlessReleaseService.Request(output, baseline, dryRun,
                             opts.values.get("--created-at"), limit),
                     Clock.systemUTC());

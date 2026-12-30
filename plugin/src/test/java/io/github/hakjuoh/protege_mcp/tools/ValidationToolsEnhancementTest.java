@@ -187,6 +187,7 @@ class ValidationToolsEnhancementTest {
 
         OWLClass widget = df.getOWLClass(IRI.create(ONT + "#Widget"));
         OWLClass sensor = df.getOWLClass(IRI.create(ONT + "#SensorModule"));
+        manager.addAxiom(active, df.getOWLDeclarationAxiom(skosDef));
         manager.addAxiom(active, df.getOWLDeclarationAxiom(widget));
         manager.addAxiom(active, df.getOWLDeclarationAxiom(sensor));
         manager.addAxiom(active, df.getOWLAnnotationAssertionAxiom(
@@ -208,6 +209,17 @@ class ValidationToolsEnhancementTest {
         assertNotNull(checks);
         assertTrue(checks.stream().anyMatch(c -> "unformalized_definition_mention".equals(c.get("id"))),
                 "unformalized_definition_mention must be detected with include_quality_smells=true");
+
+        CallToolResult allProfilesRes = callTool(ctx, "validate_ontology",
+                Map.of("check_profile", true, "owl_profile", "all"));
+        assertFalse(Boolean.TRUE.equals(allProfilesRes.isError()));
+        Map<String, Object> profBody = structured(allProfilesRes);
+        Map<String, Object> profiles = (Map<String, Object>) profBody.get("profiles");
+        assertNotNull(profiles);
+        assertEquals(java.util.Set.of("EL", "QL", "RL", "DL"), profiles.keySet());
+        List<String> conforming = (List<String>) profBody.get("conforming_profiles");
+        assertTrue(conforming.contains("EL") && conforming.contains("DL"),
+                () -> "expected EL and DL in " + conforming);
 
         CallToolResult filtered = callTool(ctx, "validate_ontology",
                 Map.of("checks", List.of("unformalized_definition_mention")));

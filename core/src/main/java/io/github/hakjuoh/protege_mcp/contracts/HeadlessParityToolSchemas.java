@@ -24,6 +24,8 @@ public final class HeadlessParityToolSchemas {
             "sparql_schema",
             "sparql_validate",
             "sparql_query",
+            "list_reasoners",
+            "set_reasoner",
             "run_reasoner",
             "get_unsatisfiable_classes",
             "get_explanations",
@@ -88,8 +90,16 @@ public final class HeadlessParityToolSchemas {
                     "Run one or more SPARQL 1.1 read queries (SELECT, ASK, CONSTRUCT, DESCRIBE) "
                             + "over the active closure (or materialized inferences with "
                             + "include_inferred=true). Pass either 'query' or 'queries'.";
+            case "list_reasoners" ->
+                    "List every bundled headless OWL reasoner (e.g. HermiT, ELK, Structural), "
+                            + "mark the currently selected one, and report structured OWL/SWRL "
+                            + "capability summaries alongside live session reasoner status.";
+            case "set_reasoner" ->
+                    "Select the active headless reasoner for this session by name or factory id "
+                            + "(see list_reasoners). Clears any stale classification state; call "
+                            + "run_reasoner afterwards to classify.";
             case "run_reasoner" ->
-                    "Start/synchronize or stop the bundled headless OWL reasoner (with optional "
+                    "Start/synchronize or stop the active headless OWL reasoner (with optional "
                             + "selective inference_types and session preference persistence).";
             case "get_unsatisfiable_classes" ->
                     "List unsatisfiable (equivalent to owl:Nothing) classes from the classified "
@@ -246,6 +256,10 @@ public final class HeadlessParityToolSchemas {
                     "limit", integer("Max rows/triples per query (default 1000)."),
                     "timeout_ms", integer("Overall time budget in ms (default 120000).")),
                     List.of());
+            case "list_reasoners" -> object(Map.of(), List.of());
+            case "set_reasoner" -> object(Map.of(
+                    "reasoner", str("Reasoner name or factory id (see list_reasoners), e.g. 'HermiT', 'ELK', or 'Structural'.")),
+                    List.of("reasoner"));
             case "run_reasoner" -> object(Map.of(
                     "action", enumStr("Reasoner action: start (default), sync, or stop.",
                             List.of("start", "sync", "stop")),
@@ -278,7 +292,7 @@ public final class HeadlessParityToolSchemas {
                             + "top_property_attachment, and annotation/metadata consistency checks."),
                     "with_reasoner", bool("Include classified reasoner verdict (default false)."),
                     "check_profile", bool("Also check OWL 2 profile conformance (default false)."),
-                    "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL)."),
+                    "owl_profile", str("Target OWL 2 profile (DL, EL, QL, RL, or 'all' to evaluate all four decidable profiles)."),
                     "limit", integer("Max offenders/examples per check (default 25)."),
                     "timeout_ms", integer("Time budget in ms (default 60000).")),
                     List.of());
@@ -289,7 +303,7 @@ public final class HeadlessParityToolSchemas {
                     "include_imports", bool("Include each side's loaded imports closure (default false)."),
                     "mode", enumStr("asserted (default), inferred, or both.",
                             List.of("asserted", "inferred", "both")),
-                    "reasoner", str("Reasoner name or id for mode=inferred|both (bundled HermiT)."),
+                    "reasoner", str("Reasoner name or id for mode=inferred|both (e.g. HermiT, ELK, Structural)."),
                     "timeout_ms", integer("Inferred diff budget in ms (default 120000)."),
                     "policy_path", str("Project-confined policy file for mode=inferred|both deltas."),
                     "limit", integer("Maximum samples per category (default 50)."),
@@ -666,22 +680,47 @@ public final class HeadlessParityToolSchemas {
                     "repair_candidates", arr(openJsonObject()),
                     "note", strType()),
                     List.of("axiom", "entailed"));
-            case "validate_ontology" -> object(Map.of(
-                    "scope", strType(),
-                    "total_issues", intType(),
-                    "checks", arr(openJsonObject()),
-                    "reasoner", openJsonObject(),
-                    "profile", openJsonObject(),
-                    "recommended_next_step", object(Map.of(
+            case "list_reasoners" -> object(Map.of(
+                    "count", intType(),
+                    "reasoners", arr(object(Map.of(
+                            "name", strType(),
+                            "id", strType(),
+                            "current", boolType(),
+                            "capabilities", openJsonObject()),
+                            List.of("name", "id", "current"))),
+                    "current_id", nullableStr(),
+                    "status", strType(),
+                    "classified", boolType(),
+                    "in_progress", boolType(),
+                    "precomputed_inferences", arr(strType())),
+                    List.of("count", "reasoners", "current_id", "status"));
+            case "set_reasoner" -> object(Map.of(
+                    "previous_id", nullableStr(),
+                    "previous_name", nullableStr(),
+                    "current_id", strType(),
+                    "current_name", strType(),
+                    "status", strType(),
+                    "message", strType()),
+                    List.of("current_id", "current_name", "status", "message"));
+            case "validate_ontology" -> object(Map.ofEntries(
+                    Map.entry("scope", strType()),
+                    Map.entry("total_issues", intType()),
+                    Map.entry("checks", arr(openJsonObject())),
+                    Map.entry("reasoner", openJsonObject()),
+                    Map.entry("profile", openJsonObject()),
+                    Map.entry("profiles", openJsonObject()),
+                    Map.entry("conforming_profiles", arr(strType())),
+                    Map.entry("owned_conforming_profiles", arr(strType())),
+                    Map.entry("recommended_next_step", object(Map.of(
                             "tool", strType(),
                             "policy_present", boolType(),
                             "policy_valid", boolType(),
                             "reason", strType()),
-                            List.of("tool", "policy_present", "reason")),
-                    "batch_remediation_hint", openJsonObject(),
-                    io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD,
-                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.outputSchema(),
-                    "reasoner_note", strType()),
+                            List.of("tool", "policy_present", "reason"))),
+                    Map.entry("batch_remediation_hint", openJsonObject()),
+                    Map.entry(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD,
+                            io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.outputSchema()),
+                    Map.entry("reasoner_note", strType())),
                     List.of("scope", "total_issues", "checks", "recommended_next_step",
                             "reasoner_note"));
             case "semantic_diff" -> semanticDiffOutput();
