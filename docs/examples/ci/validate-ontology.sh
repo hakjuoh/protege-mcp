@@ -8,7 +8,7 @@
 # allowing the PR's policy and validation assets to judge themselves. The reusable GitHub workflow
 # automates that overlay safely; this generic script assumes its caller prepares the trusted workspace.
 #
-# Requires protege-mcp-cli 0.7.1+ (complete headless QC/release execution).
+# Requires protege-mcp-cli 0.9.0+ (complete headless QC/release execution).
 # Tags in hakjuoh/protege-mcp are occasionally re-cut (moved); pin CLI_VERSION to a release you
 # reviewed. Every command's stdout/stderr/exit code is preserved before the script returns non-zero
 # for any failed gate, configuration error, or execution error.

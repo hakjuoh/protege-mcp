@@ -5,24 +5,24 @@
 [![License: BSD-2-Clause](https://img.shields.io/badge/License-BSD%202--Clause-blue.svg)](LICENSE)
 
 **Protégé MCP** is a plugin for **Protégé Desktop** that runs a local **MCP (Model Context Protocol)
-server**. It gives MCP-compatible AI tools — such as **Claude Code**, **Codex**, **Antigravity**, and
-**OpenCode** — live access to the ontology you have open in Protégé, so they can explore it and make edits
-for you. It also ships an in-app **Ontology Assistant** chat that drives your own `claude` / `codex` /
-`agy` / `opencode` CLI against the same server.
+server**. It gives MCP-compatible AI clients live access to the ontology you have open in Protégé, so
+they can explore it and make edits for you. It also ships an in-app **Ontology Assistant** chat that
+drives a local coding-agent CLI against the same server.
 
 ## 📖 Documentation
 
 | Guide | What's inside |
 | --- | --- |
 | [Installation](https://hakjuoh.github.io/protege-mcp/installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
-| [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) + recipes for Claude, Codex, Antigravity & Gemini CLI, Cursor, VS Code & Copilot, OpenCode, Cline, OpenClaw, Hermes Agent, and Goose. |
-| [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | The in-Protégé chat: what it is, attachments, privacy, settings. |
-| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | All 118 tools by category. |
-| [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | The 15 guided workflows available to MCP clients. |
-| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Run policy validation, full project QC, parallel test suites, single-run multi-format reports, bidirectional template inspect/preview/compile/apply/export, RO-Crate inspect/manage/validate/generate, releases, diffs, and the 65-tool stdio MCP server (with bundled HermiT, ELK, and Structural reasoners) without Protégé. |
+| [Connecting a client](https://hakjuoh.github.io/protege-mcp/connect/) | Server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and setup guides for supported MCP clients. |
+| [Tools](https://hakjuoh.github.io/protege-mcp/tools/) | Complete tool reference by category. |
+| [Prompts](https://hakjuoh.github.io/protege-mcp/prompts/) | Guided workflows available to MCP clients. |
+| [Resources](https://hakjuoh.github.io/protege-mcp/resources/) | On-demand MCP guide resources available to live and headless clients. |
+| [Workflows](https://hakjuoh.github.io/protege-mcp/workflows.html) | End-to-end ontology-engineering recipes. |
+| [Ontology Assistant](https://hakjuoh.github.io/protege-mcp/ontology-assistant.html) | In-Protégé chat: setup, attachments, privacy, and settings. |
+| [Headless CLI](https://hakjuoh.github.io/protege-mcp/cli.html) | Offline policy validation, project QC, templates, RO-Crates, releases, diffs, and the headless `stdio` MCP server with bundled reasoners without Protégé. |
 | [Ontology CI](https://hakjuoh.github.io/protege-mcp/ci.html) | Gate ontology PRs with the reusable, fork-safe workflow: full project QC, parallel suites, JSON/JUnit/SARIF/Markdown evidence, and diff annotations. |
-| [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy discovery and validation, workspace membership, fingerprints, persisted QC assets, examples, and strict gate semantics. |
-| [RO-Crate & RDFC](https://hakjuoh.github.io/protege-mcp/interoperability/) | General-purpose RO-Crate 1.0–1.3 authoring, OWL bridging, offline SHACL validation, ZIP/BagIt-ZIP packaging, and W3C RDFC-1.0 dataset identity. |
+| [Project policy & QC](https://hakjuoh.github.io/protege-mcp/project-policy.html) | Policy discovery and validation, workspace membership, RO-Crate 1.0–1.3 / W3C RDFC-1.0 contracts, fingerprints, persisted QC assets, examples, and strict gate semantics. |
 | [Commercial platforms](https://hakjuoh.github.io/protege-mcp/commercial-platforms.html) | The supported exchange boundary, product-specific caveats, and requirements for future connectors. |
 | [Contributing](https://hakjuoh.github.io/protege-mcp/contributing.html) | Build from source, run the tests, and add a tool. |
 | [Performance tests](https://hakjuoh.github.io/protege-mcp/performance.html) | Versioned representative fixtures, regression budgets, and the opt-in benchmark command. |
@@ -31,8 +31,8 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 
 ## Highlights
 
-- **118 structured tools, 15 guided prompts, and 4 on-demand workflow guides** over the live, active
-  ontology (plus **65 headless `stdio` tools**, 5 headless prompts, and 4 guide resources) — explore, inspect Protégé UI panels and selections,
+- **Structured tools, guided prompts, and on-demand workflow guides** over the live, active
+  ontology (plus a project-confined headless `stdio` surface) — explore, inspect Protégé UI panels and selections,
   discover installed Protégé plugins, edit, bulk-refactor, audit modeling quality and FOL alignment, diagnose missing inferences, compile
   cross-framework bridges, author ABox fixtures and verification suites, author/dry-run/execute SWRL rules and SQWRL queries, run SPARQL 1.1 and
   SHACL, export and compile bidirectional templates, author/bridge/validate/archive RO-Crates, triage SSSOM mappings, and reason.
@@ -60,8 +60,8 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   and merge, workspace gathering, reasoner lifecycle/precomputed-inference controls, read-only Protégé
   UI tab/panel/selection/history/breadcrumb inspection (`get_ui_context`), and automatic clickable
   `protege://focus` Markdown entity links in Ontology Assistant transcripts.
-- **Ontology-agnostic modeling quality, FOL, abduction & bridges** — 11 built-in structural checks +
-  28 deterministic quality smells (`validate_ontology(include_quality_smells=true)`, `run_project_qc`),
+- **Ontology-agnostic modeling quality, FOL, abduction & bridges** — built-in structural checks and
+  opt-in deterministic quality smells (`validate_ontology(include_quality_smells=true)`, `run_project_qc`),
   infix FOL & Common Logic (CLIF) alignment (`validate_fol_alignment`), isolated counter-model & what-if
   repair abduction (`diagnose_missing_inference`), cross-framework merge simulation & standalone OWL
   bridge compilation (`simulate_framework_merge`, `preview_bridge_module`, `compile_bridge_module`),
@@ -76,10 +76,10 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   ROBOT-compatible `.rq` SPARQL/DL competency questions, multi-SHACL shapes, parallel CLI validation with
   single-run JSON/JUnit/SARIF/Markdown output, `--graph-mode` and `--obfuscate` reporting, and opt-in
   RO-Crate metadata & W3C RDFC-1.0 dataset identity.
-- **Enforced project boundaries & capability gating** — all 118 tools declare capabilities in
-  `BuiltInTool`, confine direct paths below the canonical project root, block unapproved remote fetches,
-  resolve local imports via OASIS `catalog-v001.xml`, support `OutputSchemaProfile` wire scaling (`full`,
-  `compact`, `off`), and record every call to a rotated owner-only audit stream (`export_audit_log`).
+- **Enforced project boundaries & capability gating** — every tool declares explicit capabilities,
+  confines direct paths below the canonical project root, blocks unapproved remote fetches,
+  resolves local imports via OASIS `catalog-v001.xml`, supports wire-size `outputSchema` profiles
+  (`full`, `compact`, `off`), and records every call to a rotated owner-only audit stream (`export_audit_log`).
 - **One endpoint, any number of windows** — a shared **broker** owns the configured port across every
   Protégé window and instance and routes each MCP session to a live window, so one fixed URL
   (`http://127.0.0.1:8123/mcp`) always works.
@@ -90,8 +90,8 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
 - **Safe by default** — binds loopback (`127.0.0.1`) with strict `Host` and `Origin` validation for a
   single user on their own desktop, enforces a **static bearer token** automatically on non-loopback
   binds, and supports server-wide **read-only** mode and **confirm-each-write**.
-- **In-app Ontology Assistant** — chat tab and view that drives your existing `claude`, `codex`, `agy`,
-  or `opencode` CLI back into the same MCP server with compact system instructions, on-demand guide
+- **In-app Ontology Assistant** — chat tab and view that drives a local coding-agent CLI
+  back into the same MCP server with compact system instructions, on-demand guide
   resources, inline write confirmations, `ask_user_choice` cards, and the in-Protégé Project Policy
   Editor; **no API key is stored by Protégé**.
 
@@ -117,9 +117,8 @@ including per-OS plugin paths, are in the
 
 1. **Settings ▸ MCP** — configure and start the server (default `http://127.0.0.1:8123/mcp`). The **MCP
    Server** view shows the bound URL and bearer token.
-2. Either **[connect an MCP client](https://hakjuoh.github.io/protege-mcp/connect/)** (Claude,
-   Codex, Antigravity & Gemini CLI, Cursor, VS Code & Copilot, OpenCode, Cline, OpenClaw,
-   Hermes Agent, Goose) or open the **Ontology Assistant** tab and type a request —
+2. Either **[connect an MCP client](https://hakjuoh.github.io/protege-mcp/connect/)** or open the
+   **Ontology Assistant** tab and type a request —
    *"What classes are in this ontology?"*, then *"Create a class FooBar under Thing."*
 
 ## Building from source

@@ -59,7 +59,7 @@ Each step should return structured JSON with no error and stay synchronized with
 | # | Check | Expect |
 | --- | --- | --- |
 | 1 | `get_ontology_context` & `summarize_ontology(include_patterns=true)` | Signature counts, imports, prefixes, reasoner state, and `modeling_patterns`. |
-| 2 | `validate_ontology(include_quality_smells=true)` & `inspect_imports(check_framework_conflicts=true)` | Built-in checks + 28 opt-in smells in `checks[]`; OWL 2 graph & URI-authority framework analysis. |
+| 2 | `validate_ontology(include_quality_smells=true)` & `inspect_imports(check_framework_conflicts=true)` | Built-in checks plus opt-in quality smells in `checks[]`; OWL 2 graph & URI-authority framework analysis. |
 | 3 | `preview_change_set` → `analyze_change_impact(change_set_id=..., include_inferred=true)` → `commit_change_set` | Isolated preflight runs cleanly under Felix OSGi (no proxy visibility errors); commit creates one **Edit ▸ Undo** entry and updates the GUI immediately. |
 | 4 | Refactoring macro with `preview=true` (`rename_entities`, `delete_entity`, `move_class`, or `deprecate_entity`) | Returns cached `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating; commits atomically via `commit_change_set`. |
 | 5 | `run_reasoner`, `get_unsatisfiable_classes(classify_root_causes=true)`, `get_explanations(include_derivation_steps=true, include_repair_candidates=true)` | Reasoner classifies cleanly; root-cause, derivation-step, and minimal hitting-set repair diagnostics return without UI stalls. |

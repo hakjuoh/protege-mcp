@@ -1,6 +1,6 @@
 ---
 title: Contributing
-nav_order: 14
+nav_order: 13
 has_children: true
 ---
 
@@ -76,14 +76,15 @@ live in the core module under `core/src/main/java/`:
 | Package | Responsibility |
 | --- | --- |
 | `server` | The embedded HTTP MCP server: lifecycle (`McpServerManager`, `McpServerController`), Jetty host (`EmbeddedHttpServer`), auth and Host/Origin filters (`AccessTokenFilter`, `HostAndOriginFilter`), catalog projection (`CatalogTransportProvider`), and `OntologyAccess` (marshals tool work onto the EDT). |
-| `tools` | The tool implementations. Each `*Tools.java` registers its handlers into the shared `ToolRegistry`; `ToolCatalog` aggregates all providers. |
-| `catalog` | `McpCatalog` — loads and fail-fast-validates the `mcp-catalog.json` resource holding every built-in tool/prompt's name, standard annotations, description, input schema, and prompt arguments. |
-| `prompts` | The guided MCP prompts. `Prompts.java` registers the templates; `PromptCatalog` aggregates the providers (mirrors the `tools` registry pattern). |
+| `tools` | The tool implementations. Each `*Tools.java` declares `@McpTool`-annotated methods registered into `ToolRegistry`; `ToolCatalog` aggregates all providers (including `UiContextTracker`). |
+| `catalog` | `McpCatalog` — scans and fail-fast-validates every `@McpTool`, `@McpPrompt`, and `@McpResource` provider class holding built-in tool, prompt, and resource metadata and JSON Schemas. |
+| `prompts` | The guided MCP prompts. `PromptDefinitions` (in `core`) declares `@McpPrompt`-annotated templates; `PromptCatalog` and `PromptRegistry` aggregate and verify them against `McpCatalog`. |
+| `resources` | The static MCP resources. `GuideResources` (in `core`) declares `@McpResource`-annotated guide readers; `ResourceCatalog` and `ResourceRegistry` aggregate and verify them against `McpCatalog`. |
 | `contracts` (core module) | Versioned project/revision/finding/stage/gate records; matching JSON Schemas are packaged under `core/src/main/resources/schema`. |
 | `core` module | Compiles Protégé-free contracts, policy loading, fingerprints, and semantic diff for reuse by adapters; sources under `core/src/main/java/`. |
 | `cli` module | Headless executable adapter and shaded-JAR smoke tests. |
 | `chat` | The Ontology Assistant back end: the `ChatProvider` SPI, system instructions, and the Claude / Codex / Antigravity / OpenCode CLI providers + event parsers. |
-| `ui` | Swing views/panels: `McpServerView`, `McpPreferencesPanel`, `ChatView`, `ChatTab`, `ChatPreferencesPanel`, `ProjectPolicyEditorDialog`, and `UiContextTracker`. |
+| `ui` | Swing views/panels: `McpServerView`, `McpPreferencesPanel`, `ChatView`, `ChatTab`, `ChatPreferencesPanel`, and `ProjectPolicyEditorPanel`. |
 | `config` | `McpConfig` — the settings snapshot backed by Protégé's preferences store. |
 
 The plugin's extension points (views, tabs, preference panels, the editor-kit hook) are declared in
@@ -91,33 +92,29 @@ The plugin's extension points (views, tabs, preference panels, the editor-kit ho
 
 ## How to add a tool
 
-1. **Declare the metadata.** Add an entry (`name`, `description`, `annotations`, `input_schema`) to the shared
-   catalog resource
-   [`mcp-catalog.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json):
-   - `name` — a stable, snake_case tool name.
-   - `description` — what it does and when to use it (LLM clients rely on this).
-   - `annotations` — all five standard MCP behavior fields: a non-blank `title` and boolean
-     `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` values.
-   - `input_schema` — a JSON Schema object. The catalog is validated fail-fast (unique names,
-     well-formed schemas), and a handler registered under a name with no catalog entry fails server
-     assembly with a clear error.
-2. **Write the handler.** In the appropriate `*Tools.java` (or a new one), register it inside
-   `register(ToolRegistry, ToolContext)` with `registry.tool("your_tool_name", handler)`: read args
-   with `Tools.args(req)`, do the work, and return a structured result via
-   `Tools.json().put(...).result()`. For **reads**, run through `ctx.access().compute(...)`; for
-   **writes**, gate with the read-only / confirm-write check and apply via `applyChanges` so the edit
-   is GUI-visible and undoable. Thrown exceptions cross `ToolRegistry`'s shared guard and become
-   structured MCP errors — do not add a per-tool guard. (The four-argument
-   `registry.tool(name, description, inputSchema, handler)` overload serves extensions and focused
-   tests whose metadata is not in the built-in catalog; it is guarded the same way. `ToolSpecs.of`
-   is the raw spec factory with **no** error boundary — never register with it directly.)
-3. **Register the provider.** A new `*Tools` class must add its `NewTools::register` reference to the
-   `PROVIDERS` list in
-   [`ToolCatalog`](https://github.com/hakjuoh/protege-mcp/blob/main/plugin/src/main/java/io/github/hakjuoh/protege_mcp/tools/ToolCatalog.java).
+1. **Declare the tool identity and annotation.** Add an enum constant to `BuiltInTool` (wire name,
+   family, and required capabilities), then annotate the handler method with `@McpTool` (plus typed
+   Java `Record` input/output classes using `@Param`, `@Items`, and `@JsonProperty`):
+   - `tool` — the `BuiltInTool` identity (stable `snake_case` wire name).
+   - `title` and `description` — human-readable title and public behavior description (LLM clients
+     rely on this).
+   - `readOnly`, `destructive`, `idempotent`, `openWorld` — standard MCP behavior hints.
+   - Input and output JSON Schemas are generated automatically from the typed `Record` classes and
+     validated fail-fast by `McpCatalog` at startup.
+2. **Write the handler.** In the appropriate `*Tools.java` (or a new one), implement the `@McpTool`
+   method. For **reads**, run through `ctx.access().compute(...)`; for **writes**, gate with the
+   read-only / confirm-write check and apply via `applyChanges` so the edit is GUI-visible and
+   undoable. Thrown exceptions cross `ToolRegistry`'s shared guard and become structured MCP errors —
+   do not add a per-tool guard. (`ToolSpecs.of` is the raw spec factory with **no** error boundary —
+   never register with it directly.)
+3. **Register the provider.** A new `*Tools` class must add its `entry(NewTools.class, NewTools::new)`
+   registration to the `PROVIDERS` list in
+   [`ToolCatalog`](https://github.com/hakjuoh/protege-mcp/blob/main/plugin/src/main/java/io/github/hakjuoh/protege_mcp/tools/ToolCatalog.java),
+   which feeds both `McpCatalog` metadata scanning and `ToolCatalog.buildAll(ToolContext)`.
 4. **Test it.** Add a unit test for the core, and extend `ToolPipelineTest` if it participates in the
    end-to-end flow.
 5. **Document it.** Add the tool to the matching page under
-   [Tools](tools/) (arguments + returns), and bump the tool count in the README.
+   [Tools](tools/) (arguments + returns).
 
 {: .tip }
 > Keep every tool's output **structured JSON**, reference entities by **IRI or name**, and — for

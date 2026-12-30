@@ -1,15 +1,16 @@
 ---
 title: Workflows
-nav_order: 5
+nav_order: 7
 ---
 
 # End-to-end workflows
 {: .no_toc }
 
-Protégé MCP exposes 118 focused tools so every step stays deterministic, previewable, and auditable.
-This guide shows how those tools compose into seven common ontology-engineering workflows — whether
-you drive them from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html),
-or the built-in [Prompts](prompts/).
+Protégé MCP exposes focused, composable tools so every step stays deterministic, previewable, and
+auditable. This guide walks through end-to-end ontology-engineering recipes — whether you drive them
+from an external MCP client, the in-app [Ontology Assistant](ontology-assistant.html), or the built-in
+[Prompts](prompts/). (For the on-demand MCP guide resources that AI clients load via `resources/read`,
+see [Resources](resources/).)
 {: .fs-6 .fw-300 }
 
 ## Table of contents
@@ -41,7 +42,7 @@ patterns, import hazards, and modeling quality issues before making any edits.
    * If a project policy exists (`get_project_policy` → `policy_loaded=true`), run
      [`run_project_qc`](tools/policy-release.html#run_project_qc) for the strict reproducible gate.
    * Otherwise, run [`validate_ontology`](tools/validation-quality.html#validate_ontology) with
-     `include_quality_smells=true` (all 11 built-in checks + 28 opt-in smells; see
+     `include_quality_smells=true` (built-in structural checks plus opt-in smells; see
      [QC checks & smells](tools/qc-checks.html)) alongside
      [`validate_governance`](tools/validation-quality.html#validate_governance).
 
@@ -95,8 +96,9 @@ Use this workflow when classification flags contradictions or when an expected i
 ### Diagnosing a missing inference
 
 1. Call [`get_explanations`](tools/reasoning.html#get_explanations) (with `include_justifications=false, diagnose_missing=true`) or [`diagnose_missing_inference`](tools/reasoning.html#diagnose_missing_inference) on the
-   expected `SubClassOf`, `ClassAssertion`, or `EquivalentClasses` axiom with `diagnose_missing=true`.
-2. Inspect `missing_entailment_diagnosis`:
+   expected `SubClassOf`, `ClassAssertion`, or `EquivalentClasses` axiom.
+2. Inspect `missing_entailment_diagnosis` (from `get_explanations`) or `static_diagnosis`,
+   `counter_model_witness`, and `abduction_candidates` (from `diagnose_missing_inference`):
    * `lacks_equivalent_definition`: the target superclass is primitive (`SubClassOf` only), so
      classification cannot infer membership from necessary conditions alone.
    * `owa_blockers[]`: open-world constructs (`ObjectAllValuesFrom`, `ObjectComplementOf`,
@@ -106,12 +108,12 @@ Use this workflow when classification flags contradictions or when an expected i
 
 ---
 
-## 4. Refactor safely with ChangeSet preview parity
+## 4. Refactor safely with change-set previews
 
 All four high-level refactoring macros — [`rename_entities`](tools/editing.html#rename_entities),
 [`delete_entity`](tools/editing.html#delete_entity), [`move_class`](tools/editing.html#move_class),
 and [`deprecate_entity`](tools/editing.html#deprecate_entity) — support `preview=true` and return a
-cached `ChangeSetStore` token.
+cached change-set preview token.
 
 1. **Inspect current usages**: call `get_entity_context` and `get_axioms_for_entity` to gauge blast radius.
 2. **Dry-run the macro**:
@@ -137,8 +139,8 @@ Use this pipeline to move from ad-hoc checks to a version-controlled, CI-enforce
 1. **Scaffold a project policy**: call
    [`write_project_policy`](tools/policy-release.html#write_project_policy) with `scaffold=true`
    to generate a clean, ontology-agnostic `.protege-mcp/project.yaml` starter.
-2. **Tune structural & smell gates**: configure `validation.structural.disabled` and opt into any of
-   the 28 modeling quality smells under `validation.structural.severity_overrides` (see
+2. **Tune structural & smell gates**: configure `validation.structural.disabled` and opt into
+   modeling quality smells under `validation.structural.severity_overrides` (see
    [QC checks & smells](tools/qc-checks.html#configuring-checks-in-projectyaml)).
 3. **Run the strict project gate**: call [`run_project_qc`](tools/policy-release.html#run_project_qc) (or
    `protege-mcp-cli validate --project .protege-mcp/project.yaml --output-json qc.json --output-junit qc.junit.xml --output-sarif qc.sarif --no-network --no-external`
@@ -209,3 +211,8 @@ without `.protege-mcp/project.yaml`.
 4. **Persist & archive**: re-run `manage_crate` with `write=true` (and optional `archive_path` +
    `archive_format="zip"|"bagit-zip"`) to atomically write `ro-crate-metadata.json`, the universal
    `ro-crate-preview.html`, and the deterministic archive after self-validation.
+
+See [Project policy contracts](project-policy.html#standards-interoperability-contract) for the opt-in
+`interoperability` policy schema and W3C RDFC-1.0 vs. `semantic_fingerprint` contract, and the normative
+[Ontology Project 0.9](profiles/ontology-project/0.9/), [Ontology Release 0.9](profiles/ontology-release/0.9/),
+and [`pmcp:` vocabulary](terms/ontology/) specs.

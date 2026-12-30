@@ -1,6 +1,6 @@
 ---
 title: Commercial platform interoperability
-parent: RO-Crate & RDFC
+parent: Project policy contracts
 nav_order: 1
 ---
 
@@ -28,21 +28,21 @@ licensing can change; an entry here is neither a compatibility certification nor
 | Cross-application dataset identity | Yes | W3C RDFC-1.0 + SHA-256 identifies the asserted root-ontology RDF dataset independently of serialization and blank-node labels. Imported content is outside this root digest. |
 | SHACL shapes | Usually | SHACL is a W3C standard, but engine versions, entailment, custom functions, severity handling, and dataset construction can change a result. |
 | SPARQL invariants and competency questions | Usually | The SPARQL query is portable; Protégé MCP's CQ headers, aggregate contract, bounds, and required-stage behavior are not automatically understood by another product. |
-| Asserted semantic comparison | Yes | Export two documents and use `semantic_diff`, or the headless CLI `diff`. The headless comparison deliberately excludes imported axioms and does not perform inferred comparison. |
-| Policy validation in CI | Yes | The headless CLI `validate` runs the full offline project gate with the maintained HermiT baseline; reusable CI preserves JSON, JUnit, SARIF, catalog-backed import provenance, and release-preview evidence. Commercial products need not consume the YAML execution overlay. |
+| Semantic comparison | Yes | Export two documents and use `semantic_diff` or the headless CLI `diff` (supporting `--include-imports` and `--mode asserted\|inferred\|both` with the selected bundled reasoner). |
+| Policy validation in CI | Yes | The headless CLI `validate` runs the full offline project gate with bundled HermiT, ELK, and Structural reasoners (selectable via `--reasoner` or policy); reusable CI preserves JSON, JUnit, SARIF, catalog-backed import provenance, and release-preview evidence. Commercial products need not consume the YAML execution overlay. |
 | SSSOM mapping sidecar | Yes | `list_mappings`, `validate_mappings`, and the guarded import/export/mutation tools work through the live plugin and headless surfaces. The sidecar is a Protégé MCP governance/interchange record, not OWL equivalence axioms or a remote revision. |
-| External term evidence | Yes, live plugin only | The production `ols4` and experimental `ontoportal` profiles provide policy-governed search/inspection and explicit reuse proposals. BioPortal and AgroPortal are endpoint presets for `ontoportal`. Provider networking is not exposed by headless stdio or the one-shot CLI, and no provider result publishes to a commercial platform. |
+| External term evidence | Yes, live plugin only | The production `ols4` and experimental `ontoportal` profiles provide policy-governed search/inspection and explicit reuse proposals. BioPortal, AgroPortal, IndustryPortal, and MatPortal are endpoint presets for `ontoportal`. Provider networking is not exposed by headless stdio or the one-shot CLI, and no provider result publishes to a commercial platform. |
 | Verified release preparation | Yes, locally | `run_release_gate`/`prepare_release` and CLI `release` produce a checksum-verified ontology artifact, manifest, reports, policy snapshot, validation assets, and crate metadata through a failure-atomic workspace transaction. |
 | Target upload/publication | Manually or with user automation | Uploading a verified bundle through a vendor REST, RDF repository, command-line, or import interface is outside the product contract. An HTTP success is not semantic read-back verification. |
-| Fingerprint v2 and catalog-backed import provenance | As attached evidence | These remain Protégé MCP contracts, distinct from the standard RDFC dataset fingerprint. A target may store them as release metadata but must not reinterpret them as its native revision or dependency lock. |
-| Workspace revision and change sets | No | `get_model_revision` and preview/commit/discard bind to one live Protégé workspace. They do not map to a remote product's transaction, branch, or approval id. |
+| Semantic fingerprint and catalog-backed import provenance | As attached evidence | These remain Protégé MCP contracts, distinct from the standard RDFC dataset fingerprint. A target may store them as release metadata but must not reinterpret them as its native revision or dependency lock. |
+| Workspace revision and change sets | No | `get_model_revision` and preview/commit/discard bind to a local Protégé workspace or headless stdio session. They do not map to a remote product's transaction, branch, or approval id. |
 | MCP federation | No | An AI client may connect to Protégé MCP and another product's MCP server separately. MCP alone supplies neither atomic cross-server commit nor automatic synchronization. |
 
 The absence of a vendor adapter was verified in the current source: no TopBraid, metaphactory,
 PoolParty, GraphDB, Stardog, or Semaphore client is present. The headless CLI supports policy/full-QC
 validation, reasoner/rule inspection, inference materialization, SSSOM mapping management, catalog-backed
 import resolution, general RO-Crate inspection/management/validation/archiving, release gate/preparation,
-asserted/manifest-backed diff, and 65 project tools over stdio; none is a remote-platform publishing command.
+asserted/manifest-backed diff, and project-confined MCP tools over stdio; none is a remote-platform publishing command.
 
 ## Recommended integration shape
 
@@ -193,10 +193,9 @@ The 2026-07-15 review did not find one drop-in Java 17 library that documents co
 There is no authoritative adoption survey proving 1.1 has the largest installed share. Protégé MCP uses
 1.1 as the broad-compatibility default in `project.yaml` because it is the newest complete version common
 to these reviewed Java/Python support matrices, while general-purpose `manage_crate` defaults to 1.2 for
-new crates and preserves any declared 1.0–1.3 version on update. The dependency-clean `ro_crate` package
-in `core` (with no Protégé, OWLAPI, MCP, or policy imports, pinned by a seam test) handles document
-modeling and profile validation, while `core.crate` layers general authoring, offline JSON-LD → RDF
-SHACL validation, OWL bridging, HTML previews, and `.zip` / RFC 8493 BagIt-ZIP packaging on top.
+new crates and preserves any declared 1.0–1.3 version on update. Document modeling and profile validation
+stay cleanly separated from OWL/Protégé concerns, with general authoring, offline JSON-LD → RDF SHACL
+validation, OWL bridging, HTML previews, and `.zip` / RFC 8493 BagIt-ZIP packaging layered on top.
 
 ## Required round-trip test
 
@@ -211,7 +210,7 @@ Every supported target/profile needs a checked-in fixture covering:
 
 The test publishes the verified artifact, reads back an asserted snapshot, normalizes only documented
 serializer effects, and runs `semantic_diff`. Any dropped or rewritten construct is a capability result,
-not an ignored difference. Inference and SHACL parity are evaluated separately because asserted identity
+not an ignored difference. Inference and SHACL equivalence are evaluated separately because asserted identity
 does not imply identical runtime semantics.
 
 ## Security and operational requirements
@@ -241,10 +240,9 @@ does not imply identical runtime semantics.
 | 3. Native workflow adapters | Product-specific revision, approval, staging/promote, and rollback integration where APIs permit | Conditional on official API access and licensing |
 | 4. Governed reverse synchronization | Pull snapshot, semantic impact review, conflict detection, and explicit local commit | Deferred until release, audit, and remote-revision contracts are stable |
 
-Connector implementation remains roadmap work under commercial-platform interoperability. The release
-manifest and headless workspace prerequisites now exist; future adapters must consume those verified
-artifacts rather than bypass them, and vendor SDKs and credentials must remain outside the
-ontology-engineering core.
+Connector implementation remains roadmap work under commercial-platform interoperability. Future adapters
+must consume the verified release manifest and headless workspace artifacts rather than bypass them, and
+vendor SDKs and credentials must remain outside the ontology-engineering core.
 
 ## Primary sources
 

@@ -46,10 +46,10 @@ corresponding source JAR, or omits any bundled license file.
 
 Default upstream builds (`hermit.version=1.3.8.431`) additionally verify the pinned upstream reviewed
 HermiT class count and SHA-256 code digest and fail closed on any drift. When you pass a distinct
-`-Dhermit.version=...` override (such as `1.3.8.431-local1`), `HeadlessDistributionProbe` skips the
+`-Dhermit.version=...` override (such as `1.3.8.431-local1`), the distribution verification skips the
 upstream digest/class-count pin so modified HermiT builds can succeed once all structural and functional
 probes pass, and explicitly prints the captured unreviewed modified HermiT identity (`profile_status`,
 class count, and code digest) in the build log.
 
 This procedure changes only the standalone/headless reasoner. The Protégé plugin continues to use the
-reasoner selected and installed in Protégé, with the accepted configuration-parity rules.
+reasoner selected and installed in Protégé, with its configured settings.

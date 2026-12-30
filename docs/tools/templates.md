@@ -12,13 +12,13 @@ Export, convert, inspect, verify, and preview ontology templates bidirectionally
 
 All three template tools (`export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`) are exposed identically across both the live Protégé MCP server and the headless `stdio` server.
 
-The **OTTR** codec expands [stOTTR](https://spec.ottr.xyz/stOTTR/0.1/) text with [Lutra](https://gitlab.com/ottr/lutra/lutra)-conformant semantics, including bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard templates (`o-rdf:*`, `o-rdfs:*`, `o-owl-dec:*`, `rstr:*`, `ax:*`), external `libraries[]`, `@@` template annotations, `@base` relative IRI resolution, and bare signature verification. Expanded RDF is parsed through the OWL API's W3C RDF-to-OWL mapping using read-only vocabulary declarations from the target ontology (so imported object/data properties resolve cleanly without re-declaring them), then converted into normalized OWL 2 change operations. Expansion results are verified against Lutra on a differential test corpus (`conformance/ottr-lutra`).
+The **OTTR** codec expands [stOTTR](https://spec.ottr.xyz/stOTTR/0.1/) text with [Lutra](https://gitlab.com/ottr/lutra/lutra)-conformant semantics, including bundled offline `tpl.ottr.xyz` OWL/RDFS/RDF standard templates (`o-rdf:*`, `o-rdfs:*`, `o-owl-dec:*`, `rstr:*`, `ax:*`), external `libraries[]`, `@@` template annotations, `@base` relative IRI resolution, and bare signature verification. Expanded RDF is parsed through the OWL API's W3C RDF-to-OWL mapping using read-only vocabulary declarations from the target ontology (so imported object/data properties resolve cleanly without re-declaring them), then converted into normalized OWL 2 change operations. Expansion results are differentially verified against Lutra.
 
 **Supported OTTR features.** Template definitions, bare signatures, `@@` template annotations, instances (definitions may share a file with instances or be loaded via `libraries[]`), nested template calls, optional (`?`), non-blank (`!`) and default (`= value`) parameters, `none`/`ottr:none`, labelled and anonymous blank nodes (fresh per expansion), list terms (expanded to RDF collections), the `cross`, `zipMin` and `zipMax` expansion modes with `++` list expanders, `@base` relative IRI resolution, typed literals with lexical validation, long strings, and static type checking against the standard OTTR type hierarchy. Common OTTR error codes: `malformed_stottr_syntax`, `unresolved_prefix`, `unresolved_ottr_template`, `unknown_ottr_template`, `unknown_ottr_type`, `ottr_type_mismatch`, `ottr_nonblank_mismatch`, `invalid_ottr_arity`, `invalid_literal_lexical`, `unbound_ottr_variable`, `ottr_expansion_limit_exceeded`.
 
-The **ROBOT** codec supports the deterministic bidirectional subset (`COMPILER_VERSION=0.9.0`): `ID`, `LABEL`, `TYPE`, `CLASS_TYPE`, `SC`, `C`, `EC`, `DC`, `A`, `AT`, `AL`, `AI`, `>A`, `>AT`, `>AL`, `>AI`, `P`, `PD`, `SP`, `EP`, `DP`, `IP`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `I`, `TI`, `T`, `SI`, `DI`, `AP`, `IGNORE`, and `SPLIT`. Features requiring non-deterministic label-based lookup (such as `PROPERTY_TYPE`) fail closed with source-located diagnostics.
+The **ROBOT** codec supports the deterministic bidirectional subset: `ID`, `LABEL`, `TYPE`, `CLASS_TYPE`, `SC`, `C`, `EC`, `DC`, `A`, `AT`, `AL`, `AI`, `>A`, `>AT`, `>AL`, `>AI`, `P`, `PD`, `SP`, `EP`, `DP`, `IP`, `DOMAIN`, `RANGE`, `CHARACTERISTIC`, `I`, `TI`, `T`, `SI`, `DI`, `AP`, `IGNORE`, and `SPLIT`. Features requiring non-deterministic label-based lookup (such as `PROPERTY_TYPE`) fail closed with source-located diagnostics.
 
-Change sets created via `preview_ontology_template` are managed by `ChangeSetStore` under `KIND_TEMPLATE`, preflighted through isolated reasoner and validation gates, include entity reuse and lexical similarity analysis (`reused_entities`, `minted_entities`, `existing_similar_entities`, `review_required`), and commit atomically into Protégé's undo stack via `commit_change_set`.
+Change sets created via `preview_ontology_template` are cached as reviewable template change sets, preflighted through isolated reasoner and validation gates, include entity reuse and lexical similarity analysis (`reused_entities`, `minted_entities`, `existing_similar_entities`, `review_required`), and commit atomically into Protégé's undo stack via `commit_change_set`.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -97,7 +97,7 @@ Inspect, parse, diagnose, and optionally verify round-trip OWL fidelity of a ROB
 
 ## `preview_ontology_template`
 
-Compile and preflight a ROBOT or stOTTR template (file `source` or inline `content`, with optional `libraries` and `bindings`) through isolated reasoner and validation gates, caching a reviewable `KIND_TEMPLATE` change set.
+Compile and preflight a ROBOT or stOTTR template (file `source` or inline `content`, with optional `libraries` and `bindings`) through isolated reasoner and validation gates, caching a reviewable template change set.
 
 **Arguments**
 

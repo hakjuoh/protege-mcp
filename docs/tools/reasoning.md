@@ -38,12 +38,12 @@ None.
 **Returns**
 
 - `count`: integer — number of installed/bundled reasoners.
-- `reasoners`: array of rows sorted by name (or deterministic registry order in headless mode), each `{name, id, current, capabilities?}` where `current` flags the selected reasoner and `capabilities` reports factual OWL/SWRL support from `ReasonerCapabilityRegistry`.
+- `reasoners`: array of rows sorted by name (or deterministic registry order in headless mode), each `{name, id, current, capabilities?}` where `current` flags the selected reasoner and `capabilities` reports factual OWL/SWRL support from the built-in capability registry.
 - `current_id`: string — the currently selected reasoner factory id; present only when non-null.
-- `status`: string — current `ReasonerStatus` (e.g. `NO_REASONER_FACTORY_CHOSEN`, `REASONER_NOT_INITIALIZED`, `INITIALIZED`, `OUT_OF_SYNC`, `INCONSISTENT`).
+- `status`: string — current reasoner status (e.g. `NO_REASONER_FACTORY_CHOSEN`, `REASONER_NOT_INITIALIZED`, `INITIALIZED`, `OUT_OF_SYNC`, `INCONSISTENT`).
 - `classified`: boolean — whether the active reasoner currently has classified results.
 - `in_progress`: boolean — whether classification is currently running.
-- `precomputed_inferences`: string array (optional) — currently configured precomputed inference types from `ReasonerPreferences`.
+- `precomputed_inferences`: string array (optional) — currently configured precomputed inference types from Protégé's reasoner preferences.
 
 If no reasoner plugins are installed, the tool returns an error object `{error}`.
 
@@ -88,7 +88,7 @@ Starts/synchronizes or stops the reasoner selected in Protégé. With default `a
 | --- | --- | --- | --- | --- |
 | `action` | string (`start` \| `sync` \| `stop`) | no | `start` | Reasoner lifecycle action (`stop` disposes the active reasoner and clears inferred state). |
 | `inference_types` | string array | no | all | Subset of OWLAPI precomputed inference types (`class_hierarchy`, `object_property_hierarchy`, `data_property_hierarchy`, `class_assertions`, `object_property_assertions`, `data_property_assertions`, `same_individual`, `different_individuals`, `disjoint_classes`). |
-| `save_preferences` | boolean | no | `false` | When `true` with `inference_types`, persist the selected precomputed inference types to `ReasonerPreferences`. This rewrites the user's persisted Protégé preferences, so it requires the `ontology:admin` capability and the read-only / confirm-each-write gates (like `set_reasoner`); nothing is saved when no reasoner is selected. |
+| `save_preferences` | boolean | no | `false` | When `true` with `inference_types`, persist the selected precomputed inference types to Protégé's reasoner preferences. This rewrites the user's persisted Protégé preferences, so it requires the `ontology:admin` capability and the read-only / confirm-each-write gates (like `set_reasoner`); nothing is saved when no reasoner is selected. |
 | `timeout_ms` | integer | no | `60000` | Max wait in ms. |
 
 **Returns**
@@ -110,7 +110,7 @@ On `action='stop'`:
 
 - `stopped`: boolean — `true`.
 - `reasoner`: string — the current reasoner name.
-- `status`: string — resulting `ReasonerStatus` after stopping.
+- `status`: string — resulting reasoner status after stopping.
 - `message`: string — confirmation message.
 
 If classification could not be started (no reasoner selected, or one already running) the result is the shorter `{started: false, message}`. If no reasoner is selected up front, an error object `{error}` is returned instead.
@@ -370,7 +370,7 @@ For any other `axiom_type` (structural-context fallback):
 - `related_axioms`: axiom list `{count, items:[{axiom_type, rendering}...], truncated?}` — asserted logical axioms in the imports closure mentioning the same entities (a structural neighbourhood, not a minimal justification); present only when the axiom is entailed.
 
 The justification path also returns `reasoner_configuration`: selected reasoner/factory/configuration class,
-requested timeout/fresh-entity/individual-node policies, selected and actual buffering modes, and parity fields.
+requested timeout/fresh-entity/individual-node policies, selected and actual buffering modes, and configuration comparison fields.
 OWLAPI's explanation algorithm requires non-buffering while it removes/restores private axioms; when the
 plugin recommends buffering this deliberate override appears as `buffering_caveat`. The exact plugin
 configuration object is still passed. Timeout interrupts the explanation engine's hidden private reasoners;
@@ -634,7 +634,7 @@ Trimmed result:
 
 Adds a SWRL rule or SQWRL query (`swrl:Imp`) to the active ontology from either SWRL text syntax (`rule`, e.g. `Person(?x) ^ hasAge(?x, ?a) ^ swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)`) or structured `body` and `head` atoms (`class`, `object_property`, `data_property`, `data_range`, `same_as`, `different_from`, `builtin`). Supports all eight SWRLAPI built-in libraries (`swrlb:`, `temporal:`, `sqwrl:`, `swrlm:`, `swrlx:`, `tbox:`, `abox:`, `rbox:`) without shadowing declared ontology properties, built-in entity arguments, SQWRL collection ring syntax (`°`, auto-delegated to SWRLAPI's official `SWRLParser` when installed), default prefixes (`:local`), registered CURIEs, full IRIs, and unambiguous single-quoted `rdfs:label` / `skos:prefLabel` fallback across the imports closure (e.g. `'material entity'(?x)` for opaque-ID ontologies such as OBO/BFO/EMMO).
 
-Supports first-class SWRLTab metadata (`name` → `rdfs:label`, `comment` → `rdfs:comment`, `enabled` → `swrla:isRuleEnabled`) and **`dry_run=true`** for zero-mutation preflight validation (syntax, strict entity resolution, static `RuleValidationService` DL-safety/variable checks, and—when SWRLTab is installed—isolated Drools built-in/arity verification plus pure inferred axiom delta preview). SWRL rules can also be staged atomically inside `preview_change_set` / `apply_changes` using `axiom_type: "swrl_rule"` (see [Axiom types](axiom-types.html)).
+Supports first-class SWRLTab metadata (`name` → `rdfs:label`, `comment` → `rdfs:comment`, `enabled` → `swrla:isRuleEnabled`) and **`dry_run=true`** for zero-mutation preflight validation (syntax, strict entity resolution, static DL-safety and variable checks, and—when SWRLTab is installed—isolated Drools built-in/arity verification plus pure inferred axiom delta preview). SWRL rules can also be staged atomically inside `preview_change_set` / `apply_changes` using `axiom_type: "swrl_rule"` (see [Axiom types](axiom-types.html)).
 
 *Mutating (undoable) when `dry_run=false`; read-only when `dry_run=true`.*
 

@@ -404,7 +404,7 @@ Read-only deterministic 1:1 triage projection over canonical and staged SSSOM st
 
 ## `commit_mapping_triage`
 
-Atomically promote `accept_mapping_ids` into the canonical SSSOM store and discard `reject_mapping_ids` from the candidate store under one `ProjectFileLock` holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
+Atomically promote `accept_mapping_ids` into the canonical SSSOM store and discard `reject_mapping_ids` from the candidate store under a single project file lock holding both `expected_mapping_revision` and `expected_candidate_revision`. Rejects stale revisions or invalid canonical outcomes before any write, and rolls back canonical writes if the candidate update fails.
 
 *Persistence (atomic dual-store CAS mutation gated by both revisions and `confirm=true`).*
 
@@ -460,7 +460,7 @@ Simulate importing one or more external or workspace ontologies together with th
 
 - `simulated_sources`: string array — simulated source labels.
 - `merged_ontology_count`: integer — total ontologies in the simulated merged closure.
-- `framework_conflicts`: object — `ImportGraphAnalysisService` cross-framework hazards and label collisions.
+- `framework_conflicts`: object — cross-framework hazards and label collisions.
 - `shared_iris`: array — IRIs declared in both active and incoming closures with entity types and `punning_conflict` flag.
 - `shared_iri_count`: integer.
 - `punning_conflicts`: array — IRIs with conflicting OWL entity declarations across frameworks.

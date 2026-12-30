@@ -1,6 +1,7 @@
 ---
 title: Project policy contracts
-nav_order: 8
+nav_order: 10
+has_children: true
 ---
 
 # Project policy contracts
@@ -12,8 +13,11 @@ ontology/document bindings. Rejected-input diagnostics are bounded, redacted, an
 symlinks. A policy declares the plugin versions it is written for in its `plugin_version` field.
 {: .fs-6 .fw-300 }
 
-For a user-focused setup guide, including a complete crate example and an explanation of the two
-fingerprints, see [RO-Crate and RDFC interoperability](interoperability/).
+For step-by-step RO-Crate authoring and OWL bridging, see
+[Workflow 7 (RO-Crate)](workflows.html#7-author-bridge-validate--package-an-ro-crate) and the
+[`inspect_crate` / `manage_crate` / `validate_crate`](tools/policy-release.html#inspect_crate) tool
+reference; for external platform exchange boundaries, see
+[Commercial platform interoperability](commercial-platforms.html).
 {: .tip }
 
 ## Policy version and authoring format
@@ -27,15 +31,10 @@ is opt-in for projects that publish RO-Crate / RDFC metadata). It rejects unknow
 comparators (`>=`, `>`, `<=`, `<`, `=`) such as `">=0.9.0"` or `">=0.9.0 <1.0.0"`. A policy loads only when
 the running plugin, headless server, or CLI satisfies every comparator; otherwise validation fails with
 `plugin_version_unsatisfied`. Only `major.minor.patch` is compared, so a development build such as
-`0.9.0-dev` satisfies `>=0.9.0`. Starting with 0.9.0 the loader has no backward-compatibility path:
-the former integer `version: 1`, `2`, and `3` fields are rejected with `unsupported_plugin_version`, and
-there is no automatic migration. Upgrade an old file by **renaming** `version:` to
-`plugin_version: ">=0.9.0"` and removing the old `version:` key — leaving `version:` alongside
-`plugin_version:` fails schema validation. You can perform this rename atomically in one call with
-`write_project_policy` using `patch={"plugin_version": ">=0.9.0", "version": null}` (which replaces the
-`version:` line in place, preserves all other comments and sections, and leaves the original file untouched
-if validation fails); every block (`external_terms`, `mappings`, `jobs`, `materialization`, `workspace`) is
-now always available.
+`0.9.0-dev` satisfies `>=0.9.0`. Integer `version` fields are rejected with `unsupported_plugin_version`
+and unknown keys fail schema validation; every top-level block (`workspace`, `interoperability`,
+`external_terms`, `mappings`, `jobs`, `materialization`, `release`) is available directly under the
+unified schema.
 
 `write_project_policy(scaffold=true)` always emits `plugin_version: ">=<running plugin version>"` and takes no version
 argument. Plugin, headless MCP, and one-shot CLI policy-validation JSON report the authored range as
@@ -43,13 +42,13 @@ argument. Plugin, headless MCP, and one-shot CLI policy-validation JSON report t
 
 ### Feature introduction versions
 
-Every policy feature records the plugin version in which it first became available
-(`PolicyFeatures` in `core`). Today the whole surface, i.e. every top-level key (`workspace`,
-`interoperability`, `external_terms`, `mappings`, `jobs`, `materialization`, `release`, and the
-rest), is introduced in **0.9.0**. When a later release adds or changes a feature, its row gets the new version and
-a policy that uses it must declare a lower bound at least that high; otherwise validation reports the warning
-`policy_feature_requires_newer_version`. An author (normally the Assistant) then raises the range, for example
-`">=0.9.0"` to `">=0.9.1"`, or pins a non-forward-compatible change with `">=0.9.0 <0.9.1"` or `"=0.9.0"`.
+Each policy feature records the minimum plugin version in which it became available. Every current
+top-level key (`workspace`, `interoperability`, `external_terms`, `mappings`, `jobs`,
+`materialization`, `release`, and the rest) requires at least **0.9.0**. When a future release adds or
+changes a feature, a policy that uses it must declare a lower bound at least that high; otherwise
+validation reports the warning `policy_feature_requires_newer_version`. An author (normally the
+Assistant) then raises the range, for example `">=0.9.0"` to `">=0.9.1"`, or pins a specific range such
+as `">=0.9.0 <0.9.1"` or `"=0.9.0"`.
 
 The Project Explorer synchronization action previews and applies saved Preference bindings to
 `external_terms.providers`; the loader never rewrites a policy by itself.
@@ -69,7 +68,7 @@ template call; a rejected combined candidate leaves no generated file behind.
 
 In Protégé Desktop, clicking the Project Explorer's Policy badge or double-clicking
 `.protege-mcp/project.yaml` opens the **Project Policy Editor** dialog (`Settings` and `YAML Source`
-tabs, **Create Starter (General)** / **Create Starter (OBO)** templates, **Validate**,
+tabs, **Create Starter** scaffolding, **Validate**,
 **Sync Preferences…**, **Reload**, and atomic **Save**), running all disk I/O and validation off the
 Swing EDT.
 
@@ -135,7 +134,7 @@ The policy separates the portable layer from the execution overlay:
   the reviewed Java and Python library support matrices. This is not a claim of measured market share.
   Select 1.2 or 1.3 explicitly when the user or target environment requires it; when the field is
   omitted, only a recognized, unambiguous 1.2 or 1.3 crate context is honored — any other signal
-  keeps the 1.1 default and fails validation loudly rather than silently adopting a legacy version.
+  keeps the 1.1 default and fails validation loudly rather than silently falling back to an older RO-Crate version.
 - W3C RDFC-1.0 plus SHA-256 supplies the cross-application root RDF dataset fingerprint.
 - `.protege-mcp/project.yaml` remains the Protégé MCP execution/QC overlay; another product does not
   need to parse it to discover or identify the ontology artifact.
@@ -167,7 +166,7 @@ and never silently upgrades.
 Schema validation checks data shape, enumerated values, duplicate stages, positive timeouts, explicit
 IRI/date syntax patterns, and cross-field requirements such as asset paths for required stages. Network allowlist entries are
 RFC 1123 hostnames containing at least one letter (digits, dots, and hyphens allowed — underscore names
-are intentionally rejected), strict IPv4 addresses (all-numeric dotted entries are validated as IPv4),
+are intentionally rejected), subdomain wildcards (`*.example.org`), the global wildcard (`*`), strict IPv4 addresses (all-numeric dotted entries are validated as IPv4),
 or textual IPv6 addresses including the IPv4-mapped forms.
 
 The runtime loader adds checks JSON Schema cannot perform: referenced-file existence, canonical
@@ -200,7 +199,7 @@ the effective project root, never against the process working directory. Effecti
 are materialized before a canonical `policy_digest` is computed, so YAML comments and key order do not
 change the digest.
 
-The same containment rule now governs caller-selected and implicit paths used by ontology load/create/
+The same containment rule governs caller-selected and implicit paths used by ontology load/create/
 merge/save, SHACL shapes, locality-module output, catalogs, and CQ sidecars. Reads/writes
 require `filesystem:project:read` / `filesystem:project:write`; an outside path additionally requires
 both `filesystem.allow_external_paths: true` and `filesystem:external`. Canonical existing ancestors are
@@ -224,8 +223,8 @@ audit:
   max_files: 10
 ```
 
-When omitted, those same runtime defaults apply without being injected into the effective policy, so
-defaulting does not alter a project's `policy_digest`. Each backend workspace
+When omitted, those same defaults are materialized into the effective policy and participate in the
+project's `policy_digest`. Each backend workspace
 writes a separate owner-only JSON Lines stream below
 `~/.protege-mcp/audit/<project-hash>/`; rotation and retention apply per stream. Runtime streams are outside
 the project and VCS tree. An explicitly requested, re-redacted review export may be written inside the
@@ -270,8 +269,8 @@ tier order. With no language lists, all languages rank neutrally and remain sear
 
 When the block or an individual field is omitted, runtime defaults supply `rdfs:label` and `skos:prefLabel`
 as preferred properties, and `skos:altLabel`, OBO `hasExactSynonym`, and OBO `hasRelatedSynonym` as synonym
-properties. Omitted runtime defaults are not injected into older effective policies, so upgrading does not
-change their `policy_digest`. An invalid `entity_search` block falls back to the standard local defaults;
+properties. Omitted runtime defaults are not injected into effective policies, so they do not alter
+`policy_digest`. An invalid `entity_search` block falls back to the standard local defaults;
 it never grants filesystem/network authority. Policy bytes are content-hash cached off the model thread,
 while ontology lexical indexes are cached by live workspace revision.
 
@@ -306,8 +305,8 @@ the required reasoner against the one selected at the snapshot boundary, as do `
 - `error`: policy/configuration/assets were invalid, or a required stage was missing, skipped, timed out,
   degraded from requested inferred data, or otherwise could not complete.
 
-For the complete list of what every QC stage detects — including the 11 built-in structural checks,
-all 28 opt-in modeling quality smells, their default severities, and how `validation.structural.include_quality_smells`,
+For the complete list of what every QC stage detects — including built-in structural checks,
+opt-in modeling quality smells, their default severities, and how `validation.structural.include_quality_smells`,
 `disabled`, and `severity_overrides` control or promote smells into `run_project_qc` gates —
 see [QC checks & smells](tools/qc-checks.html).
 
@@ -322,8 +321,8 @@ at the same boundary. One private reasoner evaluates consistency/unsatisfiable c
 materialization for invariant/CQ queries over the flattened closure. The live Protégé reasoner is neither
 initialized nor queried. `reasoner_configuration` reports the requested and runtime-exposed buffering,
 fresh-entity, individual-node, configuration-class, and timeout values; a plugin that ignores an exposed
-setting produces an explicit parity caveat. A policy/tool timeout interrupts and discards a private late result.
-Review `reasoner_configuration` in the QC result when exact parity matters; it reports both the
+setting produces an explicit configuration caveat. A policy/tool timeout interrupts and discards a private late result.
+Review `reasoner_configuration` in the QC result when exact configuration alignment matters; it reports both the
 requested settings and the values the reasoner exposes at runtime.
 
 Persisted invariant files are ROBOT-compatible `.rq` queries with optional leading metadata:
@@ -416,7 +415,7 @@ whether the verified serialization is `byte_for_byte` or `axiom_identical`.
 
 The companion
 [`ontology-engineering-contracts-v1.schema.json`](https://github.com/hakjuoh/protege-mcp/blob/main/core/src/main/resources/schema/ontology-engineering-contracts-v1.schema.json)
-defines the JSON representation of the new surface-neutral Java records:
+defines the JSON representation of the surface-neutral contract records:
 
 - project coordinates: `project_id`, `plugin_version` (the authored version range), `root_ontology`, and module IRIs;
 - a complete model revision envelope: `workspace_id`, monotonic `session_revision`, and independent
@@ -433,56 +432,41 @@ Gate meanings are deliberately distinct:
 - `error`: a required stage was missing, skipped, or could not complete;
 - `skipped`: a per-stage status only, for a stage policy made optional or inapplicable.
 
-The pure aggregator and the `GateResult` constructor are fail-closed: an errored required stage takes
-precedence over a separate policy failure, and a skipped required stage cannot become a vacuous pass.
-The JSON Schema enforces structure; Java consumers must also construct records through the canonical
-constructor and use `ContractJson.mapper()` so semantic contradictions, unknown fields, and duplicate
-JSON keys are rejected.
+Gate aggregation is fail-closed: an errored required stage takes precedence over a separate policy
+failure, and a skipped required stage cannot become a vacuous pass. Both the JSON Schema and runtime
+validation reject semantic contradictions, unknown fields, and duplicate JSON keys.
 
-## RDFC dataset identity versus fingerprint v2
+## RDFC dataset identity versus semantic fingerprint
 
 `run_project_qc` returns both identities because they answer different questions:
 
 | Field | Standard and scope | Purpose |
 | --- | --- | --- |
 | `rdf_dataset_fingerprint` | W3C RDFC-1.0 canonical N-Quads + SHA-256; asserted root ontology, ontology header/annotations, and direct import coordinates | Cross-application RDF dataset comparison; blank-node labels and statement order do not change it. |
-| `semantic_fingerprint` (fingerprint v2) | Protégé MCP/OWLAPI canonical OWL contract | Same-session/cross-restart workspace revision, optimistic concurrency, preflight, and editor-aware semantics. |
+| `semantic_fingerprint` | Protégé MCP/OWLAPI canonical OWL digest | Same-session/cross-restart workspace revision, optimistic concurrency, preflight, and editor-aware semantics. |
 
 Imported ontology content is excluded from the RDFC root digest; dependency provenance belongs in
 OASIS catalogs and release manifests. The opt-in `interoperability` stage computes RDFC from the same
 isolated snapshot used by the other QC stages and fails closed on a timeout or canonicalization error.
 
-### Fingerprint v2
+### Semantic fingerprint
 
-Fingerprint v2 covers ontology/version IRIs, direct import declarations, ontology annotations, and active
-ontology axioms including axiom annotations. It normalizes serializer-added unannotated declarations and
-sorts fixed-prefix Functional Syntax object encodings before SHA-256. The document fingerprint additionally
-covers document IRI, format, and sorted live prefixes. Imported content is
-not silently folded in; direct import coordinates are. Version 2 includes built-in properties/datatypes and RDF 1.1 plain-string equivalence, so
-Manchester and Turtle/RDF/XML round trips do not change the semantic digest. Version 1 digests are not
-cross-version comparable.
+`semantic_fingerprint` covers ontology/version IRIs, direct import declarations, ontology annotations,
+and active ontology axioms including axiom annotations. It normalizes serializer-added unannotated
+declarations, includes built-in properties/datatypes and RDF 1.1 plain-string equivalence, and sorts
+fixed-prefix Functional Syntax object encodings before SHA-256, so Manchester and Turtle/RDF/XML round
+trips do not change the semantic digest. The document fingerprint additionally covers document IRI,
+format, and sorted live prefixes. Imported content is not silently folded in; direct import coordinates
+are.
 
 OWLAPI anonymous-individual `NodeID`s are parser-local. An ontology containing anonymous individuals gets a
 hashed same-session conflict token with `stability=session_only` and `release_stable=false`; raw NodeIDs are
 not exposed, and a strict release manifest must reject that token.
 
-## Compatibility baseline
+## Public surface contract
 
-The `0.9.0` public surface (**118 live tools, 15 prompts, 4 on-demand guide resources, and 65 headless
-stdio tools**) is pinned by deterministic test goldens (`v0.9.0-tools.json`, `v0.9.0-prompts.json`, and
-`v0.9.0-headless-tools.json`). Tool snapshots combine all MCP registration metadata and input schemas with
-the result fields documented in the manual; prompt snapshots include argument contracts and deterministic
-rendered messages. Policies use a semver `plugin_version` range (`plugin_version: ">=0.9.0"`) validated
-against the unified `project-policy.schema.json` and `PolicyFeatures` floor registry.
-
-Maintainers can refresh the `0.9.0` drift goldens after an intentional contract change with:
-
-```bash
-mvn -pl plugin -am -Dtest=PublicContractSnapshotTest \
-  -Dsurefire.failIfNoSpecifiedTests=false \
-  -Dprotege.contract.snapshot.update=0.9.0 \
-  -Dprotege.contract.snapshot.overwrite=true test
-```
-
-Normal test runs never rewrite the goldens, and an existing golden is only regenerated with an explicit overwrite flag. Canonical output always uses LF line endings; runtime prompts and tools must each have
-exactly one matching documentation section.
+The public surface (live tools, prompts, on-demand guide resources, and headless `stdio` tools) is
+verified against checked-in contract snapshots covering MCP registration metadata, input schemas,
+documented top-level result fields, and deterministic prompt renderings. Policies declare a semver
+`plugin_version` range (for example `plugin_version: ">=0.9.0"`) validated against the unified
+`project-policy.schema.json`.

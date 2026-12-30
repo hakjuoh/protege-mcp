@@ -158,4 +158,4 @@ directly to `http://127.0.0.1:8123/mcp` with no token or browser login required;
 
 {: .tip }
 > Prefer to stay inside Protégé entirely? The [**Ontology Assistant**](../ontology-assistant.html) tab
-> drives your local `claude` / `codex` / `agy` / `opencode` CLI back into this same server — no client configuration at all.
+> drives a local coding-agent CLI back into this same server — no client configuration at all.

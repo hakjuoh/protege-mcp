@@ -28,18 +28,17 @@ BioPortal and AgroPortal preset endpoints are therefore evaluated independently 
 | `ols4` | EBI OLS4 `/api/search`, `/api/ontologies/{id}`, and `/api/ontologies/{id}/terms/{double-encoded-iri}`; snapshot 2026-08-18 | Anonymous | Production-supported. OLS localization is preserved when supplied; absent optional metadata remains absent. |
 | `ontoportal` | Common `/search`, `/ontologies/{acronym}`, `/classes/{single-encoded-iri}`, and `/latest_submission` surface. BioPortal preset: `https://data.bioontology.org`, evaluated at `ncbo/ontologies_api@1c59646038f6dd8b5acde2e11ae62dc7a990e801`. AgroPortal preset: `https://data.agroportal.eu`, independently evaluated at `agroportal/ontologies_api@e0dcb4f741d13bb476b754220d2c7051da867c06`. Additional UI presets: IndustryPortal (`https://data.industryportal.enit.fr`) and MatPortal (`https://data.matportal.org`). | `Authorization: apikey token=<key>` | Experimental evaluation pending live-canary history. The URL remains editable for compatible deployments. Search labels/synonyms have no language tag and are reported as `und`; scores are deterministic positional scores, not vendor relevance equivalence. Inspection needs three successful bounded requests. |
 
-All conformance fixtures are sanitized representative documents derived from the pinned official source
-contracts, not live response captures. They are offline inputs under `core/src/test/resources/external`; ordinary
-`mvn clean verify` never calls these services. This build runs no live provider canary; any separately
-scheduled canary must stay outside the ordinary build and does not by itself change the compatibility statement.
+All conformance fixtures are sanitized representative documents derived from the pinned official API
+specifications rather than live response captures; ordinary builds stay completely offline and never call
+these services.
 OntoPortal pagination follows the returned `page`, `pageCount`, and `nextPage` metadata and therefore tolerates
 a deployment clamping the requested page size, while still bounding each response to the caller's limit.
 
 ## Owner setup
 
-The built-in Ontology Assistant enables project-approved terminology lookup by default under
-**Settings → Ontology Assistant → General**. Turn credentials receive `external-terms:read`, not general
-network access. External MCP clients may request either that exact capability or the broader
+The built-in Ontology Assistant grants per-turn credentials `external-terms:read` (not general
+network access) for providers enabled in a valid project policy and bound to an owner-local HTTPS
+origin. External MCP clients may request either that exact capability or the broader
 `network:access`, together with ontology and project read.
 
 External terminology registries can be configured directly in Protégé via **Preferences → MCP → Externals**,

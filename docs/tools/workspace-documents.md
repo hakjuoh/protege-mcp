@@ -32,7 +32,7 @@ canonicalized; nested `jar:` document/import sources are refused.
 
 Loads an OWL ontology document from a local path or document IRI/URL into the current Protégé workspace and makes the loaded ontology active. Unlike `merge_ontology_document`, this keeps the document as its own loaded ontology instead of copying its contents into the previous active ontology. GitHub blob URLs are converted to `raw.githubusercontent.com` URLs automatically, and the document is fetched off the UI thread so a slow remote fetch does not freeze Protégé. A sibling `catalog-v001.xml` next to a local-file document first resolves its imports to local files (offline), like Protégé's own File ▸ Open.
 
-Missing imports use the backward-compatible `warn` mode by default: parsing succeeds and the missing IRIs are returned. Set `missing_imports=error` for a strict project/release load; any missing import aborts before the parsed ontology is attached to the workspace. File/http documents already loaded in the workspace are reused as resolution hints, while a sibling catalog remains the reproducible project source of truth; untitled in-memory ontologies cannot satisfy a strict document load. `silent` is available only as an explicit interactive choice and continues without returning the missing IRIs. When `network=deny` (or policy denies network) coincides with `missing_imports=warn` or `silent`, remote or redirect-blocked imports from a local document are recorded in `unresolved_import_details` with `reason` (`network_denied` or `redirect_blocked`) alongside `catalog_stub` guidance for `write_catalog` instead of aborting the local load; `missing_imports=error` stays strictly fail-closed. Pass `reload=true` to refresh an already-open ontology cleanly from disk (with unsaved dirty edits rejected by `dirty_ontology` unless `force=true`), or pass `keep_active=true` to bring an imported document into the workspace without changing your current edit target.
+Missing imports default to `warn` mode: parsing succeeds and the missing IRIs are returned. Set `missing_imports=error` for a strict project/release load; any missing import aborts before the parsed ontology is attached to the workspace. File/http documents already loaded in the workspace are reused as resolution hints, while a sibling catalog remains the reproducible project source of truth; untitled in-memory ontologies cannot satisfy a strict document load. `silent` is available only as an explicit interactive choice and continues without returning the missing IRIs. When `network=deny` (or policy denies network) coincides with `missing_imports=warn` or `silent`, remote or redirect-blocked imports from a local document are recorded in `unresolved_import_details` with `reason` (`network_denied` or `redirect_blocked`) alongside `catalog_stub` guidance for `write_catalog` instead of aborting the local load; `missing_imports=error` stays strictly fail-closed. Pass `reload=true` to refresh an already-open ontology cleanly from disk (with unsaved dirty edits rejected by `dirty_ontology` unless `force=true`), or pass `keep_active=true` to bring an imported document into the workspace without changing your current edit target.
 
 *Mutating (not undoable)* — a load is not an `applyChange` edit, so it does NOT join the shared undo stack and `undo_change` cannot revert it. It is still gated by the read-only / confirm-each-write preference switch.
 
@@ -431,7 +431,7 @@ Copies, moves, or deletes axioms selected by axiom type (`axiom_types`), referen
 | `defined_entities` | array | no | — | Match axioms defining any of these entities. |
 | `profile_violations` | string | no | — | Match axioms violating `OWL2_EL`, `OWL2_QL`, `OWL2_RL`, or `OWL2_DL`. |
 | `include_all` | boolean | no | `false` | Explicitly allow matching all axioms when no filter is given. |
-| `preview` | boolean | no | `false` | Dry-run (with `ChangeSetStore` caching when `new_ontology_iri` is omitted). |
+| `preview` | boolean | no | `false` | Dry-run (with cached change-set preview when `new_ontology_iri` is omitted). |
 
 **Returns**
 
@@ -443,7 +443,7 @@ Copies, moves, or deletes axioms selected by axiom type (`axiom_types`), referen
 - `matched_axioms` / `axioms_removed` / `axioms_added` / `changes`: exact counts.
 - `axioms_sample`: array of up to 20 `{axiom_type, rendering}` summaries.
 - `note`: summary note.
-- When `preview=true` and `new_ontology_iri` is omitted: also includes the standard `ChangeSetStore` preview envelope.
+- When `preview=true` and `new_ontology_iri` is omitted: also includes the standard change-set preview envelope.
 
 ---
 

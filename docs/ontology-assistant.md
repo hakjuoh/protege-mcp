@@ -1,6 +1,6 @@
 ---
 title: Ontology Assistant
-nav_order: 4
+nav_order: 8
 ---
 
 # Ontology Assistant
@@ -42,17 +42,14 @@ So the assistant reads and edits through **exactly the same tools** an external 
   not load the user's global `opencode.json` during a privileged turn; environment-based equivalents
   should be used for custom provider endpoints so unrelated MCP/plugin definitions cannot inherit the
   short-lived Protégé token.
-- **Tool contracts, compact instructions, and on-demand guides.** The Assistant injects compact global
-  operating principles (`system-instruction.md`) and publishes four on-demand MCP guide resources
-  (`protege://guides/exploration`, `protege://guides/authoring`, `protege://guides/verification`,
-  `protege://guides/alignment-release`) covering all 118 catalog tools while prioritizing live Protégé MCP
-  tools over raw shell commands. Declared ontology entity mentions in assistant replies are automatically
-  linkified into clickable `protege://focus` links (while keeping copied Markdown unchanged), and inline
-  `ask_user_choice` cards render inside the transcript with wrapped long options. MCP 2025-11-25
-  `ToolAnnotations` are loaded from the shared `mcp-catalog.json` source of truth,
-  while each tool description and relevant input-property description supplies the exact sequencing,
-  argument mapping, safety, and recovery guidance needed by any MCP client. Server-side read-only,
-  confirmation, authorization, isolated QC, and revision checks remain authoritative even if a client ignores a hint.
+- **Compact instructions and on-demand guides.** The Assistant and MCP servers share compact global
+  operating principles together with the [on-demand MCP guide resources](resources/), keeping base prompts
+  small while prioritizing live Protégé MCP tools over raw shell commands. Declared ontology entity
+  mentions in assistant replies are automatically linkified into clickable `protege://focus` links (while
+  keeping copied Markdown unchanged), and inline `ask_user_choice` cards render inside the transcript
+  with wrapped long options. Every tool advertises standard MCP `ToolAnnotations` and descriptions,
+  while server-side read-only, confirmation, authorization, isolated QC, and revision checks remain
+  authoritative even if a client ignores a hint.
 
 ## Prerequisites
 

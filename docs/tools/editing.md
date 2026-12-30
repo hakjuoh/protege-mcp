@@ -29,10 +29,10 @@ Applies a batch of axiom add/remove operations in ONE call — each item being a
 
 **Change-set-verified apply.** Set `verify=report` or `verify=rollback` to run the same isolated
 policy/change-set gate used by `preview_change_set`. With a policy, its required interoperability,
-reasoner/profile/governance/structural/invariant/CQ/SHACL and import-lock checks apply and the gate
-verdict is absolute; without one, the normal change-set defaults apply and `regression` keeps its
-released batch-attributed meaning — a `gate=fail` verdict is re-run against the unchanged baseline, and
-findings the baseline already produced (a legacy unsatisfiable class, a standing structural warning) are
+reasoner/profile/governance/structural/invariant/CQ/SHACL checks apply and the gate
+verdict is absolute; without one, the normal change-set defaults apply and `regression` uses
+baseline-attributed comparison — a `gate=fail` verdict is re-run against the unchanged baseline, and
+findings the baseline already produced (a pre-existing unsatisfiable class, a standing structural warning) are
 reported via `baseline_gate` without blocking the batch. Attribution compares complete finding identities
 as well as counts, so replacing one standing offender with a different offender at the same count remains
 a regression. `gate=error` always stays fail-closed. With no
@@ -42,8 +42,8 @@ shared Undo history. `report` returns the same verdict but commits the batch —
 loaded-but-invalid policy, whose issues surface as a `gate=error` preflight. The committed delta is
 EXACTLY the normalized delta the gate evaluated (a net-zero cancellation batch lands nothing, not even
 declaration side effects). Immediately before the single live commit — bounded by the same 120 s hop
-budget as `commit_change_set` — the workspace revision, policy digest/path, preflight assets, import
-lock, and exact normalized delta are rechecked.
+budget as `commit_change_set` — the workspace revision, policy digest/path, preflight assets, and exact
+normalized delta are rechecked.
 
 **Arguments**
 
@@ -163,7 +163,7 @@ operations per preview, at most 8,000 normalized changes, and an estimated 2 MiB
 
 Commits a committable preview exactly once. Read-only state is checked before any confirmation prompt
 and again at apply time. The complete revision envelope (including live prefixes) and the effective
-policy with its policy/asset and import-lock digests are revalidated inside the single Protégé
+policy with its policy and asset digests are revalidated inside the single Protégé
 model-thread hop that applies the delta, with the policy verification running last, immediately before
 the `applyChanges` broadcast — so the only window a concurrent external rewrite (e.g. a VCS checkout)
 could slip through is that final instant, an inherent filesystem race no process can eliminate. The
@@ -561,8 +561,8 @@ Renames one or more entities across the active ontology, its imports closure, or
 | `word_separator` | string | no | `space` | `iris_to_labels`: split camelCase/`_`/`-` into `space`-separated words or keep `raw`. |
 | `skip_if_labeled` | boolean | no | `false` | `iris_to_labels`: skip adding a label when `label_property` is already present. |
 | `include_already_opaque` | boolean | no | `false` | `iris_to_labels`: also re-mint entities whose local names already look like opaque IDs. |
-| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
-| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and cached change-set preview. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard change-set preview options when `preview=true`. |
 
 **Returns**
 
@@ -609,7 +609,7 @@ With `preview=true` (nothing is deleted; the change list is the same either way,
 - `scope` / `affected_ontologies`: target scope and affected ontology labels.
 - `removed_axioms`: number of axioms the delete would remove.
 - `removed_axioms_sample`: array of up to 20 axiom objects — a sample of the axioms that would be removed.
-- `change_set_id`, `base_revision`, `preflight`, `committable`: cached `ChangeSetStore` preview token and revision envelope for `analyze_change_impact` / `commit_change_set`.
+- `change_set_id`, `base_revision`, `preflight`, `committable`: cached change-set preview token and revision envelope for `analyze_change_impact` / `commit_change_set`.
 - `note`: reminder that nothing was deleted.
 
 **Example**
@@ -622,7 +622,7 @@ With `preview=true` (nothing is deleted; the change list is the same either way,
 
 ## `deprecate_entity`
 
-Deprecates a term using the standard obsolescence pattern in one undoable step: asserts `owl:deprecated true`, and — when `replaced_by` is given — a replacement pointer (auto-resolved from the ontology closure's declared replacement property, falling back to `dcterms:isReplacedBy`; override with `replaced_by_property`) to the replacement term, plus any extra `annotations` (e.g. a `skos:changeNote`). By default the term and its axioms are kept and existing usages are NOT rewritten; pass `strip_logical_axioms=true` to also remove logical axioms referencing the deprecated entity (so obsoleted terms leave the active reasoned hierarchy and satisfy `deprecated_in_use`), and `label_prefix` (e.g. `"obsolete "`) to prepend a prefix to existing preferred labels when not already prefixed. Pass `preview=true` for a read-only `ChangeSetStore` dry-run returning `change_set_id`, `base_revision`, `preflight`, and `committable`. Re-deprecating with the same annotations is a no-op.
+Deprecates a term using the standard obsolescence pattern in one undoable step: asserts `owl:deprecated true`, and — when `replaced_by` is given — a replacement pointer (auto-resolved from the ontology closure's declared replacement property, falling back to `dcterms:isReplacedBy`; override with `replaced_by_property`) to the replacement term, plus any extra `annotations` (e.g. a `skos:changeNote`). By default the term and its axioms are kept and existing usages are NOT rewritten; pass `strip_logical_axioms=true` to also remove logical axioms referencing the deprecated entity (so obsoleted terms leave the active reasoned hierarchy and satisfy `deprecated_in_use`), and `label_prefix` (e.g. `"obsolete "`) to prepend a prefix to existing preferred labels when not already prefixed. Pass `preview=true` for a read-only change-set dry-run returning `change_set_id`, `base_revision`, `preflight`, and `committable`. Re-deprecating with the same annotations is a no-op.
 
 *Mutating (undoable)* — each annotation is added only if not already present; edits the active ontology (`preview=true` is read-only and works in read-only mode). Returns an error object if the entity is not found.
 
@@ -636,10 +636,10 @@ Deprecates a term using the standard obsolescence pattern in one undoable step: 
 | `annotations` | array | no | — | Extra annotations to add (e.g. a change note; array of `{property, value \| value_iri, lang, datatype}`). |
 | `strip_logical_axioms` | boolean | no | `false` | Also remove logical axioms referencing the deprecated entity so it leaves the active reasoned hierarchy. |
 | `migrate_references` | boolean | no | `false` | Rewrite logical axiom references to `replaced_by` (auto-discovered from existing replacement annotations if omitted) while keeping declaration and obsolescence metadata. Cannot combine with `strip_logical_axioms=true`. |
-| `copy_annotations` | boolean | no | `false` | Copy non-deprecation annotations from the deprecated entity to `replaced_by` (Protégé `Merge into entity...` parity), skipping `owl:deprecated`, `replaced_by_property`, duplicates, and conflicting primary labels when `replaced_by` already has one. |
+| `copy_annotations` | boolean | no | `false` | Copy non-deprecation annotations from the deprecated entity to `replaced_by` (matching Protégé's `Merge into entity...` behavior), skipping `owl:deprecated`, `replaced_by_property`, duplicates, and conflicting primary labels when `replaced_by` already has one. |
 | `scope` | string | no | `active` | Scope for `strip_logical_axioms`, `migrate_references`, or `copy_annotations`: `active`, `imports_closure`, or `loaded`. |
 | `label_prefix` | string | no | — | Optional prefix (e.g. `"obsolete "`) to prepend to existing preferred labels if not already prefixed. |
-| `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
+| `preview` | boolean | no | `false` | Dry-run in isolated change-set preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
 **Returns**
 
@@ -661,7 +661,7 @@ With `preview=true`: returns `preview: true`, `change_set_id`, `base_revision`, 
 
 ## `move_class`
 
-Reparents a class — its subtree follows automatically, since subclasses point at it. It removes the class's asserted NAMED superclass axioms and asserts `SubClassOf(class, new_parent)`. Anonymous restriction superclasses are left untouched, and an existing named parent equal to `new_parent` is kept. Pass `keep_other_parents=true` to ADD the new parent without removing the existing ones; omit `new_parent` to detach the class to a root. Pass `preview=true` for a read-only `ChangeSetStore` dry-run returning `change_set_id`, `base_revision`, `preflight`, and `committable`.
+Reparents a class — its subtree follows automatically, since subclasses point at it. It removes the class's asserted NAMED superclass axioms and asserts `SubClassOf(class, new_parent)`. Anonymous restriction superclasses are left untouched, and an existing named parent equal to `new_parent` is kept. Pass `keep_other_parents=true` to ADD the new parent without removing the existing ones; omit `new_parent` to detach the class to a root. Pass `preview=true` for a read-only change-set dry-run returning `change_set_id`, `base_revision`, `preflight`, and `committable`.
 
 *Mutating (undoable)* — applies as one undoable transaction; edits the active ontology (`preview=true` is read-only and works in read-only mode). Returns an error object if `new_parent` is omitted while `keep_other_parents=true` (nothing to do).
 
@@ -673,7 +673,7 @@ Reparents a class — its subtree follows automatically, since subclasses point 
 | `new_parent` | string | no | — | New superclass: a class name, IRI or Manchester class expression (omit to detach to a root). |
 | `keep_other_parents` | boolean | no | `false` | Add `new_parent` without removing existing named superclasses (default: replace them). |
 | `strict` | boolean | no | `false` | Fail instead of minting a brand-new class from an unrecognized `new_parent` IRI/name (guards against typos). Minted classes are always reported as `new_entities`. |
-| `preview` | boolean | no | `false` | Dry-run in isolated ChangeSet preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
+| `preview` | boolean | no | `false` | Dry-run in isolated change-set preflight and return `change_set_id`, `base_revision`, `preflight`, and `committable` without mutating. |
 
 **Returns**
 
@@ -709,8 +709,8 @@ Applies deterministic OWL axiom refactorings across the active ontology, its imp
 | `operation` | string | yes | — | `convert_pun_assertions_to_annotations`, `coerce_data_property_values`, `split_subclass_axioms`, `amalgamate_subclass_axioms`, `split_disjoint_classes`, `amalgamate_disjoint_classes`, `convert_min1_to_some`, `convert_to_primitive`, `convert_to_defined`, `add_covering_axiom`, or `remove_disjoint_axioms`. |
 | `scope` | string | no | `active` | `active`, `imports_closure`, or `loaded`. |
 | `entities` | array | no | all | Target entity IRIs/names. Required for `convert_to_primitive`, `convert_to_defined`, and `add_covering_axiom`; for `remove_disjoint_axioms`, pass parent class(es) to remove local subclass disjoints or omit to remove all disjoint axioms; optional filter for all other operations. |
-| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
-| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and cached change-set preview. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard change-set preview options when `preview=true`. |
 
 **Returns**
 
@@ -724,7 +724,7 @@ Applies deterministic OWL axiom refactorings across the active ontology, its imp
 - `warnings`: array of non-fatal warnings (e.g. retained property declarations still used elsewhere).
 - `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
 - `note`: summary note.
-- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
+- When `preview=true`: also includes the standard change-set preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
 
 ---
 
@@ -749,8 +749,8 @@ Deterministically normalizes annotation assertion axioms in bulk across the acti
 | `strip_lang` | boolean | no | `false` | Remove language tags from text literals. |
 | `from_property` | string | no | — | Source annotation property IRI/name to migrate from (requires `to_property`). |
 | `to_property` | string | no | — | Target annotation property IRI/name to migrate to (requires `from_property`). |
-| `preview` | boolean | no | `false` | Dry-run with isolated preflight and `ChangeSetStore` caching. |
-| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard `ChangeSet` preview options when `preview=true`. |
+| `preview` | boolean | no | `false` | Dry-run with isolated preflight and cached change-set preview. |
+| `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard change-set preview options when `preview=true`. |
 
 **Returns**
 
@@ -764,4 +764,4 @@ Deterministically normalizes annotation assertion axioms in bulk across the acti
 - `warnings`: array of non-fatal warnings.
 - `removed_axioms_sample` / `added_axioms_sample`: arrays of up to 20 `{axiom_type, rendering}` summaries.
 - `note`: summary note.
-- When `preview=true`: also includes the standard `ChangeSetStore` preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).
+- When `preview=true`: also includes the standard change-set preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.).

@@ -119,6 +119,34 @@
       syncButtons();
     });
 
+    // Just the Docs' scrollNav() calls targetLink.scrollIntoView({ block: "center" })
+    // on DOMContentLoaded. While dark.css is loading after the theme swap (or on
+    // narrow viewports where .side-bar is not fixed), #site-nav is not yet an
+    // independent scroll container, so scrollIntoView() scrolls the outer window
+    // down and opens child pages mid-document. Restrict #site-nav scrollIntoView
+    // calls to #site-nav's own scrollTop and re-center after stylesheets load.
+    if (typeof Element !== "undefined" && Element.prototype && Element.prototype.scrollIntoView) {
+      var origScrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function () {
+        var nav = document.getElementById("site-nav");
+        if (nav && nav.contains(this)) {
+          var link = this;
+          var centerInNav = function () {
+            if (nav.scrollHeight <= nav.clientHeight) return;
+            var navRect = nav.getBoundingClientRect();
+            var linkRect = link.getBoundingClientRect();
+            nav.scrollTop += (linkRect.top - navRect.top) - (nav.clientHeight - linkRect.height) / 2;
+          };
+          centerInNav();
+          if (document.readyState !== "complete") {
+            window.addEventListener("load", centerInNav, { once: true });
+          }
+          return;
+        }
+        return origScrollIntoView.apply(this, arguments);
+      };
+    }
+
     // Expose for anything else that wants to flip the theme.
     window.jtdToggleTheme = toggle;
   })();

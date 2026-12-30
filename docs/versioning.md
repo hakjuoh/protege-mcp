@@ -1,6 +1,6 @@
 ---
 title: Versioning & releases
-nav_order: 13
+nav_order: 12
 ---
 
 # Versioning & releases
@@ -86,12 +86,9 @@ Pushing a tag of the form `vX.Y.Z` triggers this automated portion:
 
 1. **Checkout** the tag.
 2. **Check version consistency** — source-version mirrors must agree with `pom.xml`, while the public
-   update descriptor may safely lag (see [the next section](#what-a-release-bumps-the-version-consistency-gate)). Tags cut
-   before the gate existed are skipped, so old releases can still be republished.
+   update descriptor may safely lag (see [the next section](#what-a-release-bumps-the-version-consistency-gate)).
 3. **Verify the tag and finalized changelog** — the tag must equal `v` + `pom.xml`'s `<version>` and
-   that version's changelog heading must contain an ISO date, not `Unreleased`. Legacy tags that
-   predate `CHANGELOG.md` skip this heading gate (and fall back to auto-generated release notes), so
-   they can still be republished.
+   that version's changelog heading must contain an ISO date, not `Unreleased`.
 4. **Build, test, and enforce coverage** with `mvn -B clean verify` on JDK 17.
 5. **Extract the release notes** — the `## [X.Y.Z]` section of `CHANGELOG.md` becomes the release body
    (falling back to auto-generated notes if that section is missing).
@@ -107,7 +104,7 @@ mirrors with it; the changes may be part of the feature work or a release-finali
 | Where | What restates the version |
 | --- | --- |
 | `McpServerManager.SERVER_VERSION` | The version reported to MCP clients. |
-| [`DESIGN.md`](https://github.com/hakjuoh/protege-mcp/blob/main/DESIGN.md) | The as-built server and bundle versions. |
+| [`DESIGN.md`](https://github.com/hakjuoh/protege-mcp/blob/main/DESIGN.md) | Server and bundle version references. |
 | [`TESTING.md`](https://github.com/hakjuoh/protege-mcp/blob/main/TESTING.md) | The tested source version and release-evidence rules. |
 | [`docs/_config.yml`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/_config.yml) | `version:`, exposed to the documentation as `site.version`. |
 | [`docs/readme.html`](https://github.com/hakjuoh/protege-mcp/blob/main/docs/readme.html) | The first version-history heading. This file is fetched raw by Protégé, so it cannot use Liquid. |

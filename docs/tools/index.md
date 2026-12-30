@@ -1,6 +1,6 @@
 ---
 title: Tools
-nav_order: 6
+nav_order: 4
 has_children: true
 permalink: /tools/
 ---
@@ -8,14 +8,13 @@ permalink: /tools/
 # Tools
 {: .no_toc }
 
-All **118 tools** the MCP server exposes, ordered by everyday ontology-engineering priority. Each
+All tools exposed by the Protégé MCP server, ordered by everyday ontology-engineering priority. Each
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Version {{ site.version }} exposes **118 live tools, 15 prompts, 4 on-demand guide resources, and 65
-headless `stdio` tools** using MCP Java SDK 2.0.1 and the MCP 2025-11-25 tool contract: standard boolean
-`ToolAnnotations` classify read-only, destructive, idempotent, and open-world behavior, while each tool and
-input-property description carries its exact workflow, argument mapping, and recovery guidance.
+Every tool follows the MCP 2025-11-25 contract: standard boolean `ToolAnnotations` classify read-only,
+destructive, idempotent, and open-world behavior, while each tool and input-property description carries
+its exact workflow, argument mapping, and recovery guidance.
 
 ## Table of contents
 {: .no_toc .text-delta }
@@ -31,8 +30,8 @@ input-property description carries its exact workflow, argument mapping, and rec
 | --- | --- | --- |
 | Exploration & grounding | [`get_ontology_context`](exploration.html#get_ontology_context), [`search_entities`](exploration.html#search_entities), [`get_entity_context`](exploration.html#get_entity_context), [`summarize_ontology`](exploration.html#summarize_ontology) | In-place batch search & context (`queries[]`/`entities[]`), OWL 2 DL & SWRL logical renderings (`fol_style`), visual/inferred neighborhood graphs, and recurring modeling pattern extraction. |
 | Editing, change sets & refactoring | [`preview_change_set`](editing.html#preview_change_set), [`commit_change_set`](editing.html#commit_change_set), [`rename_entities`](editing.html#rename_entities), [`refactor_axioms`](editing.html#refactor_axioms), [`normalize_annotations`](editing.html#normalize_annotations), [`undo_change`](editing.html#undo_change) | Revision-pinned preview/commit transactions, single-step Undo/Redo commits, multi-module editing, bulk IRI/annotation normalization, and deprecation logical-reference migration. |
-| Reasoning, abduction & SWRL rules | [`run_reasoner`](reasoning.html#run_reasoner), [`get_explanations`](reasoning.html#get_explanations), [`diagnose_missing_inference`](reasoning.html#diagnose_missing_inference), [`add_rule`](reasoning.html#add_rule), [`update_rule`](reasoning.html#update_rule), [`validate_rules`](reasoning.html#validate_rules), [`run_swrl_rules`](reasoning.html#run_swrl_rules), [`run_sqwrl_query`](reasoning.html#run_sqwrl_query), [`list_swrl_builtins`](reasoning.html#list_swrl_builtins) | Root-cause unsatisfiability classification, AST missing-entailment diagnostics, isolated counter-model & what-if repair abduction, preview-first bounded inference materialization, full SWRL text/structured authoring with `dry_run` preview, and optional Protégé SWRLTab/Drools rule & SQWRL execution. |
-| Validation, quality, FOL & diff | [`validate_ontology`](validation-quality.html#validate_ontology), [`validate_governance`](validation-quality.html#validate_governance), [`validate_fol_alignment`](validation-quality.html#validate_fol_alignment), [`shacl_validate`](validation-quality.html#shacl_validate), [`semantic_diff`](validation-quality.html#semantic_diff), [`analyze_change_impact`](validation-quality.html#analyze_change_impact) | 11 built-in structural checks + 28 modeling quality smells, governance checks, SHACL validation, infix FOL & CLIF alignment checks, asserted/inferred semantic diff, and change-impact blast radius analysis. |
+| Reasoning, abduction & SWRL rules | [`run_reasoner`](reasoning.html#run_reasoner), [`get_explanations`](reasoning.html#get_explanations), [`diagnose_missing_inference`](reasoning.html#diagnose_missing_inference), [`add_rule`](reasoning.html#add_rule), [`update_rule`](reasoning.html#update_rule), [`validate_rules`](reasoning.html#validate_rules), [`run_swrl_rules`](reasoning.html#run_swrl_rules), [`run_sqwrl_query`](reasoning.html#run_sqwrl_query), [`list_swrl_builtins`](reasoning.html#list_swrl_builtins) | Root-cause unsatisfiability classification, causal derivation steps, Reiter HS-Tree minimal hitting-set repair plans, isolated counter-model witnesses & what-if DL abduction, preview-first bounded inference materialization, full SWRL text/structured authoring with `dry_run` preview, and optional Protégé SWRLTab/Drools rule & SQWRL execution. |
+| Validation, quality, FOL & diff | [`validate_ontology`](validation-quality.html#validate_ontology), [`validate_governance`](validation-quality.html#validate_governance), [`validate_fol_alignment`](validation-quality.html#validate_fol_alignment), [`shacl_validate`](validation-quality.html#shacl_validate), [`semantic_diff`](validation-quality.html#semantic_diff), [`analyze_change_impact`](validation-quality.html#analyze_change_impact) | Built-in structural checks and opt-in modeling quality smells, governance checks, SHACL validation, infix FOL & CLIF alignment checks, asserted/inferred semantic diff, and change-impact blast radius analysis. |
 | SPARQL | [`sparql_schema`](sparql.html#sparql_schema), [`sparql_validate`](sparql.html#sparql_validate), [`sparql_query`](sparql.html#sparql_query) | Embedded Apache Jena ARQ SPARQL 1.1 read queries, schema discovery, and static query validation over isolated snapshots. |
 | Workspace, metadata & imports | [`load_ontology`](workspace-documents.html#load_ontology), [`save_ontology`](workspace-documents.html#save_ontology), [`gather_ontologies`](workspace-documents.html#gather_ontologies), [`transfer_axioms`](workspace-documents.html#transfer_axioms), [`merge_ontologies`](workspace-documents.html#merge_ontologies), [`inspect_imports`](workspace-documents.html#inspect_imports), [`validate_catalog`](workspace-documents.html#validate_catalog) | Workspace load/reload/save/close lifecycle, ontology header & prefix editing, cross-ontology axiom transfer/merge, locality module extraction, import-graph & framework-conflict inspection, and OASIS catalogs. |
 | Project policy, QC gates, RO-Crate & release | [`run_project_qc`](policy-release.html#run_project_qc), [`prepare_release`](policy-release.html#prepare_release), [`inspect_crate`](policy-release.html#inspect_crate), [`manage_crate`](policy-release.html#manage_crate), [`validate_crate`](policy-release.html#validate_crate), [`run_competency_questions`](testing-suites.html#run_competency_questions), [`analyze_cq_coverage`](testing-suites.html#analyze_cq_coverage) | Semver `plugin_version` policies, strict multi-stage QC gates, ROBOT `.rq` SPARQL/DL CQs, ABox fixture & test-suite authoring, general-purpose RO-Crate 1.0–1.3 authoring/OWL-bridging/SHACL/BagIt-ZIP packaging, RDFC release bundles, and redacted audit export. |
@@ -44,12 +43,12 @@ input-property description carries its exact workflow, argument mapping, and rec
 
 ## Output schema profiles
 
-**Settings ▸ MCP ▸ Output schema profile** (`outputSchemaProfile`, applied on next server start) controls how
+**Settings ▸ MCP ▸ Output schema profile** (applied on next server start) controls how
 much `outputSchema` JSON is advertised in `tools/list` without affecting server-side contract validation:
 
 | Value | Wire behavior in `tools/list` | Effect |
 | --- | --- | --- |
-| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility across the 118-tool catalog. |
+| `full` *(default)* | Advertises the complete typed `outputSchema` for every tool. | Maximum client-side schema visibility across the full tool catalog. |
 | `compact` | Caps each tool's advertised `outputSchema` at 4 KiB (preserving top-level shape when compact, replacing larger nested schemas with a compact object schema). | Reduces `tools/list` wire size by >50% while keeping tool names, descriptions, and input schemas intact. |
 | `off` | Omits `outputSchema` from `tools/list` advertisements. | Smallest `tools/list` payload (>70% reduction) for context-constrained clients. |
 
@@ -61,8 +60,8 @@ Server-side validation against the full strict output contracts always runs rega
 
 These hold for every tool:
 
-- **MCP-native behavior and guidance.** Every tool publishes complete standard `ToolAnnotations`,
-  defined alongside its description and input schema in the single `mcp-catalog.json` source of truth.
+- **MCP-native behavior and guidance.** Every tool publishes complete standard `ToolAnnotations`
+  alongside its description and typed input/output schemas.
   Because those fields are boolean hints rather than procedural instructions, sequencing, exact argument
   names, non-invention rules, and failure recovery live in the model-visible tool description and the
   descriptions of the relevant input-schema properties.
@@ -162,8 +161,9 @@ The top-level [Prompts](../prompts/) guide packages these flows for one-click us
 `start_job` · `get_job` · `cancel_job` · `list_jobs` · `export_job_artifact`
 
 ### Cross-cutting reference
-- [**QC checks & smells**](qc-checks.html) — every QC stage, all 11 built-in structural checks, all 28
+- [**QC checks & smells**](qc-checks.html) — every QC stage, built-in structural checks, opt-in
   modeling quality smells, severities, and `project.yaml` gating.
 - [**Axiom types**](axiom-types.html) — the structured `axiom_type` operand catalog used by
   `preview_change_set`, `apply_changes`, `diagnose_missing_inference`, and `get_explanations`.
-- [**Prompts**](../prompts/) — 15 guided workflows that compose the tools into safe, repeatable tasks.
+- [**Prompts**](../prompts/) — guided workflows that compose the tools into safe, repeatable tasks.
+- [**Resources**](../resources/) — on-demand MCP guide resources covering tool selection across all domains.

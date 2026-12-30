@@ -167,9 +167,8 @@ After restarting **on Java 17+**, you should see:
 
 - A **MCP Server** view — add it from **Window ▸ Views ▸ Miscellaneous views**, or to any tab. It shows
   the server status, bound URL, and bearer token.
-- A **MCP** settings tab under **Settings ▸ MCP** with **Server** (port/ephemeral port, bind address,
-  shared broker and idle linger, autostart, read-only, confirm-writes, no-policy path compatibility,
-  output schema profile) and **Externals** (terminology registries and credentials).
+- A **MCP** settings tab under **Settings ▸ MCP** with **Server** and **Externals** sub-tabs
+  (see [Connecting a client](connect/#start-and-configure-the-server)).
 - An **Ontology Assistant** top-level tab, and an **Ontology Assistant** settings tab under
   **Settings ▸ Ontology Assistant**.
 
@@ -180,5 +179,5 @@ Java 11. Head to [**Troubleshooting**](troubleshooting.html).
 
 ## Next steps
 
-- [Connect an external MCP client](connect/) (Claude, Codex, Antigravity & Gemini CLI, Cursor, VS Code & Copilot, OpenCode, Cline, OpenClaw, Hermes Agent, Goose), or
+- [Connect an external MCP client](connect/), or
 - Open the [Ontology Assistant](ontology-assistant.html) and start chatting.

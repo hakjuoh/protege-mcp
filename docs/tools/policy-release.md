@@ -138,7 +138,7 @@ the shared reasoner-reference resolution rule (see `set_reasoner`): a version-le
 `HermiT` matches the installed `HermiT 1.4.3.456`, while a full display name pins the exact version.
 The governance stage also evaluates policy label-language/preferred cardinality, definition
 presence/language/datatype/placeholder, lifecycle status/replacement, and waiver rules against that snapshot.
-The `structural` stage evaluates the 11 built-in structural checks plus all 28 opt-in modeling
+The `structural` stage evaluates the built-in structural checks plus opt-in modeling
 quality smells when `validation.structural.include_quality_smells: true` (or `include_quality_smells=true`),
 or individual smells configured in `validation.structural.severity_overrides` (and not listed in `disabled`);
 see [QC checks & smells](qc-checks.html) for the full catalog of what every QC stage detects.
@@ -146,7 +146,7 @@ A live waiver suppresses only its matching rule/focus and remains visible; an ex
 A completed policy violation is `gate=fail`; invalid configuration, wrong/
 unavailable reasoner, classification failure/timeout, malformed asset, inference degradation, or a skipped/
 errored required stage is `gate=error` and takes precedence over a separate failure. *Read-only.*
-The v2-only `provider_evidence` stage is recognized by the strict policy workflow on every QC surface.
+The `provider_evidence` stage is recognized by the strict policy workflow on every QC surface.
 The external-provider executors serve the explicit external-term tools; they do not make provider evidence an
 automatic QC stage. Requiring `provider_evidence` therefore fails closed with
 `provider_evidence_unavailable` on the current execution surfaces. It is never scheduled by default.
@@ -171,7 +171,7 @@ executes the same isolated multi-stage QC pipeline without requiring a checked-i
 | `limit` | integer | no | 25 | Samples per stage (0–10000). |
 | `graph_mode` | string | no | `auto` | CQ/SHACL graph mode: `auto` \| `asserted` \| `entailed` \| `both`. |
 | `obfuscate` | boolean | no | false | Strip private ABox/instance values, literals, and local paths from reports while preserving CQ IDs, texts, counts, and verdicts. |
-| `include_quality_smells` | boolean | no | policy (`false`) | Override `validation.structural.include_quality_smells` to evaluate all 28 deterministic modeling quality smells (honoring `disabled` and `severity_overrides`). |
+| `include_quality_smells` | boolean | no | policy (`false`) | Override `validation.structural.include_quality_smells` to evaluate all opt-in deterministic modeling quality smells (honoring `disabled` and `severity_overrides`). |
 | `parallel` | integer | no | `1` | Worker concurrency (`1`–`64`, bounded to available CPUs, max `16`) for running independent post-reasoning stages (`invariants`, `cqs`, `shacl`, `test_suites`, `conflict_suites`) and validation suites in parallel with deterministic report ordering. |
 | `report_formats` | array | no | `[]` | Optional single-run report renderings attached under `reports` (`json`, `markdown`, `junit`, `sarif`) projected from the same QC result without re-running stages. |
 
@@ -190,13 +190,12 @@ executes the same isolated multi-stage QC pipeline without requiring a checked-i
   strict `status`). Gating stage details include `identity_digest`, a SHA-256 identity over the complete
   finding set used for baseline attribution even when public examples are capped.
 - `details`: normalized gate metadata — `{fail_on, missing_required_stages?}`. A completed reasoner stage's details include `reasoner_configuration` with requested and
-  runtime-exposed parity/caveat fields.
+  runtime-exposed configuration and caveat fields.
 - `findings`: common finding objects with `id`, `source`, `severity`, `message`, `focus_iri`, `axiom`, `path`,
   `rule_id`, `waiver`, and optional validator `details`.
 - `artifacts`: checksum artifact references (empty until release/report artifacts are requested).
 - `reports`: optional map of format (`json`, `markdown`, `junit`, `sarif`) → rendered report string, present when `report_formats` is requested.
-- `snapshot_consistent`: `true` when the complete gate used the captured revision; validation no longer has a
-  live-classification gap requiring a second ontology read.
+- `snapshot_consistent`: `true` when the complete gate evaluated the single captured revision snapshot.
 - `validation_snapshot`: `{mode, same_snapshot, semantic_fingerprint, closure_fingerprint, stages}`. `mode` is
   `isolated`; `stages` names every stage (including `reasoner`) that completed on that copy. A policy or asset
   error detected before capture reports `mode=none`, `same_snapshot=false`, and
@@ -253,7 +252,7 @@ clock; `prepare_release` stamps the real `created_at`. *Read-only.*
   oversized, escaping, missing, or mismatched fails the release gate closed. A compared baseline also
   reports `unresolved_imports` — the baseline document's `owl:imports` that could not resolve under the
   network-denied load (mirrored as `left_document_unresolved_imports` in `reports/diff.json`).
-- `manifest_preview`: the would-be `manifest.json` map (`ReleaseManifest.build` inputs rendered), or
+- `manifest_preview`: the would-be `manifest.json` map, or
   `{manifest_available: false, reason}` when the fingerprint is unstable or the serialization failed.
 - `reports_preview`: `{markdown (bounded excerpt), formats: [json, markdown, junit, sarif]}`.
 
@@ -303,6 +302,15 @@ performed.**
 ---
 
 ## `inspect_crate`
+
+{: .note }
+> The RO-Crate tools (`inspect_crate`, `manage_crate`, `validate_crate`) support **RO-Crate 1.0–1.3**
+> (`ro-crate-metadata.jsonld` for 1.0; `ro-crate-metadata.json` for 1.1–1.3; `manage_crate` defaults
+> to `1.2` for new crates, while `project.yaml` defaults to `1.1` for broad compatibility) and never
+> dereference remote `@context` or profile IRIs (bounded at 4 MiB, 20,000 entities, 100 nesting levels).
+> Normative ontology specs: [Ontology Project RO-Crate Profile 0.9](../profiles/ontology-project/0.9/),
+> [Ontology Release RO-Crate Profile 0.9](../profiles/ontology-release/0.9/), and the
+> [`pmcp:` extension vocabulary](../terms/ontology/).
 
 Inspect an existing RO-Crate from a local directory, metadata JSON/JSONLD file, `.zip`/`.crate.zip`
 archive, or RFC 8493 BagIt-ZIP archive. Returns version, root Dataset metadata, detached/non-`./`

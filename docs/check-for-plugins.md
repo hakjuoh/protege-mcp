@@ -26,12 +26,6 @@ the official registry with nothing to fill in:
   The descriptor is authoritative and may intentionally lag the source version while the next release is
   being prepared; it is advanced only after the named asset exists.
 
-> This registry path only describes how the built bundle reaches Protégé. The live server, Ontology
-> Assistant, and headless CLI are separate runtime surfaces described in
-> [`DESIGN.md`](https://github.com/hakjuoh/protege-mcp/blob/main/DESIGN.md). The same
-> `Bundle-SymbolicName` / version rules used here are covered under
-> [Packaging and dependency isolation](https://github.com/hakjuoh/protege-mcp/blob/main/DESIGN.md#12-packaging-and-dependency-isolation).
-
 ## Install from the official registry (no setup)
 
 1. **Point Protégé at the registry.** **Settings ▸ Plugins ▸ "Plugin registry"** → paste
