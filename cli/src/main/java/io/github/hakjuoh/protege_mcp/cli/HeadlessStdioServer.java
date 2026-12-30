@@ -22,8 +22,10 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedPromptScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedResourceScanner;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolListProjector;
 import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
+import io.github.hakjuoh.protege_mcp.core.guides.ServerInstructions;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.prompts.PromptDefinitions;
@@ -109,10 +111,7 @@ final class HeadlessStdioServer {
                         .prompts(false)
                         .resources(false, false)
                         .build())
-                .instructions("Offline, project-confined ontology QC, import-lock, and release tools. "
-                        + "Call get_headless_capabilities before assuming a live Protégé operation exists. "
-                        + "Detailed workflow guides are available on demand as MCP resources "
-                        + "(resources/list, protege://guides/*).")
+                .instructions(ServerInstructions.headlessServerInstructions())
                 // Stdio has one blocking reader. Inline handlers stop that reader until the result is
                 // ready, providing transport backpressure and preventing queued writes from racing.
                 .immediateExecution(true)
@@ -169,21 +168,25 @@ final class HeadlessStdioServer {
     }
 
     private static List<SyncResourceSpecification> buildHeadlessResources() {
-        return GuideResources.guides().stream()
-                .map(guide -> {
-                    String text = guide.content();
-                    Resource resource = Resource.builder()
-                            .uri(guide.uri())
-                            .name(guide.name())
-                            .title(guide.title())
-                            .description(guide.description())
-                            .mimeType(GuideResources.MIME_TYPE)
-                            .size((long) text.getBytes(StandardCharsets.UTF_8).length)
-                            .build();
-                    return new SyncResourceSpecification(resource, (exchange, request) ->
-                            new ReadResourceResult(List.of(
-                                    new TextResourceContents(
-                                            guide.uri(), GuideResources.MIME_TYPE, text))));
+        GuideResources guides = new GuideResources();
+        return GuideResources.headlessSpecs().stream()
+                .map(spec -> {
+                    String initial = AnnotatedResourceScanner.invoke(guides, spec);
+                    Resource.Builder builder = Resource.builder()
+                            .uri(spec.uri())
+                            .name(spec.name())
+                            .description(spec.description())
+                            .mimeType(spec.mimeType())
+                            .size((long) initial.getBytes(StandardCharsets.UTF_8).length);
+                    if (!spec.title().isBlank()) {
+                        builder.title(spec.title());
+                    }
+                    Resource resource = builder.build();
+                    return new SyncResourceSpecification(resource, (exchange, request) -> {
+                        String text = AnnotatedResourceScanner.invoke(guides, spec);
+                        return new ReadResourceResult(List.of(
+                                new TextResourceContents(spec.uri(), spec.mimeType(), text)));
+                    });
                 })
                 .toList();
     }

@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 import io.github.hakjuoh.protege_mcp.catalog.McpCatalog;
-import io.github.hakjuoh.protege_mcp.resources.GuideResourceCatalog;
+import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
+import io.github.hakjuoh.protege_mcp.resources.ResourceCatalog;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
 import io.modelcontextprotocol.spec.McpSchema.ReadResourceRequest;
 import io.modelcontextprotocol.spec.McpSchema.ReadResourceResult;
@@ -33,7 +34,7 @@ class SystemInstructionsTest {
         assertTrue(instruction.lines().count() <= 80,
                 "base system-instruction.md should stay compact (was " + instruction.lines().count() + " lines)");
 
-        assertTrue(instruction.contains("Treat the Live Protégé Model as the Single Source of Truth"));
+        assertTrue(instruction.contains("Treat the Active Ontology Model as the Single Source of Truth"));
         assertTrue(instruction.contains("Ground Identifiers Before Reading or Creating"));
         assertTrue(instruction.contains("search_entities"));
         assertTrue(instruction.contains("get_ui_context"));
@@ -41,16 +42,18 @@ class SystemInstructionsTest {
         assertTrue(instruction.contains("Verify Logic, Structure, and Requirements"));
         assertTrue(instruction.contains("Stay Ontology-Agnostic and Policy-Driven"));
 
-        for (GuideResourceCatalog.Guide guide : GuideResourceCatalog.guides()) {
-            assertTrue(instruction.contains(guide.uri()),
-                    () -> "system-instruction.md must reference guide resource " + guide.uri());
+        for (String uri : McpCatalog.get().resourceUris()) {
+            assertTrue(instruction.contains(uri),
+                    () -> "system-instruction.md must reference guide resource " + uri);
         }
     }
 
     @Test
     void guideResourcesCoverEveryCatalogToolWithWhenAndRelated() {
-        String combinedGuides = GuideResourceCatalog.guides().stream()
-                .map(GuideResourceCatalog.Guide::content)
+        String combinedGuides = ResourceCatalog.buildAll().stream()
+                .map(spec -> ((TextResourceContents) spec.readHandler()
+                        .apply(null, new ReadResourceRequest(spec.resource().uri()))
+                        .contents().get(0)).text())
                 .collect(Collectors.joining("\n\n"));
 
         Set<String> tools = McpCatalog.get().toolNames();
@@ -80,16 +83,16 @@ class SystemInstructionsTest {
     }
 
     @Test
-    void guideResourceCatalogBuildsReadableMcpResources() {
-        List<SyncResourceSpecification> specs = GuideResourceCatalog.buildAll();
-        assertEquals(GuideResourceCatalog.guides().size(), specs.size());
+    void resourceCatalogBuildsReadableMcpResources() {
+        List<SyncResourceSpecification> specs = ResourceCatalog.buildAll();
+        assertEquals(McpCatalog.get().resourceUris().size(), specs.size());
         for (SyncResourceSpecification spec : specs) {
             String uri = spec.resource().uri();
             ReadResourceResult result = spec.readHandler().apply(null, new ReadResourceRequest(uri));
             assertEquals(1, result.contents().size());
             TextResourceContents text = (TextResourceContents) result.contents().get(0);
             assertEquals(uri, text.uri());
-            assertEquals(GuideResourceCatalog.MIME_TYPE, text.mimeType());
+            assertEquals(GuideResources.MIME_TYPE, text.mimeType());
             assertFalse(text.text().isBlank());
         }
     }

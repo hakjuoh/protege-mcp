@@ -9,8 +9,9 @@ import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
+import io.github.hakjuoh.protege_mcp.core.guides.ServerInstructions;
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
-import io.github.hakjuoh.protege_mcp.resources.GuideResourceCatalog;
+import io.github.hakjuoh.protege_mcp.resources.ResourceCatalog;
 
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -35,32 +36,7 @@ public final class McpServerManager {
 
     private static final String MCP_ENDPOINT = "/mcp";
 
-    private static final String INSTRUCTIONS =
-            "Tools to read and edit the ontology currently open in Protégé Desktop. Every tool returns "
-                    + "a JSON object (also mirrored as text). Edits go through Protégé's OWLModelManager, "
-                    + "so they appear in the GUI immediately and can be undone with undo_change.\n\n"
-                    + "Recommended workflow:\n"
-                    + "1. Orient: call get_ontology_context for an overview, or get_entity_context for a "
-                    + "single term's neighbourhood (annotations, parents/children, domain/range, ...).\n"
-                    + "2. Identify entities by IRI where possible; use search_entities / get_entity to "
-                    + "resolve a name to an IRI (a display name can be ambiguous or create a new entity "
-                    + "from a typo).\n"
-                    + "3. For reviewed edits, call preview_change_set with exact operations, inspect its "
-                    + "isolated policy/QC gate, then pass its complete base_revision to commit_change_set "
-                    + "as expected_revision. "
-                    + "The final commit rechecks prefixes, policy, read-only mode and workspace state after "
-                    + "confirmation, and applies at most one Undo entry. apply_changes remains available "
-                    + "for user-directed direct batch edits.\n"
-                    + "4. Verify: prefer run_project_qc (with project.yaml or explicit stages); otherwise call "
-                    + "run_reasoner before inferred reads, and validate_ontology (with "
-                    + "include_quality_smells=true for modeling quality smells and definition-vs-OWL gaps).\n"
-                    + "To query the ontology, sparql_schema lists the queryable vocabulary (prefixes, "
-                    + "classes, properties, example queries) and sparql_validate checks a draft query "
-                    + "before sparql_query runs it.\n"
-                    + "The MCP prompts (prompts/list) package these workflows as guided, safe-order "
-                    + "recipes — from audit_ontology and model_domain to release_readiness_check.\n"
-                    + "Detailed topic guides are available on demand as MCP resources "
-                    + "(resources/list, protege://guides/*).";
+    static final String INSTRUCTIONS = ServerInstructions.liveServerInstructions();
 
     private McpSyncServer server;
     private HttpServletStreamableServerTransportProvider transport;
@@ -114,7 +90,7 @@ public final class McpServerManager {
                 .jsonSchemaValidator(schemaValidator)
                 .tools(tools)
                 .prompts(PromptCatalog.buildAll())
-                .resources(GuideResourceCatalog.buildAll())
+                .resources(ResourceCatalog.buildAll())
                 .build();
     }
 

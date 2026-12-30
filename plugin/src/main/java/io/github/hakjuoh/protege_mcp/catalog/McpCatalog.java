@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,22 +13,26 @@ import java.util.regex.Pattern;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedPromptScanner;
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedPromptSpec;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedResourceScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedResourceSpec;
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolSpec;
 import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
+import io.github.hakjuoh.protege_mcp.resources.ResourceCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
 import io.modelcontextprotocol.spec.McpSchema.PromptArgument;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 
 /**
- * The annotation-backed source of truth for MCP tool and prompt metadata.
+ * The annotation-backed source of truth for MCP tool, prompt, and resource metadata.
  *
- * <p>Every built-in tool and prompt provider class is registered through the same unified
- * {@link Builder#register(Class)} entry point: {@code @McpTool} methods contribute tool
- * descriptions, behavior hints, and validated input/output JSON Schemas, while {@code @McpPrompt}
- * methods contribute prompt descriptions and typed arguments. Malformed, duplicate, or
- * internal-reference-leaking declarations fail fast at startup.
+ * <p>Every built-in tool, prompt, and resource provider class is registered through the same
+ * unified {@link Builder#register(Class)} entry point: {@code @McpTool} methods contribute tool
+ * descriptions, behavior hints, and validated input/output JSON Schemas; {@code @McpPrompt}
+ * methods contribute prompt descriptions and typed arguments; and {@code @McpResource} methods
+ * contribute static resource URIs, names, titles, descriptions, and MIME types. Malformed,
+ * duplicate, or internal-reference-leaking declarations fail fast at startup.
  */
 public final class McpCatalog {
 
@@ -38,11 +43,14 @@ public final class McpCatalog {
 
     private final Map<String, ToolDefinition> tools;
     private final Map<String, PromptDefinition> prompts;
+    private final Map<String, ResourceDefinition> resources;
 
     private McpCatalog(Map<String, ToolDefinition> tools,
-            Map<String, PromptDefinition> prompts) {
+            Map<String, PromptDefinition> prompts,
+            Map<String, ResourceDefinition> resources) {
         this.tools = Collections.unmodifiableMap(new LinkedHashMap<>(tools));
         this.prompts = Collections.unmodifiableMap(new LinkedHashMap<>(prompts));
+        this.resources = Collections.unmodifiableMap(new LinkedHashMap<>(resources));
     }
 
     /** Return the shared, validated catalog assembled from all built-in annotated providers. */
@@ -50,7 +58,7 @@ public final class McpCatalog {
         return Holder.INSTANCE;
     }
 
-    /** Create a fresh builder that registers {@code @McpTool} and {@code @McpPrompt} classes uniformly. */
+    /** Create a fresh builder that registers {@code @McpTool}, {@code @McpPrompt}, and {@code @McpResource} classes uniformly. */
     public static Builder builder() {
         return new Builder();
     }
@@ -73,6 +81,15 @@ public final class McpCatalog {
         return definition;
     }
 
+    /** Look up resource metadata by the stable URI used by its supplier registration. */
+    public ResourceDefinition resource(String uri) {
+        ResourceDefinition definition = resources.get(uri);
+        if (definition == null) {
+            throw new IllegalArgumentException("No resource metadata for URI '" + uri + "' in MCP catalog");
+        }
+        return definition;
+    }
+
     /** Tool names in provider registration order. */
     public Set<String> toolNames() {
         return tools.keySet();
@@ -81,6 +98,11 @@ public final class McpCatalog {
     /** Prompt names in provider registration order. */
     public Set<String> promptNames() {
         return prompts.keySet();
+    }
+
+    /** Resource URIs in provider registration order. */
+    public Set<String> resourceUris() {
+        return resources.keySet();
     }
 
     /** Immutable metadata used to construct one MCP tool specification. */
@@ -94,16 +116,23 @@ public final class McpCatalog {
             List<PromptArgument> arguments) {
     }
 
-    /** Unified FastMCP-style builder that discovers both {@code @McpTool} and {@code @McpPrompt} declarations. */
+    /** Immutable metadata used to construct one MCP resource specification. */
+    public record ResourceDefinition(String uri, String name, String title,
+            String description, String mimeType) {
+    }
+
+    /** Unified FastMCP-style builder that discovers {@code @McpTool}, {@code @McpPrompt}, and {@code @McpResource} declarations. */
     public static final class Builder {
 
         private final Map<String, ToolDefinition> tools = new LinkedHashMap<>();
         private final Map<String, PromptDefinition> prompts = new LinkedHashMap<>();
+        private final Map<String, ResourceDefinition> resources = new LinkedHashMap<>();
+        private final Set<String> resourceNames = new LinkedHashSet<>();
 
         private Builder() {
         }
 
-        /** Scan {@code providerClass} for {@code @McpTool} and/or {@code @McpPrompt} methods and register them. */
+        /** Scan {@code providerClass} for {@code @McpTool}, {@code @McpPrompt}, and/or {@code @McpResource} methods and register them. */
         public Builder register(Class<?> providerClass) {
             if (providerClass == null) {
                 throw invalid("provider class must not be null");
@@ -111,15 +140,19 @@ public final class McpCatalog {
             List<AnnotatedToolSpec> discoveredTools = AnnotatedToolScanner.scan(
                     providerClass, SchemaViews.DynamicPolicy.class);
             List<AnnotatedPromptSpec> discoveredPrompts = AnnotatedPromptScanner.scan(providerClass);
-            if (discoveredTools.isEmpty() && discoveredPrompts.isEmpty()) {
+            List<AnnotatedResourceSpec> discoveredResources = AnnotatedResourceScanner.scan(providerClass);
+            if (discoveredTools.isEmpty() && discoveredPrompts.isEmpty() && discoveredResources.isEmpty()) {
                 throw invalid("provider class " + providerClass.getName()
-                        + " declares no @McpTool or @McpPrompt methods");
+                        + " declares no @McpTool, @McpPrompt, or @McpResource methods");
             }
             for (AnnotatedToolSpec spec : discoveredTools) {
                 addTool(spec);
             }
             for (AnnotatedPromptSpec spec : discoveredPrompts) {
                 addPrompt(spec);
+            }
+            for (AnnotatedResourceSpec spec : discoveredResources) {
+                addResource(spec);
             }
             return this;
         }
@@ -137,7 +170,7 @@ public final class McpCatalog {
 
         /** Build an immutable {@link McpCatalog} from all registered providers. */
         public McpCatalog build() {
-            return new McpCatalog(tools, prompts);
+            return new McpCatalog(tools, prompts, resources);
         }
 
         private void addTool(AnnotatedToolSpec spec) {
@@ -178,6 +211,21 @@ public final class McpCatalog {
                 throw invalid("duplicate prompt name '" + spec.name() + "'");
             }
         }
+
+        private void addResource(AnnotatedResourceSpec spec) {
+            String path = "resource." + spec.uri();
+            rejectInternalReference(spec.title(), path + ".title");
+            rejectInternalReference(spec.description(), path + ".description");
+            ResourceDefinition definition = new ResourceDefinition(
+                    spec.uri(), spec.name(), spec.title(), spec.description(), spec.mimeType());
+            if (resources.putIfAbsent(spec.uri(), definition) != null) {
+                throw invalid("duplicate resource uri '" + spec.uri() + "'");
+            }
+            if (!resourceNames.add(spec.name())) {
+                resources.remove(spec.uri());
+                throw invalid("duplicate resource name '" + spec.name() + "'");
+            }
+        }
     }
 
     private static void rejectInternalReference(String value, String path) {
@@ -210,12 +258,16 @@ public final class McpCatalog {
             McpCatalog catalog = builder()
                     .registerAll(ToolCatalog.annotatedClasses())
                     .registerAll(PromptCatalog.annotatedClasses())
+                    .registerAll(ResourceCatalog.annotatedClasses())
                     .build();
             if (catalog.tools.isEmpty()) {
                 throw invalid("catalog.tools must not be empty");
             }
             if (catalog.prompts.isEmpty()) {
                 throw invalid("catalog.prompts must not be empty");
+            }
+            if (catalog.resources.isEmpty()) {
+                throw invalid("catalog.resources must not be empty");
             }
             return catalog;
         }

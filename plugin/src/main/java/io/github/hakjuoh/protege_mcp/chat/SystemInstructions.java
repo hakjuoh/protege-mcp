@@ -4,8 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
+import io.github.hakjuoh.protege_mcp.core.guides.ServerInstructions;
+
 /**
- * Loads the global ontology development system instruction provided to chat assistants.
+ * Loads the global ontology development system instruction provided to in-app chat assistants,
+ * composing the in-Protégé Assistant role framing with the shared {@link ServerInstructions}
+ * core principles and on-demand guide resource index.
  */
 public final class SystemInstructions {
 
@@ -15,7 +20,7 @@ public final class SystemInstructions {
 
     /**
      * Returns the global system instruction text framing the assistant's role across the
-     * ontology development lifecycle and mapping user tasks to Protégé MCP tools.
+     * ontology development lifecycle and indexing the on-demand MCP guide resources.
      */
     public static String get() {
         return Holder.INSTANCE;
@@ -36,7 +41,8 @@ public final class SystemInstructions {
         private static final String INSTANCE = loadResource();
 
         private static String loadResource() {
-            return load(SystemInstructions.class.getResourceAsStream(RESOURCE));
+            String preamble = load(SystemInstructions.class.getResourceAsStream(RESOURCE));
+            return preamble + "\n\n" + ServerInstructions.sharedGuidance(GuideResources.specs());
         }
     }
 }

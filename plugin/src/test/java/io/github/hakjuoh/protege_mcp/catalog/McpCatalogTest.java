@@ -14,11 +14,13 @@ import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
 import io.github.hakjuoh.protege_mcp.contracts.schema.McpPrompt;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpResource;
 import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
 import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
 import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
 import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
+import io.github.hakjuoh.protege_mcp.resources.ResourceCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolContext;
 
@@ -32,14 +34,19 @@ class McpCatalogTest {
                 spec -> registeredTools.add(spec.tool().name()));
         Set<String> registeredPrompts = new LinkedHashSet<>();
         PromptCatalog.buildAll().forEach(spec -> registeredPrompts.add(spec.prompt().name()));
+        Set<String> registeredResources = new LinkedHashSet<>();
+        ResourceCatalog.buildAll().forEach(spec -> registeredResources.add(spec.resource().uri()));
 
         assertTrue(catalog.toolNames().containsAll(UntypedOutputTools.liveTools()),
                 "the current catalog must contain every untyped-output tool");
         assertEquals(15, catalog.promptNames().size());
+        assertEquals(4, catalog.resourceUris().size());
         assertEquals(catalog.toolNames(), registeredTools,
                 "every catalog tool definition must have exactly one handler registration");
         assertEquals(catalog.promptNames(), registeredPrompts,
                 "every catalog prompt definition must have exactly one renderer registration");
+        assertEquals(catalog.resourceUris(), registeredResources,
+                "every catalog resource definition must have exactly one supplier registration");
         catalog.toolNames().forEach(name -> {
             assertTrue(catalog.tool(name).annotations() != null, name + " annotations");
             assertTrue(catalog.tool(name).annotations().readOnlyHint() != null,
@@ -83,6 +90,8 @@ class McpCatalogTest {
                 () -> catalog.tool("search_entities").errorSchema().put("extra", true));
         assertThrows(UnsupportedOperationException.class,
                 () -> catalog.prompt("audit_ontology").arguments().clear());
+        assertThrows(UnsupportedOperationException.class,
+                () -> catalog.resourceUris().remove("protege-mcp://guides/exploration"));
     }
 
     @Test
@@ -91,31 +100,37 @@ class McpCatalogTest {
                 () -> McpCatalog.get().tool("missing_tool"));
         IllegalArgumentException prompt = assertThrows(IllegalArgumentException.class,
                 () -> McpCatalog.get().prompt("missing_prompt"));
+        IllegalArgumentException resource = assertThrows(IllegalArgumentException.class,
+                () -> McpCatalog.get().resource("protege-mcp://guides/missing"));
         assertTrue(tool.getMessage().contains("missing_tool"));
         assertTrue(prompt.getMessage().contains("missing_prompt"));
+        assertTrue(resource.getMessage().contains("protege-mcp://guides/missing"));
     }
 
     @Test
-    void builderRegistersToolsAndPromptsUniformlyFromSameProviderClass() {
+    void builderRegistersToolsPromptsAndResourcesUniformlyFromSameProviderClass() {
         McpCatalog catalog = McpCatalog.builder()
                 .register(CombinedProvider.class)
                 .build();
         assertEquals(Set.of("get_ui_context"), catalog.toolNames());
         assertEquals(Set.of("sample_prompt"), catalog.promptNames());
+        assertEquals(Set.of("protege://sample/guide"), catalog.resourceUris());
         assertEquals("Sample prompt", catalog.prompt("sample_prompt").description());
         assertEquals(1, catalog.prompt("sample_prompt").arguments().size());
         assertEquals("topic", catalog.prompt("sample_prompt").arguments().get(0).name());
+        assertEquals("sample-guide", catalog.resource("protege://sample/guide").name());
+        assertEquals("text/markdown", catalog.resource("protege://sample/guide").mimeType());
     }
 
     @Test
     void builderRejectsUnannotatedProviderClass() {
         IllegalStateException error = assertThrows(IllegalStateException.class,
                 () -> McpCatalog.builder().register(EmptyProvider.class));
-        assertTrue(error.getMessage().contains("declares no @McpTool or @McpPrompt methods"));
+        assertTrue(error.getMessage().contains("declares no @McpTool, @McpPrompt, or @McpResource methods"));
     }
 
     @Test
-    void builderRejectsDuplicateToolAndPromptNamesAcrossProviders() {
+    void builderRejectsDuplicateToolPromptAndResourceRegistrationsAcrossProviders() {
         IllegalStateException duplicateTool = assertThrows(IllegalStateException.class,
                 () -> McpCatalog.builder()
                         .register(CombinedProvider.class)
@@ -127,6 +142,18 @@ class McpCatalogTest {
                         .register(CombinedProvider.class)
                         .register(DuplicatePromptProvider.class));
         assertTrue(duplicatePrompt.getMessage().contains("duplicate prompt name 'sample_prompt'"));
+
+        IllegalStateException duplicateResourceUri = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder()
+                        .register(CombinedProvider.class)
+                        .register(DuplicateResourceUriProvider.class));
+        assertTrue(duplicateResourceUri.getMessage().contains("duplicate resource uri 'protege://sample/guide'"));
+
+        IllegalStateException duplicateResourceName = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder()
+                        .register(CombinedProvider.class)
+                        .register(DuplicateResourceNameProvider.class));
+        assertTrue(duplicateResourceName.getMessage().contains("duplicate resource name 'sample-guide'"));
     }
 
     @Test
@@ -142,6 +169,10 @@ class McpCatalogTest {
         IllegalStateException adrInPrompt = assertThrows(IllegalStateException.class,
                 () -> McpCatalog.builder().register(AdrPromptProvider.class));
         assertTrue(adrInPrompt.getMessage().contains("without internal roadmap identifiers"));
+
+        IllegalStateException adrInResource = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder().register(AdrResourceProvider.class));
+        assertTrue(adrInResource.getMessage().contains("without internal roadmap identifiers"));
     }
 
     @Test
@@ -247,6 +278,12 @@ class McpCatalogTest {
         String samplePrompt(SamplePromptArgs args) {
             return args.topic();
         }
+
+        @McpResource(uri = "protege://sample/guide", name = "sample-guide",
+                title = "Sample Guide", description = "Sample resource", mimeType = "text/markdown")
+        String sampleGuide() {
+            return "# Sample";
+        }
     }
 
     static final class DuplicateToolProvider {
@@ -260,6 +297,22 @@ class McpCatalogTest {
     static final class DuplicatePromptProvider {
         @McpPrompt(name = "sample_prompt", description = "Duplicate prompt")
         String duplicate() {
+            return "dup";
+        }
+    }
+
+    static final class DuplicateResourceUriProvider {
+        @McpResource(uri = "protege://sample/guide", name = "other-guide",
+                description = "Duplicate URI")
+        String duplicateUri() {
+            return "dup";
+        }
+    }
+
+    static final class DuplicateResourceNameProvider {
+        @McpResource(uri = "protege://sample/other", name = "sample-guide",
+                description = "Duplicate name")
+        String duplicateName() {
             return "dup";
         }
     }
@@ -283,6 +336,14 @@ class McpCatalogTest {
     static final class AdrPromptProvider {
         @McpPrompt(name = "leaky_prompt", description = "See ADR-0006 for details.")
         String leakyPrompt() {
+            return "text";
+        }
+    }
+
+    static final class AdrResourceProvider {
+        @McpResource(uri = "protege://sample/leaky", name = "leaky-resource",
+                description = "See ADR-0006 for details.")
+        String leakyResource() {
             return "text";
         }
     }

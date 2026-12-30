@@ -347,17 +347,15 @@ Fingerprint v2 is the optimistic live/project revision token. W3C RDFC-1.0 + SHA
 identity for an asserted RDF dataset. Import artifact checksums are separate again. The design never presents
 one identity as interchangeable with another.
 
-## 9. Tool and prompt surface
+## 9. Tool, prompt, and resource surface
 
-The plugin catalog contains **118 tools, 15 prompts, and 4 on-demand guide resources** (`protege://guides/*`).
-The authoritative metadata is the validated resource:
-
-`core/src/main/resources/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json`
-
-It supplies every name, description, `ToolAnnotations`, JSON input schema, and prompt argument (with typed
-schemas for newer domain families supplied by shared `core/contracts` builders and configurable wire profiles
-via `OutputSchemaProfile`: `full`, `compact`, `off`). `ToolCatalog` registers handlers from focused providers;
-`PromptCatalog` registers the prompt templates; `GuideResourceCatalog` publishes the workflow guide resources.
+The plugin catalog contains **118 tools, 15 prompts, and 4 on-demand guide resources** (`protege-mcp://guides/*`).
+The authoritative metadata is declared directly on provider methods via typed Java records and
+`@McpTool`, `@McpPrompt`, and `@McpResource` annotations, scanned and fail-fast-validated uniformly by
+`McpCatalog` (with configurable wire profiles via `OutputSchemaProfile`: `full`, `compact`, `off`).
+`ToolCatalog`, `PromptCatalog`, and `ResourceCatalog` each aggregate their provider classes through the
+same registry pattern (`ToolRegistry`, `PromptRegistry`, `ResourceRegistry`) and verify parity against
+`McpCatalog` at startup.
 Tests pin the `0.9.0` live and headless drift goldens. External MCP clients receive 117 live tools (including
 read-only `get_ui_context` and `list_plugins`), while `ask_user_choice` is scoped strictly to Ontology
 Assistant sessions.
@@ -396,11 +394,12 @@ starters, live validation, and Preferences synchronization).
 
 Each turn uses a bounded, short-lived principal tied to its window for identity, Stop-time prompt fencing,
 and assistant-only `ask_user_choice` exposure; server-wide read-only and write-confirmation switches remain
-the effective write boundaries. Compact global system instructions loaded from
-`resources/io/github/hakjuoh/protege_mcp/chat/system-instruction.md` state the core operating principles
-and point to the four on-demand MCP guide resources (`protege://guides/exploration`, `authoring`,
-`verification`, `alignment-release`), directing ordinary axiom work through preview/commit change sets and
-forbidding bypassing a failed gate or revision conflict.
+the effective write boundaries. Compact global operating principles (`core-instructions.md`, composed by `ServerInstructions` with the
+dynamically generated index of the four on-demand MCP guide resources `protege-mcp://guides/exploration`,
+`authoring`, `verification`, `alignment-release`) are shared across MCP `initialize.instructions` (for
+external live and headless clients) and `system-instruction.md` (for the in-app Ontology Assistant),
+directing ordinary axiom work through preview/commit change sets and forbidding bypassing a failed gate
+or revision conflict.
 
 Prompts, attachments, and ontology content read by the agent may leave the machine through the selected
 CLI's model provider. The UI discloses this egress and records consent. Attachments are copied into isolated

@@ -62,6 +62,23 @@ class McpServerManagerTest {
                         + McpServerManager.SERVER_VERSION);
     }
 
+    @Test
+    void liveInstructionsExposeSharedCorePrinciplesAndAllGuideResourceUris() {
+        String instructions = McpServerManager.INSTRUCTIONS;
+        assertNotNull(instructions);
+        assertFalse(instructions.isBlank());
+        assertTrueMsg(instructions.contains("Treat the Active Ontology Model as the Single Source of Truth"),
+                "live MCP instructions must include shared core operating principles");
+        assertTrueMsg(instructions.contains("protege-mcp://guides/exploration"),
+                "live MCP instructions must list exploration guide URI");
+        assertTrueMsg(instructions.contains("protege-mcp://guides/authoring"),
+                "live MCP instructions must list authoring guide URI");
+        assertTrueMsg(instructions.contains("protege-mcp://guides/verification"),
+                "live MCP instructions must list verification guide URI");
+        assertTrueMsg(instructions.contains("protege-mcp://guides/alignment-release"),
+                "live MCP instructions must list alignment-release guide URI");
+    }
+
     // ---- getEndpointPath ------------------------------------------------------------------------
 
     @Test

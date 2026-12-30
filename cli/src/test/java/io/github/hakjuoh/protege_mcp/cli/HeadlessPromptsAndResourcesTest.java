@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedPromptScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedResourceScanner;
 import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.prompts.PromptDefinitions;
@@ -74,6 +75,13 @@ class HeadlessPromptsAndResourcesTest {
                     "headless stdio must advertise prompts capability: " + init);
             assertTrue(init.path("result").path("capabilities").has("resources"),
                     "headless stdio must advertise resources capability: " + init);
+            String initInstructions = init.path("result").path("instructions").asText();
+            assertTrue(initInstructions.contains("Treat the Active Ontology Model as the Single Source of Truth"),
+                    "headless initialize instructions must include shared core operating principles");
+            assertTrue(initInstructions.contains("protege-mcp://guides/exploration"),
+                    "headless initialize instructions must list exploration guide URI");
+            assertTrue(initInstructions.contains("protege-mcp://guides/alignment-release"),
+                    "headless initialize instructions must list alignment-release guide URI");
             requests.println("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
 
             // 1) prompts/list returns headless-applicable subset and excludes live-only commit prompts
@@ -107,7 +115,7 @@ class HeadlessPromptsAndResourcesTest {
                     Map.of("question", "Which classes have no label?"));
             assertEquals(expectedText, actualText);
 
-            // 3) resources/list returns all four protege://guides/* resources
+            // 3) resources/list returns all four protege-mcp://guides/* resources
             requests.println("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/list\"}");
             JsonNode resourceList = JSON.readTree(responses.readLine());
             Set<String> uris = new LinkedHashSet<>();
@@ -115,22 +123,22 @@ class HeadlessPromptsAndResourcesTest {
                 uris.add(r.path("uri").asText());
             }
             assertEquals(Set.of(
-                    "protege://guides/exploration",
-                    "protege://guides/authoring",
-                    "protege://guides/verification",
-                    "protege://guides/alignment-release"), uris);
+                    "protege-mcp://guides/exploration",
+                    "protege-mcp://guides/authoring",
+                    "protege-mcp://guides/verification",
+                    "protege-mcp://guides/alignment-release"), uris);
 
-            // 4) resources/read returns the exact markdown content for protege://guides/exploration
+            // 4) resources/read returns the exact markdown content for protege-mcp://guides/exploration
             requests.println("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"resources/read\","
-                    + "\"params\":{\"uri\":\"protege://guides/exploration\"}}");
+                    + "\"params\":{\"uri\":\"protege-mcp://guides/exploration\"}}");
             JsonNode guideRead = JSON.readTree(responses.readLine());
             JsonNode content = guideRead.path("result").path("contents").get(0);
-            assertEquals("protege://guides/exploration", content.path("uri").asText());
+            assertEquals("protege-mcp://guides/exploration", content.path("uri").asText());
             assertEquals(GuideResources.MIME_TYPE, content.path("mimeType").asText());
-            String expectedGuide = GuideResources.guides().stream()
-                    .filter(g -> "protege://guides/exploration".equals(g.uri()))
-                    .findFirst().orElseThrow()
-                    .content();
+            var guideSpec = GuideResources.specs().stream()
+                    .filter(g -> "protege-mcp://guides/exploration".equals(g.uri()))
+                    .findFirst().orElseThrow();
+            String expectedGuide = AnnotatedResourceScanner.invoke(new GuideResources(), guideSpec);
             assertEquals(expectedGuide, content.path("text").asText());
         }
 
