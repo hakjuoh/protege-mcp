@@ -2175,36 +2175,7 @@ final class HeadlessSessionWorkspace {
         }
         ProjectPolicy policy = ProjectPolicyLoader.load(policyPath, null, null, null, true);
         if (!policy.loaded() || !policy.valid() || policy.projectRoot() == null) {
-            List<Map<String, Object>> errorItems = new ArrayList<>();
-            List<String> summaryParts = new ArrayList<>();
-            for (var issue : policy.issues()) {
-                if ("error".equals(issue.severity())) {
-                    if (summaryParts.size() < 3) {
-                        String loc = issue.path() == null || issue.path().isBlank()
-                                ? "" : " (" + issue.path() + ")";
-                        summaryParts.add(issue.code() + loc + ": " + issue.message());
-                    }
-                    if (errorItems.size() < 10) {
-                        Map<String, Object> row = new LinkedHashMap<>();
-                        row.put("code", issue.code());
-                        if (issue.path() != null) {
-                            row.put("path", issue.path());
-                        }
-                        row.put("message", issue.message());
-                        errorItems.add(row);
-                    }
-                }
-            }
-            String baseMsg = "Headless session workspace requires a valid project policy at '" + policyPath + "'.";
-            String fullMsg = summaryParts.isEmpty()
-                    ? baseMsg
-                    : baseMsg + " Issues: " + String.join("; ", summaryParts);
-            Map<String, Object> details = new LinkedHashMap<>();
-            details.put("effects_prevented", true);
-            if (!errorItems.isEmpty()) {
-                details.put("policy_errors", errorItems);
-            }
-            throw new HeadlessExecutionException("policy_invalid", fullMsg, details, false, null);
+            throw invalidPolicyFailure(policy, policyPath);
         }
         this.loadedPolicy = policy;
         this.projectRoot = policy.projectRoot().toRealPath();
@@ -2231,18 +2202,104 @@ final class HeadlessSessionWorkspace {
                     "Could not initialize headless session workspace: " + e.getMessage(),
                     Map.of("effects_prevented", true), false, e);
         } catch (IOException e) {
-            String raw = e.getMessage();
-            String safeDetail = raw == null || raw.isBlank()
-                    ? e.getClass().getSimpleName()
-                    : raw.replace(projectRoot.toString(), ".");
-            throw new HeadlessExecutionException(
-                    "workspace_capture_failed",
-                    "Could not capture offline workspace: " + safeDetail,
-                    Map.of("effects_prevented", true,
-                            "hint", "Verify root_ontology IRI and local catalog-v001.xml mappings for all owl:imports."),
-                    false,
-                    e);
+            throw workspaceCaptureFailure(e, this.projectRoot);
         }
+    }
+
+    static boolean isUnsafePolicySource(ProjectPolicy policy) {
+        return policy != null && policy.issues() != null && policy.issues().stream().anyMatch(issue ->
+                "policy_symlink_forbidden".equals(issue.code())
+                        || "policy_symlink_escape".equals(issue.code())
+                        || "policy_changed_during_read".equals(issue.code()));
+    }
+
+    static HeadlessExecutionException invalidPolicyFailure(ProjectPolicy policy, Path policyPath) {
+        List<Map<String, Object>> issueRows = new ArrayList<>();
+        List<Map<String, Object>> errorRows = new ArrayList<>();
+        List<String> summaryParts = new ArrayList<>();
+        if (policy != null && policy.issues() != null) {
+            for (var issue : policy.issues()) {
+                String safeMsg = sanitizeDiagnosticText(issue.message(), policy.projectRoot());
+                if (issueRows.size() < 16) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("severity", issue.severity());
+                    row.put("code", issue.code());
+                    if (issue.path() != null && !issue.path().isBlank()) {
+                        row.put("path", issue.path());
+                    }
+                    row.put("message", safeMsg);
+                    issueRows.add(row);
+                }
+                if ("error".equalsIgnoreCase(issue.severity())) {
+                    if (errorRows.size() < 10) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("code", issue.code());
+                        if (issue.path() != null && !issue.path().isBlank()) {
+                            row.put("path", issue.path());
+                        }
+                        row.put("message", safeMsg);
+                        errorRows.add(row);
+                    }
+                    if (summaryParts.size() < 4) {
+                        String where = issue.path() == null || issue.path().isBlank()
+                                ? issue.code() : issue.code() + " (" + issue.path() + ")";
+                        summaryParts.add(where + ": " + safeMsg);
+                    }
+                }
+            }
+        }
+        String suffix = summaryParts.isEmpty()
+                ? (policy == null || !policy.loaded()
+                        ? " Policy file could not be loaded."
+                        : "")
+                : " Issues: " + String.join("; ", summaryParts);
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("effects_prevented", true);
+        if (!issueRows.isEmpty()) {
+            details.put("policy_issues", issueRows);
+        }
+        if (!errorRows.isEmpty()) {
+            details.put("policy_errors", errorRows);
+        }
+        return new HeadlessExecutionException(
+                "policy_invalid",
+                "Headless session workspace requires a valid project policy at '"
+                        + (policyPath == null ? "" : policyPath.getFileName()) + "'." + suffix,
+                details, false, null);
+    }
+
+    static HeadlessExecutionException workspaceCaptureFailure(IOException error, Path projectRoot) {
+        String detail = sanitizeDiagnosticText(
+                error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage(),
+                projectRoot);
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("effects_prevented", true);
+        details.put("hint",
+                "Verify root_ontology IRI and local catalog-v001.xml mappings for all owl:imports.");
+        return new HeadlessExecutionException(
+                "workspace_capture_failed",
+                "Could not capture project workspace: " + detail,
+                details, false, error);
+    }
+
+    static String sanitizeDiagnosticText(String raw, Path projectRoot) {
+        if (raw == null || raw.isBlank()) {
+            return "unknown error";
+        }
+        String sanitized = raw;
+        if (projectRoot != null) {
+            Path norm = projectRoot.toAbsolutePath().normalize();
+            String rootStr = norm.toString();
+            sanitized = sanitized.replace(norm.toUri().toString(), "./")
+                    .replace(rootStr + java.io.File.separator, "./")
+                    .replace(rootStr, ".");
+        }
+        // Scrub any remaining non-project absolute paths while keeping IRIs (http://, https://, urn:) intact
+        sanitized = sanitized.replaceAll("(?<![A-Za-z0-9_:])/(?:Users|home|var|tmp|private|etc|opt)/[^\\s'\"\\]\\),;]+", "[PATH]");
+        if (sanitized.length() > 1024) {
+            sanitized = sanitized.substring(0, 1021) + "...";
+        }
+        return sanitized;
     }
 
     private static OWLOntology cloneClosure(OWLOntologyManager targetMgr, OWLOntology root,

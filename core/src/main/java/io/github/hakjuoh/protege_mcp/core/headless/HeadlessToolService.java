@@ -429,10 +429,25 @@ public final class HeadlessToolService {
                         args != null && args.get("report_formats") != null
                                 ? stringList(args.get("report_formats"), "report_formats")
                                 : List.of());
-        HeadlessProjectQcService.Result result = HeadlessProjectQcService.run(
-                workspace(), reasonerFactory, limit, LocalDate.now(clock),
-                new HeadlessProjectQcService.Options(graphMode, obfuscate, parallel, includeQualitySmells));
         ProjectPolicy policy = loadPolicy();
+        boolean unsafePolicySource = HeadlessSessionWorkspace.isUnsafePolicySource(policy);
+        if (!unsafePolicySource
+                && (!policy.loaded() || !policy.valid() || policy.projectRoot() == null)) {
+            throw HeadlessSessionWorkspace.invalidPolicyFailure(policy, policyPath);
+        }
+        final HeadlessProjectQcService.Result result;
+        try {
+            result = HeadlessProjectQcService.run(
+                    workspace(), reasonerFactory, limit, LocalDate.now(clock),
+                    new HeadlessProjectQcService.Options(graphMode, obfuscate, parallel, includeQualitySmells));
+        } catch (IOException captureFailure) {
+            if (unsafePolicySource || (captureFailure.getMessage() != null
+                    && captureFailure.getMessage().contains("secure path validation"))) {
+                throw captureFailure;
+            }
+            throw HeadlessSessionWorkspace.workspaceCaptureFailure(
+                    captureFailure, policy.projectRoot());
+        }
         org.semanticweb.owlapi.model.OWLOntology active = sessionWorkspace.activeOntologyOrNull();
         if (policy.loaded() && policy.projectRoot() != null && active != null
                 && active.getOntologyID().getOntologyIRI().isPresent()) {

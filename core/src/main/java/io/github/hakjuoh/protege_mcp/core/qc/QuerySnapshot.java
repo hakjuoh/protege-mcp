@@ -109,11 +109,11 @@ public final class QuerySnapshot {
         RdfQueryService.Snapshot matAsserted = asserted.prebuiltTurtle() != null
                 ? asserted
                 : new RdfQueryService.Snapshot(asserted.ontology(), asserted.prefixes(),
-                        asserted.note(), asserted.turtleBytes());
+                        asserted.note(), asserted.turtleBytes(), asserted.namedGraphTurtles());
         RdfQueryService.Snapshot matInferred = inferred == null || inferred.prebuiltTurtle() != null
                 ? inferred
                 : new RdfQueryService.Snapshot(inferred.ontology(), inferred.prefixes(),
-                        inferred.note(), inferred.turtleBytes());
+                        inferred.note(), inferred.turtleBytes(), inferred.namedGraphTurtles());
         if (matAsserted == asserted && matInferred == inferred) {
             return this;
         }

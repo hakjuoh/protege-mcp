@@ -259,4 +259,85 @@ class StructuralSmellsAndParallelQcTest {
         assertThrows(IllegalArgumentException.class, () ->
                 ReleaseReports.normalizeProjectReportFormats(List.of("xml")));
     }
+
+    @Test
+    void catalogWithAbsentConfinedTargetAllowsStandaloneCaptureWhileRejectingEscapes() throws Exception {
+        Path project = temp.resolve("catalog-absent");
+        Files.createDirectories(project.resolve(".protege-mcp"));
+        Files.writeString(project.resolve("root.ttl"), """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix ex: <https://example.org/cat#> .
+                <https://example.org/cat> a owl:Ontology .
+                ex:ThingA a owl:Class .
+                """);
+        Files.writeString(project.resolve("catalog-v001.xml"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                  <uri name="https://example.org/unbuilt" uri="./unbuilt/module.ttl"/>
+                </catalog>
+                """);
+        Path policyFile = project.resolve(".protege-mcp/project.yaml");
+        Files.writeString(policyFile, """
+                plugin_version: ">=0.9.0"
+                project_id: catalog-absent-test
+                root_ontology: https://example.org/cat
+                project_root: .
+                workspace:
+                  files: [root.ttl]
+                  ontologies:
+                    - iri: https://example.org/cat
+                      documents: [root.ttl]
+                validation:
+                  required_stages: [structural]
+                  fail_on: error
+                """);
+
+        FilesystemProjectWorkspace ws = new FilesystemProjectWorkspace(policyFile);
+        try (var snap = ws.capture()) {
+            assertEquals(1, snap.closure().size());
+        }
+
+        // An escaping catalog target must still fail closed even when the file does not exist
+        Files.writeString(project.resolve("catalog-v001.xml"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+                  <uri name="https://example.org/escape" uri="../outside-nonexistent.ttl"/>
+                </catalog>
+                """);
+        java.io.IOException escape = assertThrows(java.io.IOException.class, ws::capture);
+        assertTrue(escape.getMessage().contains("escapes project root"), escape::getMessage);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void invalidPolicyDiagnosticsAndUnknownCapabilityScopeAreActionable() throws Exception {
+        Path project = temp.resolve("bad-policy");
+        Files.createDirectories(project.resolve(".protege-mcp"));
+        Path policyFile = project.resolve(".protege-mcp/project.yaml");
+        Files.writeString(policyFile, """
+                plugin_version: ">=0.9.0"
+                project_id: bad-pol
+                root_ontology: https://example.org/bad
+                imports:
+                  catalog: catalog-v001.xml
+                """);
+
+        var service = new io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService(
+                policyFile, new ReasonerFactory(), java.time.Clock.systemUTC());
+        var ex = assertThrows(
+                io.github.hakjuoh.protege_mcp.core.headless.HeadlessExecutionException.class,
+                () -> service.execute("run_project_qc", Map.of(),
+                        io.github.hakjuoh.protege_mcp.core.auth.Capability.valuesSet(),
+                        0, 1_048_576));
+        assertEquals("policy_invalid", ex.code());
+        assertTrue(ex.getMessage().contains("Issues:"), ex::getMessage);
+        assertTrue(ex.details().containsKey("policy_issues"));
+        List<Map<String, Object>> issues = (List<Map<String, Object>>) ex.details().get("policy_issues");
+        assertFalse(issues.isEmpty());
+
+        IllegalArgumentException capErr = assertThrows(IllegalArgumentException.class, () ->
+                io.github.hakjuoh.protege_mcp.core.auth.Capability.fromValue("ontology:write"));
+        assertTrue(capErr.getMessage().contains("unknown capability scope: ontology:write"), capErr::getMessage);
+        assertTrue(capErr.getMessage().contains("ontology:curate"), capErr::getMessage);
+    }
 }

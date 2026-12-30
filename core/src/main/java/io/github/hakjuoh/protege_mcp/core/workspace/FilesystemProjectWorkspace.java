@@ -393,7 +393,16 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                 }
                 URI authorized = resolved;
                 if ("file".equalsIgnoreCase(resolved.getScheme())) {
-                    authorized = catalogFile(resolved, projectRoot,
+                    Path candidate = catalogCandidatePath(resolved, projectRoot,
+                            "catalog mapping target");
+                    if (!Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)
+                            && !Files.isSymbolicLink(candidate)) {
+                        // A catalog may list sibling or build-generated modules not present on disk.
+                        // Skip absent confined entries here; if an ontology actually imports this IRI,
+                        // offline import resolution still surfaces it (or fails closed when fail_on_missing=true).
+                        continue;
+                    }
+                    authorized = requireRegularFile(candidate, projectRoot,
                             "catalog mapping target").toUri();
                 }
                 putMapping(mappings, entry.name(), authorized, "catalog " + catalogPath);
@@ -512,6 +521,29 @@ public final class FilesystemProjectWorkspace implements ProjectWorkspace {
                 }
             }
         }
+    }
+
+    private static Path catalogCandidatePath(URI uri, Path projectRoot, String label)
+            throws IOException {
+        final Path raw;
+        try {
+            raw = Path.of(uri).toAbsolutePath().normalize();
+        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException invalid) {
+            throw new IOException(label + " is not a valid local file URI: " + uri, invalid);
+        }
+        if (projectRoot != null && !raw.startsWith(projectRoot)) {
+            throw new IOException(label + " escapes project root: " + raw);
+        }
+        if (projectRoot != null) {
+            Path ancestor = raw;
+            while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+                ancestor = ancestor.getParent();
+            }
+            if (ancestor != null && !ancestor.toRealPath().startsWith(projectRoot)) {
+                throw new IOException(label + " escapes project root: " + raw);
+            }
+        }
+        return raw;
     }
 
     private static Path catalogFile(URI uri, Path projectRoot, String label) throws IOException {
