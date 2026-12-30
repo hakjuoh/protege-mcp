@@ -5,11 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,47 +28,12 @@ import io.modelcontextprotocol.spec.McpSchema.Role;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 
 /**
- * Method-level tests for {@link Prompts}, the provider that registers every built-in prompt.
- *
- * <p>{@code Prompts} is a pure template/data builder with no OWLAPI, Protégé runtime, Swing, or I/O
- * dependencies, so every test here is deterministic and headless. The provider is exercised the way
- * {@link PromptCatalog#buildAll} drives it — registered into a fresh {@link PromptRegistry}; the
- * private {@code str} helper is exercised via reflection to hit its enumerated edge cases directly,
- * and also transitively through the rendered prompt handlers.
+ * Method-level tests for all built-in prompts exposed through {@link PromptCatalog}.
  */
 class PromptsTest {
 
-    /** Build the provider's specs the way the catalog does: register into a fresh registry. */
     private static List<SyncPromptSpecification> all() {
-        PromptRegistry registry = new PromptRegistry();
-        Prompts.register(registry);
-        return registry.build();
-    }
-
-    // ------------------------------------------------------------------ helpers (reflection)
-
-    /** Invoke the private {@code Prompts.str(Map, String, String)} helper. */
-    private static String invokeStr(Map<String, Object> args, String key, String fallback) {
-        try {
-            Method m = Prompts.class.getDeclaredMethod("str", Map.class, String.class, String.class);
-            m.setAccessible(true);
-            return (String) m.invoke(null, args, key, fallback);
-        } catch (InvocationTargetException e) {
-            throw sneaky(e.getCause());
-        } catch (ReflectiveOperationException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    /** Rethrow a checked/unchecked cause preserving its runtime type for assertThrows. */
-    private static RuntimeException sneaky(Throwable cause) {
-        if (cause instanceof RuntimeException) {
-            return (RuntimeException) cause;
-        }
-        if (cause instanceof Error) {
-            throw (Error) cause;
-        }
-        return new RuntimeException(cause);
+        return PromptCatalog.buildAll();
     }
 
     /** Find the spec whose prompt name equals {@code name}, or fail. */
@@ -645,69 +607,6 @@ class PromptsTest {
         args.put("class", Integer.valueOf(42));
         String text = textOf(render(specNamed("explain_class"), args));
         assertTrue(text.contains("\"42\""), "non-String value should be stringified");
-    }
-
-    // ------------------------------------------------------------------ private str() edge cases
-
-    @Test
-    void strReturnsFallbackWhenArgsNull() {
-        assertEquals("fb", invokeStr(null, "k", "fb"));
-    }
-
-    @Test
-    void strReturnsFallbackWhenKeyAbsent() {
-        assertEquals("fb", invokeStr(new HashMap<>(), "missing", "fb"));
-    }
-
-    @Test
-    void strReturnsFallbackWhenValueNull() {
-        Map<String, Object> args = new HashMap<>();
-        args.put("k", null);
-        assertEquals("fb", invokeStr(args, "k", "fb"));
-    }
-
-    @Test
-    void strReturnsFallbackWhenValueBlankAfterTrim() {
-        Map<String, Object> args = new HashMap<>();
-        args.put("k", "   \t  ");
-        assertEquals("fb", invokeStr(args, "k", "fb"));
-    }
-
-    @Test
-    void strTrimsSurroundingWhitespaceButKeepsInterior() {
-        Map<String, Object> args = new HashMap<>();
-        args.put("k", "  a b  c  ");
-        assertEquals("a b  c", invokeStr(args, "k", "fb"),
-                "only leading/trailing whitespace is trimmed; interior preserved");
-    }
-
-    @Test
-    void strStringifiesNonStringValues() {
-        Map<String, Object> args = new HashMap<>();
-        args.put("i", Integer.valueOf(7));
-        args.put("b", Boolean.TRUE);
-        assertAll(
-                () -> assertEquals("7", invokeStr(args, "i", "fb")),
-                () -> assertEquals("true", invokeStr(args, "b", "fb")));
-    }
-
-    @Test
-    void strReturnsNullWhenFallbackNullAndValueMissing() {
-        assertNull(invokeStr(new HashMap<>(), "k", null),
-                "a null fallback is passed through when the value is absent");
-    }
-
-    @Test
-    void strReturnsEmptyFallbackWhenValueMissing() {
-        assertEquals("", invokeStr(new HashMap<>(), "k", ""),
-                "an empty fallback is returned verbatim");
-    }
-
-    @Test
-    void strReturnsPresentValueOverFallback() {
-        Map<String, Object> args = new HashMap<>();
-        args.put("k", "real");
-        assertEquals("real", invokeStr(args, "k", "fb"));
     }
 
     // ------------------------------------------------------------------ handler independence

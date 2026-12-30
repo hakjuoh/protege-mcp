@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.jobs;
 
 import java.util.Locale;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /** Closed set of asynchronous operations supported by the 0.8 runtime. */
@@ -32,6 +33,7 @@ public enum JobType {
         return JobResultType.valueOf(name());
     }
 
+    @JsonCreator
     public static JobType fromId(String value) {
         if (value != null) {
             String normalized = value.trim().toLowerCase(Locale.ROOT);

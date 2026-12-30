@@ -35,7 +35,7 @@ class ToolContractGuidanceTest {
             assertNotNull(tool.annotations().openWorldHint(),
                     () -> tool.name() + " openWorldHint");
             assertEquals(McpCatalog.get().tool(tool.name()).annotations(), tool.annotations(),
-                    () -> tool.name() + " annotations must come from mcp-catalog.json");
+                    () -> tool.name() + " annotations must come from McpCatalog");
         }
     }
 

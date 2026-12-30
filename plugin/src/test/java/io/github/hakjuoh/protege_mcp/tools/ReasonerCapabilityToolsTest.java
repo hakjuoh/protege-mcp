@@ -49,38 +49,22 @@ class ReasonerCapabilityToolsTest {
     @Test
     void liveSchemasAreTheSharedClosedContracts() {
         ToolRegistry registry = registry();
-        for (String name : io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.NAMES) {
+        var specs = new java.util.ArrayList<io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolSpec>();
+        specs.addAll(io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner.scan(
+                io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi.class,
+                io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews.DynamicPolicy.class));
+        specs.addAll(io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner.scan(
+                io.github.hakjuoh.protege_mcp.contracts.api.MaterializationToolApi.class,
+                io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews.DynamicPolicy.class));
+        for (var expected : specs) {
+            String name = expected.name();
             var spec = registry.build().stream()
                     .filter(item -> name.equals(item.tool().name())).findFirst().orElseThrow();
-            assertEquals(io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.input(name),
-                    spec.tool().inputSchema(), name);
-            assertEquals(io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.output(name),
+            assertEquals(expected.inputSchema(), spec.tool().inputSchema(), name);
+            assertEquals(expected.outputSchema(),
                     io.github.hakjuoh.protege_mcp.catalog.McpCatalog.get()
                             .tool(name).outputSchema(), name);
-            assertEquals(io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.description(name),
-                    spec.tool().description(), name);
-        }
-    }
-
-    @Test
-    void checkedInLiveCatalogMirrorsTheGeneratedReasonerContract() throws Exception {
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
-        try (InputStream in = getClass().getResourceAsStream(
-                "/io/github/hakjuoh/protege_mcp/catalog/mcp-catalog.json")) {
-            assertNotNull(in);
-            var root = json.readTree(in);
-            for (String name : io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.NAMES) {
-                var node = java.util.stream.StreamSupport.stream(
-                                root.path("tools").spliterator(), false)
-                        .filter(candidate -> name.equals(candidate.path("name").asText()))
-                        .findFirst().orElseThrow();
-                assertEquals(
-                        io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.description(name),
-                        node.path("description").asText(), name);
-                assertEquals(json.readTree(json.writeValueAsBytes(
-                        io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas.input(name))),
-                        node.path("input_schema"), name);
-            }
+            assertEquals(expected.description(), spec.tool().description(), name);
         }
     }
 

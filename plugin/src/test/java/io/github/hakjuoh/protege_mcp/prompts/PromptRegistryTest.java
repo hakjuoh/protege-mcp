@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.prompts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
@@ -82,5 +83,22 @@ class PromptRegistryTest {
                 "the handler echoes the prompt description, as PromptSpecs.of wires it");
         assertEquals("rendered:hi", ((TextContent) result.messages().get(0).content()).text(),
                 "the handler renders through the registered template");
+    }
+
+    @Test
+    void duplicatePromptRegistrationIsRejected() {
+        PromptRegistry registry = new PromptRegistry();
+        registry.prompt("dup", "d1", Collections.emptyList(), args -> "t1");
+        IllegalArgumentException err = assertThrows(IllegalArgumentException.class,
+                () -> registry.prompt("dup", "d2", Collections.emptyList(), args -> "t2"));
+        assertTrue(err.getMessage().contains("registered more than once"));
+    }
+
+    @Test
+    void buildCompleteRejectsMissingBuiltInPrompts() {
+        PromptRegistry registry = new PromptRegistry();
+        registry.prompt("audit_ontology", args -> "rendered");
+        IllegalStateException err = assertThrows(IllegalStateException.class, registry::buildComplete);
+        assertTrue(err.getMessage().contains("missing="));
     }
 }

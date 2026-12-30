@@ -25,7 +25,7 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
-import io.github.hakjuoh.protege_mcp.contracts.UiContextToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.schema.RecordSchemaGenerator;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.server.OntologyAccess;
@@ -54,13 +54,13 @@ class UiContextToolsTest {
 
         var specs = ToolCatalog.buildAll(ctx);
         var uiSpec = specs.stream()
-                .filter(s -> UiContextToolSchemas.TOOL_GET_UI_CONTEXT.equals(s.tool().name()))
+                .filter(s -> UiContextTools.TOOL_GET_UI_CONTEXT.equals(s.tool().name()))
                 .findFirst()
                 .orElseThrow();
 
         // 1. Default gateway without an attached OWLWorkspace returns ui_available=false + model summary
         CallToolResult unavail = uiSpec.callHandler().apply(ToolTestExchange.localAdmin(),
-                new CallToolRequest(UiContextToolSchemas.TOOL_GET_UI_CONTEXT, Map.of()));
+                new CallToolRequest(UiContextTools.TOOL_GET_UI_CONTEXT, Map.of()));
         assertFalse(Boolean.TRUE.equals(unavail.isError()));
         Map<String, Object> unavailBody = (Map<String, Object>) unavail.structuredContent();
         assertEquals(false, unavailBody.get("ui_available"));
@@ -161,7 +161,7 @@ class UiContextToolsTest {
         });
 
         CallToolResult snapshot = uiSpec.callHandler().apply(ToolTestExchange.localAdmin(),
-                new CallToolRequest(UiContextToolSchemas.TOOL_GET_UI_CONTEXT, Map.of(
+                new CallToolRequest(UiContextTools.TOOL_GET_UI_CONTEXT, Map.of(
                         "tab_id", "Entities",
                         "include_all_tabs", true,
                         "history_limit", 5)));
@@ -179,12 +179,12 @@ class UiContextToolsTest {
 
         // 3. Invalid history_limit fails closed
         CallToolResult badLimit = uiSpec.callHandler().apply(ToolTestExchange.localAdmin(),
-                new CallToolRequest(UiContextToolSchemas.TOOL_GET_UI_CONTEXT,
+                new CallToolRequest(UiContextTools.TOOL_GET_UI_CONTEXT,
                         Map.of("history_limit", 100)));
         assertTrue(Boolean.TRUE.equals(badLimit.isError()));
 
         CallToolResult negativeLimit = uiSpec.callHandler().apply(ToolTestExchange.localAdmin(),
-                new CallToolRequest(UiContextToolSchemas.TOOL_GET_UI_CONTEXT,
+                new CallToolRequest(UiContextTools.TOOL_GET_UI_CONTEXT,
                         Map.of("history_limit", -1)));
         assertTrue(Boolean.TRUE.equals(negativeLimit.isError()));
 
@@ -334,7 +334,7 @@ class UiContextToolsTest {
 
     private static void validateOutputSchema(Map<String, Object> body) {
         var validator = ToolSchemaValidator.compile(
-                UiContextToolSchemas.output(UiContextToolSchemas.TOOL_GET_UI_CONTEXT));
+                RecordSchemaGenerator.objectSchema(UiContextTools.GetUiContextOutput.class));
         var errors = validator.violations(body);
         assertTrue(errors.isEmpty(), () -> "Output schema violations: " + errors);
     }

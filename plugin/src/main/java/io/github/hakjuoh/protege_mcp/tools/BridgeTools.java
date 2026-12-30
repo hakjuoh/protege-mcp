@@ -30,6 +30,11 @@ import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.api.CrossFrameworkBridgeToolApi;
 import io.github.hakjuoh.protege_mcp.reasoner.TrackingReasonerFactory;
 import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService;
 import io.github.hakjuoh.protege_mcp.core.owl.CrossFrameworkBridgeService.BridgeBuildResult;
@@ -54,30 +59,33 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * Live Protégé adapters for {@code simulate_framework_merge}, {@code preview_bridge_module},
  * and {@code compile_bridge_module}.
  */
-public final class BridgeTools {
+public final class BridgeTools implements CrossFrameworkBridgeToolApi {
 
     private static final long MAX_INPUT_ONTOLOGY_BYTES = 64L * 1024 * 1024;
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
-    private BridgeTools() {
+    private final ToolContext ctx;
+
+    BridgeTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("simulate_framework_merge", (ex, req) -> simulateMerge(ctx, ex, req));
-        tools.tool("preview_bridge_module", (ex, req) -> previewBridge(ctx, ex, req));
-        tools.tool("compile_bridge_module", (ex, req) -> compileBridge(ctx, ex, req));
+        tools.registerAnnotated(new BridgeTools(ctx));
     }
 
-    private static CallToolResult simulateMerge(ToolContext ctx, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
-        List<String> sources = Tools.stringList(args, "sources");
-        List<String> loadedIris = Tools.stringList(args, "loaded_ontologies");
+    @Override
+    public SimulateFrameworkMergeOutput simulateFrameworkMerge(SimulateFrameworkMergeInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        List<String> sources = input.sources() == null ? List.of() : input.sources();
+        List<String> loadedIris = input.loadedOntologies() == null ? List.of() : input.loadedOntologies();
         if (sources.isEmpty() && loadedIris.isEmpty()) {
             throw new ToolArgException("Provide at least one entry in 'sources' or 'loaded_ontologies'.");
         }
-        boolean withReasoner = Tools.optBool(args, "with_reasoner", true);
-        int timeoutMs = Tools.optInt(args, "timeout_ms", 60_000);
-        String policyPath = Tools.optString(args, "policy_path");
+        boolean withReasoner = input.withReasoner() == null || input.withReasoner();
+        int timeoutMs = input.timeoutMs() == null ? 60_000 : input.timeoutMs();
+        String policyPath = input.policyPath();
         if (!sources.isEmpty()) {
             DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
         }
@@ -126,28 +134,33 @@ public final class BridgeTools {
                 CrossFrameworkBridgeService.simulateMerge(
                         captured.activeCopy(), captured.incoming(), tracked, timeoutMs),
                 tracked == null ? null : tracked::cancel);
-        return Tools.ok(result);
+        return JSON.convertValue(result, SimulateFrameworkMergeOutput.class);
     }
 
-    private static CallToolResult previewBridge(ToolContext ctx, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
+    @Override
+    public PreviewBridgeModuleOutput previewBridgeModule(PreviewBridgeModuleInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
         BridgeBuildResult built = buildBridgeIsolated(ctx, exchange, args, false);
-        return Tools.ok(built.response());
+        return JSON.convertValue(built.response(), PreviewBridgeModuleOutput.class);
     }
 
-    private static CallToolResult compileBridge(ToolContext ctx, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
-        if (!Boolean.TRUE.equals(args.get("confirm"))) {
+    @Override
+    public CompileBridgeModuleOutput compileBridgeModule(CompileBridgeModuleInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        if (!Boolean.TRUE.equals(input.confirm())) {
             throw new ToolArgException("confirmation_required",
                     "compile_bridge_module requires confirm=true to write a bridge file.",
                     Map.of("effects_prevented", true), false);
         }
-        String outputArg = Tools.reqString(args, "output");
-        String formatArg = Tools.optString(args, "format");
-        boolean overwrite = Tools.optBool(args, "overwrite", false);
-        boolean loadIntoWorkspace = Tools.optBool(args, "load_into_workspace", false);
+        String outputArg = input.output();
+        if (outputArg == null || outputArg.isBlank()) {
+            throw new ToolArgException("Missing required argument: 'output'.");
+        }
+        String formatArg = input.format();
+        boolean overwrite = Boolean.TRUE.equals(input.overwrite());
+        boolean loadIntoWorkspace = Boolean.TRUE.equals(input.loadIntoWorkspace());
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
         DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_READ);
         DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_WRITE);
 
@@ -239,7 +252,7 @@ public final class BridgeTools {
             out.put("bytes", serialized.bytes());
             out.put("round_trip_class", serialized.roundTripClass());
             out.put("loaded_into_workspace", loaded);
-            return Tools.ok(out);
+            return JSON.convertValue(out, CompileBridgeModuleOutput.class);
         } finally {
             ctx.writeLock().unlock();
         }

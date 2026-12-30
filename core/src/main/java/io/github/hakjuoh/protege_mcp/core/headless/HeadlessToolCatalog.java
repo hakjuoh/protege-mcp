@@ -8,21 +8,42 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
-import io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.CrossFrameworkBridgeToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.FolAlignmentToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.api.AuditToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ChangeSetToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.CompetencyQuestionToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ContextToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.CoverageAuditToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.CrateToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.CrossFrameworkBridgeToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.DiffToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.FolAlignmentToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.MaterializationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.MissingInferenceToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.OntologyLoadToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ProjectPolicyToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReadToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerExplanationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerLifecycleToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerQueryToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReleaseToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.SparqlAuthoringToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.SparqlQueryToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.TemplateToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.TestSuiteAuthoringToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ValidationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.WorkspaceEditToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
-import io.github.hakjuoh.protege_mcp.contracts.MissingInferenceToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.TemplateToolSchemas;
-import io.github.hakjuoh.protege_mcp.contracts.TestSuiteAuthoringToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolSpec;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
 
 /** Public MCP metadata for the deliberately small, project-confined headless subset. */
 public final class HeadlessToolCatalog {
@@ -109,142 +130,230 @@ public final class HeadlessToolCatalog {
                 "Describe the project-confined headless stdio surface, effective capabilities, "
                         + "message bounds, supported tools, and live Prot\u00e9g\u00e9 tools that are unavailable.",
                 objectSchema(Map.of(), List.of()), Set.of()));
-        definitions.add(definition("get_project_policy",
-                "Return and validate the fixed project policy supplied when this stdio server started. "
-                        + "Returns structured schema, semantic, and project-containment findings and writes nothing.",
-                objectSchema(Map.of(
-                        "require_policy", bool("When true, report an error if no policy is loaded (default false).")),
-                        List.of())));
-        definitions.add(reasonerDefinition("get_reasoner_capabilities"));
-        definitions.add(reasonerDefinition("validate_rules"));
-        definitions.add(reasonerDefinition("materialize_inferences"));
-        definitions.add(reasonerDefinition("commit_materialization"));
-        definitions.add(mappingDefinition("list_mappings",
-                "List the canonical project's SSSOM mappings with revision-bound cursor pagination."));
-        definitions.add(mappingDefinition("add_mapping",
-                "Add one SSSOM mapping using an expected mapping revision and explicit confirmation."));
-        definitions.add(mappingDefinition("update_mapping",
-                "Patch cells or clear optional columns on one existing SSSOM mapping under revision CAS and confirmation."));
-        definitions.add(mappingDefinition("remove_mapping",
-                "Remove one SSSOM mapping by stable id using an expected revision and confirmation."));
-        definitions.add(mappingDefinition("update_mapping_set_metadata",
-                "Update SSSOM mapping-set metadata keys and prefix_map entries under revision CAS and confirmation."));
-        definitions.add(mappingDefinition("extract_mappings_from_ontology",
-                "Extract oboInOwl:hasDbXref and skos:*Match annotations from the active ontology into the isolated candidate store."));
-        definitions.add(mappingDefinition("import_sssom",
-                "Validate and atomically replace or merge a project-confined SSSOM 1.0 TSV file."));
-        definitions.add(mappingDefinition("export_sssom",
-                "Atomically export the canonical mapping store with no-clobber and target-digest checks."));
-        definitions.add(mappingDefinition("validate_mappings",
-                "Validate the canonical mapping store and page through deterministic findings."));
-        definitions.add(mappingDefinition("stage_mapping_candidates",
-                "Stage external-matcher SSSOM candidates in an isolated project-confined sidecar without mutating canonical mappings."));
-        definitions.add(mappingDefinition("preview_mapping_triage",
-                "Compute a read-only deterministic 1:1 triage projection and bounded conflict prompts across canonical and staged mappings."));
-        definitions.add(mappingDefinition("commit_mapping_triage",
-                "Atomically promote accepted staged candidates and discard rejected candidates under dual-revision CAS and project locking."));
-        definitions.add(templateDefinition("export_ontology_template"));
-        definitions.add(templateDefinition("inspect_ontology_template"));
-        definitions.add(templateDefinition("preview_ontology_template"));
-        definitions.add(definition("run_project_qc",
-                "Run the complete offline project QC gate against one captured, checksum-verified "
-                        + "workspace snapshot using the bundled headless reasoner.",
-                objectSchema(Map.of(
-                        "limit", integer("Maximum findings per stage (default 25)."),
-                        "graph_mode", Map.of("type", "string",
-                                "enum", List.of("auto", "asserted", "entailed", "both"),
-                                "description", "Graph evaluation mode for CQs and SHACL (default auto)."),
-                        "obfuscate", bool("Strip private ABox IRIs, literal values, and paths from the report."),
-                        "include_quality_smells", bool("Override validation.structural.include_quality_smells to evaluate all 28 deterministic modeling quality smells."),
-                        "parallel", Map.of("type", "integer", "minimum", 1, "maximum", 64,
-                                "description", "Worker concurrency for independent QC stages and validation suites (default 1, bounded to available CPUs, max 16)."),
-                        "report_formats", Map.of("type", "array",
-                                "items", Map.of("type", "string", "enum", List.of("json", "markdown", "junit", "sarif")),
-                                "description", "Optional additional single-run report renderings attached under 'reports' (json, markdown, junit, sarif).")),
-                        List.of())));
-        definitions.add(definition("run_release_gate",
-                "Run the complete offline release gate and build a bounded preview without writing. "
-                        + "Any baseline manifest must resolve inside the fixed project root.",
-                objectSchema(Map.of(
-                        "baseline_manifest", path("Optional project-confined baseline manifest."),
-                        "limit", integer("Maximum findings and report samples (default 50).")),
-                        List.of())));
-        definitions.add(definition("prepare_release",
-                "Build the verified release bundle. Dry-run is the default; a write publishes the whole "
-                        + "project-confined directory failure-atomically after the release gate passes.",
-                objectSchema(Map.of(
-                        "baseline_manifest", path("Optional project-confined baseline manifest."),
-                        "created_at", Map.of("type", "string", "maxLength", 128,
-                                "description", "Optional ISO-8601 UTC release timestamp."),
-                        "dry_run", bool("When true (default), compute the bundle without writing."),
-                        "limit", integer("Maximum findings and report samples (default 50)."),
-                        "output_dir", path("Optional project-relative release directory.")),
-                        List.of())));
-        definitions.add(definition("export_audit_log",
-                "Explicitly merge the redacted owner-only project audit streams into one deterministic, "
-                        + "bounded JSON Lines artifact. Dry-run is the default.",
-                objectSchema(Map.of(
-                        "dry_run", bool("When true (default), report the target without writing."),
-                        "output", path("Optional project-relative output file.")), List.of())));
-        for (String crateTool : List.of(
-                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_INSPECT_CRATE,
-                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_MANAGE_CRATE,
-                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_VALIDATE_CRATE)) {
-            definitions.add(typedDefinition(crateTool,
-                    io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.description(crateTool),
-                    io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.input(crateTool),
-                    io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.output(crateTool),
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ProjectPolicyToolApi.class,
+                        BuiltInTool.GET_PROJECT_POLICY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.GET_REASONER_CAPABILITIES, SchemaViews.Base.class),
+                true, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.VALIDATE_RULES, SchemaViews.Base.class),
+                true, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(MaterializationToolApi.class,
+                        BuiltInTool.MATERIALIZE_INFERENCES, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(MaterializationToolApi.class,
+                        BuiltInTool.COMMIT_MATERIALIZATION, SchemaViews.Base.class),
+                true, true));
+        for (BuiltInTool sssomTool : List.of(
+                BuiltInTool.LIST_MAPPINGS,
+                BuiltInTool.ADD_MAPPING,
+                BuiltInTool.UPDATE_MAPPING,
+                BuiltInTool.REMOVE_MAPPING,
+                BuiltInTool.UPDATE_MAPPING_SET_METADATA,
+                BuiltInTool.EXTRACT_MAPPINGS_FROM_ONTOLOGY,
+                BuiltInTool.IMPORT_SSSOM,
+                BuiltInTool.EXPORT_SSSOM,
+                BuiltInTool.VALIDATE_MAPPINGS,
+                BuiltInTool.STAGE_MAPPING_CANDIDATES,
+                BuiltInTool.PREVIEW_MAPPING_TRIAGE,
+                BuiltInTool.COMMIT_MAPPING_TRIAGE)) {
+            definitions.add(annotatedDefinition(
+                    AnnotatedToolScanner.scanOne(SssomToolApi.class, sssomTool, SchemaViews.Base.class),
                     false, false));
         }
-        for (String parityTool : HeadlessParityToolSchemas.toolNames()) {
-            definitions.add(parityDefinition(parityTool));
+        for (BuiltInTool templateTool : List.of(
+                BuiltInTool.EXPORT_ONTOLOGY_TEMPLATE,
+                BuiltInTool.INSPECT_ONTOLOGY_TEMPLATE,
+                BuiltInTool.PREVIEW_ONTOLOGY_TEMPLATE)) {
+            definitions.add(annotatedDefinition(
+                    AnnotatedToolScanner.scanOne(TemplateToolApi.class, templateTool, SchemaViews.Base.class),
+                    false, false));
         }
-        definitions.add(typedDefinition("analyze_cq_coverage",
-                CoverageAuditToolSchemas.description("analyze_cq_coverage"),
-                CoverageAuditToolSchemas.input("analyze_cq_coverage"),
-                CoverageAuditToolSchemas.output("analyze_cq_coverage"),
-                true, false));
-        definitions.add(typedDefinition("scaffold_abox_fixture",
-                TestSuiteAuthoringToolSchemas.description("scaffold_abox_fixture"),
-                TestSuiteAuthoringToolSchemas.input("scaffold_abox_fixture"),
-                TestSuiteAuthoringToolSchemas.output("scaffold_abox_fixture"),
-                true, true));
-        definitions.add(typedDefinition("add_test_suite",
-                TestSuiteAuthoringToolSchemas.description("add_test_suite"),
-                TestSuiteAuthoringToolSchemas.input("add_test_suite"),
-                TestSuiteAuthoringToolSchemas.output("add_test_suite"),
-                true, true));
-        definitions.add(typedDefinition("add_conflict_suite",
-                TestSuiteAuthoringToolSchemas.description("add_conflict_suite"),
-                TestSuiteAuthoringToolSchemas.input("add_conflict_suite"),
-                TestSuiteAuthoringToolSchemas.output("add_conflict_suite"),
-                true, true));
-        definitions.add(typedDefinition("validate_fol_alignment",
-                FolAlignmentToolSchemas.description("validate_fol_alignment"),
-                FolAlignmentToolSchemas.input("validate_fol_alignment"),
-                FolAlignmentToolSchemas.output("validate_fol_alignment"),
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ProjectPolicyToolApi.class,
+                        BuiltInTool.RUN_PROJECT_QC, SchemaViews.Base.class),
                 false, false));
-        definitions.add(typedDefinition("diagnose_missing_inference",
-                MissingInferenceToolSchemas.description("diagnose_missing_inference"),
-                MissingInferenceToolSchemas.input("diagnose_missing_inference"),
-                MissingInferenceToolSchemas.output("diagnose_missing_inference"),
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReleaseToolApi.class,
+                        BuiltInTool.RUN_RELEASE_GATE, SchemaViews.Base.class),
                 false, false));
-        definitions.add(typedDefinition("simulate_framework_merge",
-                CrossFrameworkBridgeToolSchemas.description("simulate_framework_merge"),
-                CrossFrameworkBridgeToolSchemas.input("simulate_framework_merge"),
-                CrossFrameworkBridgeToolSchemas.output("simulate_framework_merge"),
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReleaseToolApi.class,
+                        BuiltInTool.PREPARE_RELEASE, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(AuditToolApi.class,
+                        BuiltInTool.EXPORT_AUDIT_LOG, SchemaViews.Base.class),
+                false, false));
+        for (BuiltInTool crateTool : List.of(
+                BuiltInTool.INSPECT_CRATE,
+                BuiltInTool.MANAGE_CRATE,
+                BuiltInTool.VALIDATE_CRATE)) {
+            definitions.add(annotatedDefinition(
+                    AnnotatedToolScanner.scanOne(CrateToolApi.class, crateTool, SchemaViews.Base.class),
+                    false, false));
+        }
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReadToolApi.class,
+                        BuiltInTool.SUMMARIZE_ONTOLOGY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ContextToolApi.class,
+                        BuiltInTool.GET_ONTOLOGY_CONTEXT, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReadToolApi.class,
+                        BuiltInTool.SEARCH_ENTITIES, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReadToolApi.class,
+                        BuiltInTool.GET_ENTITY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ContextToolApi.class,
+                        BuiltInTool.GET_ENTITY_CONTEXT, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReadToolApi.class,
+                        BuiltInTool.GET_AXIOMS_FOR_ENTITY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(SparqlAuthoringToolApi.class,
+                        BuiltInTool.SPARQL_SCHEMA, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(SparqlAuthoringToolApi.class,
+                        BuiltInTool.SPARQL_VALIDATE, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(SparqlQueryToolApi.class,
+                        BuiltInTool.SPARQL_QUERY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CompetencyQuestionToolApi.class,
+                        BuiltInTool.LIST_COMPETENCY_QUESTIONS, SchemaViews.Base.class),
                 true, false));
-        definitions.add(typedDefinition("preview_bridge_module",
-                CrossFrameworkBridgeToolSchemas.description("preview_bridge_module"),
-                CrossFrameworkBridgeToolSchemas.input("preview_bridge_module"),
-                CrossFrameworkBridgeToolSchemas.output("preview_bridge_module"),
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CompetencyQuestionToolApi.class,
+                        BuiltInTool.ADD_COMPETENCY_QUESTION, SchemaViews.Base.class),
+                true, true));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CompetencyQuestionToolApi.class,
+                        BuiltInTool.REMOVE_COMPETENCY_QUESTION, SchemaViews.Base.class),
+                true, true));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CompetencyQuestionToolApi.class,
+                        BuiltInTool.RUN_COMPETENCY_QUESTIONS, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerLifecycleToolApi.class,
+                        BuiltInTool.LIST_REASONERS, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerLifecycleToolApi.class,
+                        BuiltInTool.SET_REASONER, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerLifecycleToolApi.class,
+                        BuiltInTool.RUN_REASONER, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerQueryToolApi.class,
+                        BuiltInTool.GET_UNSATISFIABLE_CLASSES, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ReasonerExplanationToolApi.class,
+                        BuiltInTool.GET_EXPLANATIONS, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ValidationToolApi.class,
+                        BuiltInTool.VALIDATE_ONTOLOGY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(DiffToolApi.class,
+                        BuiltInTool.SEMANTIC_DIFF, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(OntologyLoadToolApi.class,
+                        BuiltInTool.LOAD_ONTOLOGY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ChangeSetToolApi.class,
+                        BuiltInTool.PREVIEW_CHANGE_SET, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ChangeSetToolApi.class,
+                        BuiltInTool.COMMIT_CHANGE_SET, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ChangeSetToolApi.class,
+                        BuiltInTool.DISCARD_CHANGE_SET, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ChangeSetToolApi.class,
+                        BuiltInTool.REBASE_CHANGE_SET, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(WorkspaceEditToolApi.class,
+                        BuiltInTool.UNDO_CHANGE, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(WorkspaceEditToolApi.class,
+                        BuiltInTool.REDO_CHANGE, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(WorkspaceEditToolApi.class,
+                        BuiltInTool.SAVE_ONTOLOGY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CoverageAuditToolApi.class,
+                        BuiltInTool.ANALYZE_CQ_COVERAGE, SchemaViews.Base.class),
                 true, false));
-        definitions.add(typedDefinition("compile_bridge_module",
-                CrossFrameworkBridgeToolSchemas.description("compile_bridge_module"),
-                CrossFrameworkBridgeToolSchemas.input("compile_bridge_module"),
-                CrossFrameworkBridgeToolSchemas.output("compile_bridge_module"),
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(TestSuiteAuthoringToolApi.class,
+                        BuiltInTool.SCAFFOLD_ABOX_FIXTURE, SchemaViews.Base.class),
+                true, true));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(TestSuiteAuthoringToolApi.class,
+                        BuiltInTool.ADD_TEST_SUITE, SchemaViews.Base.class),
+                true, true));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(TestSuiteAuthoringToolApi.class,
+                        BuiltInTool.ADD_CONFLICT_SUITE, SchemaViews.Base.class),
+                true, true));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(FolAlignmentToolApi.class,
+                        BuiltInTool.VALIDATE_FOL_ALIGNMENT, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(MissingInferenceToolApi.class,
+                        BuiltInTool.DIAGNOSE_MISSING_INFERENCE, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CrossFrameworkBridgeToolApi.class,
+                        BuiltInTool.SIMULATE_FRAMEWORK_MERGE, SchemaViews.Base.class),
+                true, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CrossFrameworkBridgeToolApi.class,
+                        BuiltInTool.PREVIEW_BRIDGE_MODULE, SchemaViews.Base.class),
+                true, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(CrossFrameworkBridgeToolApi.class,
+                        BuiltInTool.COMPILE_BRIDGE_MODULE, SchemaViews.Base.class),
                 true, true));
         return Collections.unmodifiableList(definitions);
+    }
+
+    private static Definition annotatedDefinition(AnnotatedToolSpec spec,
+            boolean projectRead, boolean projectWrite) {
+        return typedDefinition(spec.name(), spec.description(), spec.inputSchema(),
+                spec.outputSchema(), projectRead, projectWrite);
     }
 
     private static Definition typedDefinition(String name, String description,
@@ -260,61 +369,6 @@ public final class HeadlessToolCatalog {
         }
         return new Definition(name, description, inputSchema, outputSchema,
                 ToolContractSchemas.errorSchema(), Collections.unmodifiableSet(required));
-    }
-
-    private static Definition parityDefinition(String name) {
-        Set<String> required = ToolCapabilityCatalog.required(name);
-        if ("list_competency_questions".equals(name)) {
-            LinkedHashSet<String> headless = new LinkedHashSet<>(required);
-            headless.add(Capability.FILESYSTEM_PROJECT_READ.value());
-            required = Collections.unmodifiableSet(headless);
-        } else if ("add_competency_question".equals(name) || "remove_competency_question".equals(name)) {
-            LinkedHashSet<String> headless = new LinkedHashSet<>(required);
-            headless.add(Capability.FILESYSTEM_PROJECT_READ.value());
-            headless.add(Capability.FILESYSTEM_PROJECT_WRITE.value());
-            required = Collections.unmodifiableSet(headless);
-        }
-        return new Definition(name, HeadlessParityToolSchemas.description(name),
-                HeadlessParityToolSchemas.input(name),
-                HeadlessParityToolSchemas.output(name),
-                ToolContractSchemas.errorSchema(),
-                required);
-    }
-
-    private static Definition definition(String name, String description,
-            Map<String, Object> schema) {
-        return new Definition(name, description, schema, ToolCapabilityCatalog.required(name));
-    }
-
-    private static Definition mappingDefinition(String name, String description) {
-        return new Definition(name, description, SssomToolSchemas.input(name, false),
-                SssomToolSchemas.output(name), ToolContractSchemas.errorSchema(),
-                ToolCapabilityCatalog.required(name));
-    }
-
-    private static Definition templateDefinition(String name) {
-        return new Definition(name, TemplateToolSchemas.description(name),
-                TemplateToolSchemas.input(name, false),
-                TemplateToolSchemas.output(name), ToolContractSchemas.errorSchema(),
-                ToolCapabilityCatalog.required(name));
-    }
-
-    private static Definition reasonerDefinition(String name) {
-        Set<String> required = ToolCapabilityCatalog.required(name);
-        if (Set.of("get_reasoner_capabilities", "validate_rules").contains(name)) {
-            LinkedHashSet<String> headless = new LinkedHashSet<>(required);
-            headless.add(Capability.FILESYSTEM_PROJECT_READ.value());
-            required = Collections.unmodifiableSet(headless);
-        } else if ("commit_materialization".equals(name)) {
-            LinkedHashSet<String> headless = new LinkedHashSet<>(required);
-            headless.add(Capability.FILESYSTEM_PROJECT_READ.value());
-            headless.add(Capability.FILESYSTEM_PROJECT_WRITE.value());
-            required = Collections.unmodifiableSet(headless);
-        }
-        return new Definition(name, ReasonerToolSchemas.description(name),
-                ReasonerToolSchemas.input(name),
-                ReasonerToolSchemas.output(name), ToolContractSchemas.errorSchema(),
-                required);
     }
 
     private static Map<String, Definition> byName() {
@@ -335,20 +389,6 @@ public final class HeadlessToolCatalog {
         if (!required.isEmpty()) schema.put("required", List.copyOf(required));
         schema.put("additionalProperties", false);
         return schema;
-    }
-
-    private static Map<String, Object> integer(String description) {
-        return Map.of("type", "integer", "minimum", 0, "maximum", 1000,
-                "description", description);
-    }
-
-    private static Map<String, Object> bool(String description) {
-        return Map.of("type", "boolean", "description", description);
-    }
-
-    private static Map<String, Object> path(String description) {
-        return Map.of("type", "string", "minLength", 1, "maxLength", 4096,
-                "description", description);
     }
 
     private static Map<String, Object> immutableMap(Map<String, Object> source) {

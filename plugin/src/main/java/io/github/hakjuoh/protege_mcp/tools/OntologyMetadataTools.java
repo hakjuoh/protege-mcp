@@ -6,7 +6,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerExplanationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
@@ -39,7 +46,10 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  */
 public final class OntologyMetadataTools {
 
-    private OntologyMetadataTools() {
+    private final ToolContext ctx;
+
+    OntologyMetadataTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /** Undo this call's AddImport when its document could not be loaded (a pre-existing declaration stays). */
@@ -54,9 +64,92 @@ public final class OntologyMetadataTools {
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("set_ontology_id",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new OntologyMetadataTools(ctx));
+    }
+
+    // ---- Inputs ----
+
+    record SetOntologyIdInput(
+            @JsonProperty("ontology_iri")
+            @Param(required = true, description = "New ontology IRI.")
+            String ontologyIri,
+            @JsonProperty("version_iri")
+            @Param(description = "Optional version IRI.")
+            String versionIri,
+            @JsonProperty("update_entity_iris")
+            @Param(description = "Also rename entities whose IRIs start with the old ontology IRI base (default false).")
+            Boolean updateEntityIris,
+            @JsonProperty("update_imports")
+            @Param(description = "Also update owl:imports declarations in other loaded ontologies pointing to the old ontology/version IRI (default false).")
+            Boolean updateImports,
+            @Param(enumValues = {"active", "imports_closure", "loaded"},
+                    description = "When update_entity_iris=true, which ontologies to scan for entity renames: active (default), imports_closure, or loaded.")
+            String scope,
+            @Param(description = "Dry-run: report the ontology ID change, entity renames, and import updates without applying anything (default false).")
+            Boolean preview) {
+    }
+
+    record AddImportInput(
+            @Param(required = true, description = "Imported ontology IRI.")
+            String iri,
+            @Param(description = "Optional path/URL/IRI of the import's document to load now so the import resolves (keeps active ontology unchanged).")
+            String document,
+            @JsonProperty("connection_timeout_ms")
+            @Param(description = "Document connection timeout when 'document' is given (default 15000).")
+            Integer connectionTimeoutMs,
+            @Param(enumValues = {"deny", "allow"},
+                    description = "Optional request-level network control for loading 'document'.")
+            String network) {
+    }
+
+    record SetPrefixInput(
+            @Param(required = true, description = "Prefix name, with or without a trailing ':' (e.g. 'ex' or 'ex:'); use ':' for the default namespace.")
+            String prefix,
+            @Param(required = true, description = "Namespace IRI the prefix expands to.")
+            String namespace) {
+    }
+
+    record RemovePrefixInput(
+            @Param(required = true, description = "Prefix name to remove, with or without a trailing ':' (e.g. 'ex' or 'ex:'); use ':' for the default namespace.")
+            String prefix) {
+    }
+
+    record RemoveImportInput(
+            @Param(required = true, description = "Imported ontology IRI to remove.")
+            String iri) {
+    }
+
+    record OntologyAnnotationInput(
+            @Param(description = "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).")
+            String property,
+            @Param(description = "Literal text value (omit if value_iri is given).")
+            String value,
+            @JsonProperty("value_iri")
+            @Param(description = "IRI-valued annotation: an entity name/IRI or absolute IRI.")
+            String valueIri,
+            @Param(description = "Optional language tag for a literal value, e.g. 'en'.")
+            String lang,
+            @Param(description = "Optional datatype IRI/name for a typed literal value.")
+            String datatype,
+            @Param(description = "Optional nested annotations on this annotation.")
+            List<ReasonerExplanationToolApi.AxiomAnnotationInput> annotations) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.SET_ONTOLOGY_ID,
+            title = "Set Ontology Id",
+            description = "Set the active ontology's IRI and (optionally) version IRI. Optionally "
+                    + "cascade the base IRI change to entities whose IRIs share the old ontology "
+                    + "IRI prefix (update_entity_iris=true) and/or update owl:imports "
+                    + "declarations in other loaded ontologies (update_imports=true). Pass "
+                    + "preview=true for a read-only dry-run.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult setOntologyId(SetOntologyIdInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String ontologyIri = Tools.reqString(a, "ontology_iri");
                     String versionIri = Tools.optString(a, "version_iri");
                     boolean updateEntityIris = Tools.optBool(a, "update_entity_iris", false);
@@ -71,10 +164,22 @@ public final class OntologyMetadataTools {
                     return WriteTools.write(ctx, ex, "set ontology id " + ontologyIri, mm ->
                             executeSetOntologyId(mm, ontologyIri, versionIri, updateEntityIris,
                                     updateImports, scope, false));
-                });
-        tools.tool("add_import",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.ADD_IMPORT,
+            title = "Add Import",
+            description = "Add an owl:imports declaration to the active ontology. The result's "
+                    + "'resolved' flag reports whether the document actually loaded into the "
+                    + "workspace. Pass 'document' (a path/URL/IRI) to resolve the import NOW by "
+                    + "loading that document without changing your active edit target.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult addImport(AddImportInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String iri = Tools.reqString(a, "iri");
                     String configuredDocument = Tools.optString(a, "document");
                     // Validate strictly even without 'document' (nothing is fetched then): an
@@ -136,10 +241,21 @@ public final class OntologyMetadataTools {
                                 + "keep_active=true, or add a catalog mapping for the IRI.");
                     }
                     return json.result();
-                });
-        tools.tool("set_prefix",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.SET_PREFIX,
+            title = "Set Prefix",
+            description = "Register or update a prefix in the active ontology's prefix map, so "
+                    + "CURIEs render and parse and the document serializes with the prefix. Not "
+                    + "on the undo stack.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult setPrefix(SetPrefixInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String prefix = Tools.reqString(a, "prefix");
                     String namespace = Tools.reqString(a, "namespace");
                     CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "set prefix " + prefix);
@@ -180,10 +296,21 @@ public final class OntologyMetadataTools {
                                         fmt.asPrefixOWLOntologyFormat().getPrefixName2PrefixMap()))
                                 .result();
                     });
-                });
-        tools.tool("remove_prefix",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.REMOVE_PREFIX,
+            title = "Remove Prefix",
+            description = "Remove a prefix binding from the active ontology's prefix map. "
+                    + "Axioms are unaffected because IRIs are stored in full; not on the undo "
+                    + "stack.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult removePrefix(RemovePrefixInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String prefix = Tools.reqString(a, "prefix");
                     CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, "remove prefix " + prefix);
                     if (denied != null) {
@@ -228,10 +355,19 @@ public final class OntologyMetadataTools {
                                         + "Re-add with set_prefix to restore.")
                                 .result();
                     });
-                });
-        tools.tool("remove_import",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.REMOVE_IMPORT,
+            title = "Remove Import",
+            description = "Remove an owl:imports declaration from the active ontology.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult removeImport(RemoveImportInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String iri = Tools.reqString(a, "iri");
                     return WriteTools.write(ctx, ex, "remove import " + iri, mm -> {
                         OWLOntology ont = mm.getActiveOntology();
@@ -243,10 +379,21 @@ public final class OntologyMetadataTools {
                         mm.applyChange(new RemoveImport(ont, decl));
                         return Tools.json().put("removed", true).put("iri", iri).result();
                     });
-                });
-        tools.tool("add_ontology_annotation",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.ADD_ONTOLOGY_ANNOTATION,
+            title = "Add Ontology Annotation",
+            description = "Add an ontology-level annotation (e.g. dcterms:title, "
+                    + "owl:versionInfo). The value is a literal (optionally typed with 'datatype' "
+                    + "or tagged with 'lang') or, with 'value_iri', an IRI.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult addOntologyAnnotation(OntologyAnnotationInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     return WriteTools.write(ctx, ex, "add ontology annotation", mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
@@ -269,10 +416,20 @@ public final class OntologyMetadataTools {
                                 .put("already_present", alreadyPresent)
                                 .result();
                     });
-                });
-        tools.tool("remove_ontology_annotation",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.REMOVE_ONTOLOGY_ANNOTATION,
+            title = "Remove Ontology Annotation",
+            description = "Remove an ontology-level annotation (same arguments as "
+                    + "add_ontology_annotation).",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult removeOntologyAnnotation(OntologyAnnotationInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     return WriteTools.write(ctx, ex, "remove ontology annotation", mm -> {
                         OWLOntology ont = mm.getActiveOntology();
                         OWLDataFactory df = mm.getOWLDataFactory();
@@ -289,7 +446,6 @@ public final class OntologyMetadataTools {
                                 .put("annotation", Tools.annotationJson(mm, annotation))
                                 .result();
                     });
-                });
     }
 
     /**

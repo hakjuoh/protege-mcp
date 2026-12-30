@@ -10,6 +10,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.OneOfModes;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.external.ExternalProviderGateway;
 import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 import io.github.hakjuoh.protege_mcp.external.ProviderInspectRequest;
@@ -26,26 +37,51 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 /** Public project-governed external term search and inspection tools. */
 public final class ExternalTermTools {
 
-    private ExternalTermTools() {
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+    private static final String IDENTIFIER_PATTERN = "^[A-Za-z][A-Za-z0-9_.-]{0,63}$";
+    private static final String LANGUAGE_PATTERN = "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$";
+    private static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:.+$";
+    private static final String HTTPS_URL_PATTERN = "^[Hh][Tt][Tt][Pp][Ss]://.+$";
+    private static final String DIGEST_PATTERN = "^sha256:[0-9a-f]{64}$";
+
+    private final ToolContext context;
+
+    ExternalTermTools(ToolContext context) {
+        this.context = context;
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
-        tools.tool("search_external_terms",
-                (exchange, request) -> search(context, exchange, request));
-        tools.tool("inspect_external_term",
-                (exchange, request) -> inspect(context, exchange, request));
+        tools.registerAnnotated(new ExternalTermTools(context));
     }
 
-    static CallToolResult search(ToolContext context, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
-        String cursor = Tools.optString(args, "cursor");
+    @McpTool(
+            tool = BuiltInTool.SEARCH_EXTERNAL_TERMS,
+            title = "Search External Terms",
+            description = "Search one project-enabled external terminology provider. Call "
+                    + "get_project_policy first. If the requested provider is absent and the saved "
+                    + "project coordinates plus owner binding are known, call write_project_policy "
+                    + "once with patch.external_terms.providers, then get_project_policy once "
+                    + "before retrying this search. Each provider row uses id (not provider_id), "
+                    + "profile, enabled, origin_alias, and credential_id when profile=ontoportal; "
+                    + "the providers array is replaced as a whole, so preserve existing rows. "
+                    + "BioPortal and AgroPortal use ontoportal; EMBL-EBI OLS uses ols4. Results "
+                    + "are bounded evidence only and never cause automatic reuse or ontology "
+                    + "mutation. Continue with the opaque next_cursor without resubmitting search "
+                    + "fields.",
+            readOnly = true,
+            idempotent = true,
+            openWorld = true)
+    public SearchExternalTermsOutput searchExternalTerms(SearchExternalTermsInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
+        String cursor = input.cursor();
         ProviderSearchRequest initial = null;
         if (cursor == null) {
-            String providerId = identifier(Tools.reqString(args, "provider_id"), "provider_id");
+            String providerId = identifier(requireNonBlank(input.providerId(), "provider_id"), "provider_id");
             ProviderPolicy provider = resolveProvider(context, exchange, args, providerId);
             List<String> ontologies = normalizeIdentifiers(
-                    Tools.stringList(args, "ontologies"), "ontology");
+                    input.ontologies() == null ? List.of() : input.ontologies(), "ontology");
             if (ontologies.isEmpty() && !provider.ontologies().isEmpty()) {
                 if (provider.ontologies().size() > 16) {
                     throw new ToolArgException("provider_ontology_filter_required",
@@ -53,13 +89,12 @@ public final class ExternalTermTools {
                 }
                 ontologies = provider.ontologies();
             }
-            String language = Tools.optString(args, "language");
+            String language = input.language();
             if (language == null) {
                 language = provider.languages().isEmpty() ? "en" : provider.languages().get(0);
             }
-            int limit = args.containsKey("limit")
-                    ? Tools.optInt(args, "limit", provider.maxResults()) : provider.maxResults();
-            initial = request(providerId, Tools.reqString(args, "query"), ontologies,
+            int limit = input.limit() != null ? input.limit() : provider.maxResults();
+            initial = request(providerId, requireNonBlank(input.query(), "query"), ontologies,
                     language, limit);
             authorizeRequest(provider, initial);
         } else if (hasAny(args, "provider_id", "query", "ontologies", "language", "limit")) {
@@ -72,54 +107,267 @@ public final class ExternalTermTools {
                     scope(context, exchange), initial, cursor,
                     providerId -> resolveProvider(context, exchange, args, providerId)
                             .invocation(context, exchange, args));
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("provider_id", outcome.providerId());
-            result.put("profile", outcome.profile());
-            result.put("items", outcome.page().items().stream()
-                    .map(item -> item.toJson()).toList());
-            result.put("total", outcome.page().total());
-            result.put("returned", outcome.page().items().size());
-            result.put("fetched_at", outcome.page().fetchedAt().toString());
-            result.put("retries", outcome.page().retries());
-            result.put("cache_hit", outcome.cacheHit());
-            if (outcome.nextCursor() != null) {
-                result.put("next_cursor", outcome.nextCursor());
-                result.put("cursor_expires_in_seconds", 300);
-            }
-            return Tools.ok(result);
+            List<ProviderResultOutput> items = outcome.page().items().stream()
+                    .map(item -> JSON.convertValue(item.toJson(), ProviderResultOutput.class))
+                    .toList();
+            return new SearchExternalTermsOutput(
+                    outcome.providerId(),
+                    outcome.profile(),
+                    items,
+                    outcome.page().total(),
+                    items.size(),
+                    outcome.page().fetchedAt().toString(),
+                    outcome.page().retries(),
+                    outcome.cacheHit(),
+                    outcome.nextCursor(),
+                    outcome.nextCursor() != null ? 300 : null);
         } catch (ProviderFailure failure) {
             throw providerFailure(failure);
         }
     }
 
-    static CallToolResult inspect(ToolContext context, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
-        String providerId = identifier(Tools.reqString(args, "provider_id"), "provider_id");
+    @McpTool(
+            tool = BuiltInTool.INSPECT_EXTERNAL_TERM,
+            title = "Inspect External Term",
+            description = "Fetch bounded direct evidence for one external term returned by "
+                    + "search_external_terms from a project-enabled provider. Preserve the exact "
+                    + "provider_id, ontology id, and IRI from the search result; do not infer or "
+                    + "normalize them. Set fresh=true to bypass both cache reads and writes. The "
+                    + "current project policy, owner endpoint binding, credentials, and network "
+                    + "authority are rechecked before use.",
+            readOnly = true,
+            idempotent = true,
+            openWorld = true)
+    public InspectExternalTermOutput inspectExternalTerm(InspectExternalTermInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
+        String providerId = identifier(requireNonBlank(input.providerId(), "provider_id"), "provider_id");
         ProviderPolicy provider = resolveProvider(context, exchange, args, providerId);
         ProviderInspectRequest inspection;
         try {
-            String language = Tools.optString(args, "language");
+            String language = input.language();
             if (language == null && !provider.languages().isEmpty()) {
                 language = provider.languages().get(0);
             }
             inspection = new ProviderInspectRequest(providerId,
-                    Tools.reqString(args, "ontology"), Tools.reqString(args, "iri"),
+                    requireNonBlank(input.ontology(), "ontology"),
+                    requireNonBlank(input.iri(), "iri"),
                     language);
         } catch (IllegalArgumentException invalid) {
             throw new ToolArgException("provider_request_invalid", invalid.getMessage(), false);
         }
         authorizeRequest(provider, inspection);
-        boolean fresh = Tools.optBool(args, "fresh", false);
+        boolean fresh = Boolean.TRUE.equals(input.fresh());
         try {
             ExternalProviderGateway.InspectOutcome outcome = context.externalProviders().inspect(
                     inspection, requested -> resolveProvider(context, exchange, args, requested)
                             .invocation(context, exchange, args, fresh));
-            return Tools.ok(Map.of("result", outcome.result().toJson(),
-                    "cache_hit", outcome.cacheHit()));
+            return new InspectExternalTermOutput(
+                    JSON.convertValue(outcome.result().toJson(), ProviderResultOutput.class),
+                    outcome.cacheHit());
         } catch (ProviderFailure failure) {
             throw providerFailure(failure);
         }
+    }
+
+    private static String requireNonBlank(String value, String field) {
+        if (value == null || value.isBlank()) {
+            throw new ToolArgException("Missing required argument: '" + field + "'.");
+        }
+        return value;
+    }
+
+    @OneOfModes({
+            @OneOfModes.Mode(required = {"provider_id", "query"}, forbidden = {"cursor"}),
+            @OneOfModes.Mode(required = {"cursor"},
+                    forbidden = {"provider_id", "query", "ontologies", "language", "limit"})
+    })
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SearchExternalTermsInput(
+            @JsonProperty("provider_id")
+            @Param(pattern = IDENTIFIER_PATTERN,
+                    description = "Exact enabled external_terms.providers[].id from project policy. This tool input "
+                            + "is named provider_id, but the policy row field is id (not provider_id). If the "
+                            + "provider is absent, call get_project_policy, then write_project_policy once with "
+                            + "a patch containing the complete replacement providers array; do not infer "
+                            + "endpoints, credentials, or provider configuration from local files.")
+            String providerId,
+
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Optional explicit project policy path. Normally omit it so project policy is "
+                            + "discovered from the active ontology.")
+            String policyPath,
+
+            @Param(enumValues = {"deny", "allow"},
+                    description = "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.")
+            String network,
+
+            @Param(minLength = 1, maxLength = 512,
+                    description = "Literal search text to send to the declared provider; never substitute a locally inferred term.")
+            String query,
+
+            @Param(maxItems = 16,
+                    description = "Optional provider ontology IDs. Omit to use the provider's configured scope.")
+            @Items(pattern = IDENTIFIER_PATTERN)
+            List<String> ontologies,
+
+            @Param(maxLength = 64, pattern = LANGUAGE_PATTERN,
+                    description = "Optional BCP 47 language preference supported by the provider.")
+            String language,
+
+            @Param(min = 1, max = 100,
+                    description = "Maximum results requested from this provider call (1-100).")
+            Integer limit,
+
+            @Param(minLength = 1, maxLength = 512,
+                    description = "Opaque next_cursor from an earlier result. When present, send cursor alone; "
+                            + "do not repeat provider_id, query, ontologies, language, or limit.")
+            String cursor) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record InspectExternalTermInput(
+            @JsonProperty("provider_id")
+            @Param(required = true, pattern = IDENTIFIER_PATTERN,
+                    description = "Exact enabled external_terms.providers[].id from project policy. This tool input "
+                            + "is named provider_id, but the policy row field is id (not provider_id). If the "
+                            + "provider is absent, call get_project_policy, then write_project_policy once with "
+                            + "a patch containing the complete replacement providers array; do not infer "
+                            + "endpoints, credentials, or provider configuration from local files.")
+            String providerId,
+
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Optional explicit project policy path. Normally omit it so project policy is "
+                            + "discovered from the active ontology.")
+            String policyPath,
+
+            @Param(enumValues = {"deny", "allow"},
+                    description = "Per-call network override: 'allow' permits outbound provider requests when policy allows, 'deny' forces offline/cache-only.")
+            String network,
+
+            @Param(required = true, pattern = IDENTIFIER_PATTERN,
+                    description = "Target ontology identifier within the selected external provider.")
+            String ontology,
+
+            @Param(required = true, minLength = 3, maxLength = 4096, pattern = ABSOLUTE_IRI_PATTERN,
+                    description = "Absolute IRI of the external term to inspect.")
+            String iri,
+
+            @Param(maxLength = 64, pattern = LANGUAGE_PATTERN,
+                    description = "Optional BCP 47 language preference for term labels and definitions.")
+            String language,
+
+            @Param(description = "When true, bypass the local cache and fetch a fresh record from the provider (default false).")
+            Boolean fresh) {
+    }
+
+    @OneOfModes({
+            @OneOfModes.Mode(required = {"next_cursor", "cursor_expires_in_seconds"}),
+            @OneOfModes.Mode(forbidden = {"next_cursor", "cursor_expires_in_seconds"})
+    })
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SearchExternalTermsOutput(
+            @JsonProperty("provider_id")
+            @Param(required = true, pattern = IDENTIFIER_PATTERN, description = "Provider identifier that served the query.")
+            String providerId,
+            @Param(required = true, pattern = IDENTIFIER_PATTERN, description = "Provider protocol profile (e.g. ols4, ontoportal).")
+            String profile,
+            @Param(required = true, maxItems = 100, description = "Bounded page of external terminology matches.")
+            List<ProviderResultOutput> items,
+            @Param(required = true, min = 0, max = Integer.MAX_VALUE, description = "Total matching results reported by the provider.")
+            long total,
+            @Param(required = true, min = 0, max = 100, description = "Number of items returned in this page.")
+            int returned,
+            @JsonProperty("fetched_at")
+            @Param(required = true, minLength = 10, maxLength = 128, description = "ISO-8601 UTC timestamp when the page was fetched.")
+            String fetchedAt,
+            @Param(required = true, min = 0, max = 2, description = "Number of transient retries performed.")
+            int retries,
+            @JsonProperty("cache_hit")
+            @Param(required = true, description = "True when served from the local cache.")
+            boolean cacheHit,
+            @JsonProperty("next_cursor")
+            @Param(minLength = 1, maxLength = 512, description = "Opaque cursor for fetching the next page.")
+            String nextCursor,
+            @JsonProperty("cursor_expires_in_seconds")
+            @Param(min = 1, max = 300, description = "Remaining lifetime of next_cursor in seconds.")
+            Integer cursorExpiresInSeconds) {
+    }
+
+    public record InspectExternalTermOutput(
+            @Param(required = true, description = "Direct external term evidence record.")
+            ProviderResultOutput result,
+            @JsonProperty("cache_hit")
+            @Param(required = true, description = "True when served from the local cache.")
+            boolean cacheHit) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ProviderResultOutput(
+            @JsonProperty("provider_id")
+            @Param(required = true, pattern = IDENTIFIER_PATTERN, description = "Provider identifier.")
+            String providerId,
+            @Param(required = true, pattern = IDENTIFIER_PATTERN, description = "Provider protocol profile.")
+            String profile,
+            @JsonProperty("source_ontology")
+            @Param(required = true, pattern = IDENTIFIER_PATTERN, description = "Source ontology identifier within the provider.")
+            String sourceOntology,
+            @JsonProperty("source_ontology_iri")
+            @Param(minLength = 3, maxLength = 4096, pattern = ABSOLUTE_IRI_PATTERN, description = "Source ontology IRI, if reported.")
+            String sourceOntologyIri,
+            @JsonProperty("entity_iri")
+            @Param(required = true, minLength = 3, maxLength = 4096, pattern = ABSOLUTE_IRI_PATTERN, description = "Absolute IRI of the external term.")
+            String entityIri,
+            @JsonProperty("entity_type")
+            @Param(required = true, pattern = IDENTIFIER_PATTERN, description = "OWL entity type reported by the provider.")
+            String entityType,
+            @Param(required = true, minItems = 1, maxItems = 16, description = "Localized preferred labels.")
+            List<LocalizedTextOutput> labels,
+            @Param(required = true, maxItems = 512, description = "Localized synonyms.")
+            List<LocalizedTextOutput> synonyms,
+            @Param(required = true, maxItems = 16, description = "Textual definitions or descriptions.")
+            @Items(minLength = 1, maxLength = 8192)
+            List<String> descriptions,
+            @Param(minLength = 1, maxLength = 4096, description = "License IRI or name, if reported.")
+            String license,
+            @Param(minLength = 1, maxLength = 4096, description = "Provenance attribution, if reported.")
+            String provenance,
+            @JsonProperty("match_explanation")
+            @Param(required = true, minLength = 1, maxLength = 1024, description = "Explanation of how the result matched the query.")
+            String matchExplanation,
+            @Param(required = true, minNumber = 0.0, maxNumber = 1.0, description = "Normalized match score (0.0-1.0).")
+            double score,
+            @JsonProperty("provider_version")
+            @Param(minLength = 1, maxLength = 512, description = "Provider version string, if reported.")
+            String providerVersion,
+            @JsonProperty("provider_timestamp")
+            @Param(required = true, minLength = 10, maxLength = 128, description = "Timestamp when the provider produced the record.")
+            String providerTimestamp,
+            @JsonProperty("source_url")
+            @Param(required = true, minLength = 9, maxLength = 16_384, pattern = HTTPS_URL_PATTERN, description = "HTTPS URL of the upstream provider record.")
+            String sourceUrl,
+            @Param(required = true, min = 0, max = ProviderResult.MAX_RESULT_RETRIES, description = "Retry count for this lookup.")
+            int retries,
+            @Param(required = true, description = "True if the upstream term is marked deprecated/obsolete.")
+            boolean deprecated,
+            @JsonProperty("replaced_by")
+            @Param(minLength = 3, maxLength = 4096, pattern = ABSOLUTE_IRI_PATTERN, description = "Replacement term IRI if deprecated.")
+            String replacedBy,
+            @JsonProperty("term_fingerprint")
+            @Param(required = true, pattern = DIGEST_PATTERN, description = "SHA-256 fingerprint of the term identity.")
+            String termFingerprint,
+            @JsonProperty("result_fingerprint")
+            @Param(required = true, pattern = DIGEST_PATTERN, description = "SHA-256 fingerprint of the full result record.")
+            String resultFingerprint) {
+    }
+
+    public record LocalizedTextOutput(
+            @Param(required = true, minLength = 1, maxLength = 4096, description = "Localized lexical string.")
+            String value,
+            @Param(required = true, maxLength = 64, pattern = LANGUAGE_PATTERN, description = "BCP 47 language tag.")
+            String language) {
     }
 
     private static ProviderSearchRequest request(String providerId, String query,

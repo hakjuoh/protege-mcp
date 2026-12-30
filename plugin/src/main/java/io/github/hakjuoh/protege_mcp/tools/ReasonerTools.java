@@ -36,11 +36,9 @@ public final class ReasonerTools {
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        ReasonerLifecycleTools.registerRunReasoner(tools, ctx);
-        ReasonerQueryTools.registerClassificationQueries(tools, ctx);
+        ReasonerLifecycleTools.register(tools, ctx);
+        ReasonerQueryTools.register(tools, ctx);
         ReasonerExplanationTools.register(tools, ctx);
-        ReasonerQueryTools.registerExecuteDlQuery(tools, ctx);
-        ReasonerLifecycleTools.registerReasonerManagement(tools, ctx);
     }
 
     static OWLReasoner requireReasoner(OWLModelManager mm) {

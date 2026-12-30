@@ -380,8 +380,10 @@ class GeneralRoCrateLifecycleTest {
 
         // U1: manage_crate input schema stays compact (< 15 KB, down from ~65 KB)
         String manageInputJson = io.github.hakjuoh.protege_mcp.contracts.ContractJson.mapper()
-                .writeValueAsString(io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.input(
-                        io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_MANAGE_CRATE));
+                .writeValueAsString(io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner
+                        .scanOne(io.github.hakjuoh.protege_mcp.contracts.api.CrateToolApi.class,
+                                io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool.MANAGE_CRATE)
+                        .inputSchema());
         assertTrue(manageInputJson.length() < 15_000,
                 "manage_crate input schema should stay compact (<15KB), was " + manageInputJson.length());
     }
@@ -394,11 +396,15 @@ class GeneralRoCrateLifecycleTest {
         }
         int tested = 0;
         var inspectValidator = io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator.compile(
-                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.output(
-                        io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_INSPECT_CRATE));
+                io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner
+                        .scanOne(io.github.hakjuoh.protege_mcp.contracts.api.CrateToolApi.class,
+                                io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool.INSPECT_CRATE)
+                        .outputSchema());
         var validateValidator = io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator.compile(
-                io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.output(
-                        io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas.TOOL_VALIDATE_CRATE));
+                io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner
+                        .scanOne(io.github.hakjuoh.protege_mcp.contracts.api.CrateToolApi.class,
+                                io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool.VALIDATE_CRATE)
+                        .outputSchema());
         try (var walk = Files.walk(corpusRoot)) {
             List<Path> manifests = walk
                     .filter(p -> p.getFileName().toString().endsWith(".ro-crate-metadata.json"))

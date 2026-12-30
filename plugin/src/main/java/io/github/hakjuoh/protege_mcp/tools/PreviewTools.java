@@ -25,21 +25,6 @@ public final class PreviewTools {
     private PreviewTools() {
     }
 
-    public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("preview_changes",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    List<Map<String, Object>> operations = Tools.objList(a, "operations");
-                    if (operations.isEmpty()) {
-                        return Tools.error("Provide at least one operation in 'operations' "
-                                + "(each: axiom_type + operands, optional op=add|remove).");
-                    }
-                    boolean strict = Tools.optBool(a, "strict", false);
-                    String defaultOnt = Tools.optString(a, "ontology");
-                    return ctx.access().compute(mm -> preview(mm, operations, strict, defaultOnt));
-                });
-    }
-
     static io.modelcontextprotocol.spec.McpSchema.CallToolResult preview(OWLModelManager mm,
             List<Map<String, Object>> operations, boolean strict, String defaultOnt) {
         OWLOntology active = mm.getActiveOntology();

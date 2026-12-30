@@ -60,6 +60,31 @@ class OutputSchemaAndSuggestionTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void compactProfileStripsOutputDescriptionsWhilePreservingTypedFieldsAndLiteralDescriptionProperty() {
+        Map<String, Object> describedOutput = Map.of(
+                "type", "object",
+                "properties", Map.of(
+                        "ok", Map.of("type", "boolean", "description", "Operation status."),
+                        "description", Map.of("type", "string", "description", "Entity description text.")),
+                "required", List.of("ok"),
+                "additionalProperties", false);
+        Tool tool = Tool.builder("sample_tool", Map.of("type", "object"))
+                .description("Sample tool")
+                .outputSchema(describedOutput)
+                .build();
+
+        Tool compact = OutputSchemaProfile.COMPACT.project(tool);
+        Map<String, Object> props = (Map<String, Object>) compact.outputSchema().get("properties");
+        assertNotNull(props);
+        assertTrue(props.containsKey("ok"));
+        assertTrue(props.containsKey("description"),
+                "a JSON property literally named 'description' must be preserved");
+        assertFalse(((Map<String, Object>) props.get("ok")).containsKey("description"));
+        assertFalse(((Map<String, Object>) props.get("description")).containsKey("description"));
+    }
+
+    @Test
     void toolNameSuggesterRanksCloseMatchesAndFormatsMessage() {
         List<Tool> tools = List.of(
                 Tool.builder("get_ontology_context", Map.of("type", "object"))

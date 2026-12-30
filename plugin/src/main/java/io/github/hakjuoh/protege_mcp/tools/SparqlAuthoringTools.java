@@ -52,6 +52,7 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.SparqlAuthoringToolApi;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -64,9 +65,12 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * signature (a typo / wrong-vocabulary detector). Both reuse {@link SparqlTools}'s snapshot and prefix
  * machinery so they describe and validate exactly what {@code sparql_query} would run.
  */
-public final class SparqlAuthoringTools {
+public final class SparqlAuthoringTools implements SparqlAuthoringToolApi {
 
-    private SparqlAuthoringTools() {
+    private final ToolContext ctx;
+
+    SparqlAuthoringTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     static final String RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -78,29 +82,34 @@ public final class SparqlAuthoringTools {
     private static final int MEMBER_CAP = 10;
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("sparql_schema",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String keyword = Tools.optString(a, "keyword");
-                    int limit = Tools.optPositiveInt(a, "limit", 100);
-                    boolean includeImports = Tools.optBool(a, "include_imports", true);
-                    boolean includeIndividuals = Tools.optBool(a, "include_individuals", true);
-                    boolean includeExamples = Tools.optBool(a, "include_examples", true);
-                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
-                    final int cap = limit;
-                    return ctx.access().compute(mm ->
-                            schema(mm, keyword, cap, includeImports, includeIndividuals, includeExamples),
-                            timeout);
-                });
-        tools.tool("sparql_validate",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String query = Tools.reqString(a, "query");
-                    boolean dryRun = Tools.optBool(a, "dry_run", false);
-                    int sampleLimit = Tools.optPositiveInt(a, "sample_limit", 5);
-                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
-                    return validate(ctx, query, dryRun, sampleLimit, timeout);
-                });
+        tools.registerAnnotated(new SparqlAuthoringTools(ctx));
+    }
+
+    @Override
+    public SparqlSchemaOutput sparqlSchema(SparqlSchemaInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        String keyword = Tools.optString(a, "keyword");
+        int limit = Tools.optPositiveInt(a, "limit", 100);
+        boolean includeImports = Tools.optBool(a, "include_imports", true);
+        boolean includeIndividuals = Tools.optBool(a, "include_individuals", true);
+        boolean includeExamples = Tools.optBool(a, "include_examples", true);
+        int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
+        final int cap = limit;
+        CallToolResult result = ctx.access().compute(mm ->
+                schema(mm, keyword, cap, includeImports, includeIndividuals, includeExamples),
+                timeout);
+        return Tools.unwrap(result, SparqlSchemaOutput.class);
+    }
+
+    @Override
+    public SparqlValidateOutput sparqlValidate(SparqlValidateInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        String query = Tools.reqString(a, "query");
+        boolean dryRun = Tools.optBool(a, "dry_run", false);
+        int sampleLimit = Tools.optPositiveInt(a, "sample_limit", 5);
+        int timeout = Tools.optPositiveInt(a, "timeout_ms", 120_000);
+        return Tools.unwrap(validate(ctx, query, dryRun, sampleLimit, timeout),
+                SparqlValidateOutput.class);
     }
 
     // ================================================================ sparql_schema

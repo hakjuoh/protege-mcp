@@ -22,8 +22,8 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
-import io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.crate.SessionQcCache;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 import io.github.hakjuoh.protege_mcp.ontology_snapshot.OntologySnapshot;
@@ -65,7 +65,7 @@ class CrateToolsTest {
                 "bind_ontology_vocabulary", true,
                 "project_abox", Map.of("class_iri", ONTOLOGY_IRI + "#Sample"),
                 "write", false);
-        Map<String, Object> preview = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE, manageArgs));
+        Map<String, Object> preview = structured(call(ctx, BuiltInTool.MANAGE_CRATE.wireName(), manageArgs));
         assertEquals(true, preview.get("valid"), () -> preview.toString());
         assertEquals(false, preview.get("wrote"));
         assertEquals(1, preview.get("projected_entity_count"));
@@ -76,20 +76,20 @@ class CrateToolsTest {
         writeArgs.put("write", true);
         writeArgs.put("archive_path", "dist/workflow.bagit.zip");
         writeArgs.put("archive_format", "bagit-zip");
-        Map<String, Object> written = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE, writeArgs));
+        Map<String, Object> written = structured(call(ctx, BuiltInTool.MANAGE_CRATE.wireName(), writeArgs));
         assertEquals(true, written.get("wrote"), () -> written.toString());
         assertTrue(Files.isRegularFile(temp.resolve("ro-crate-metadata.json")));
         assertTrue(Files.isRegularFile(temp.resolve("ro-crate-preview.html")));
         assertTrue(Files.isRegularFile(temp.resolve("dist/workflow.bagit.zip")));
 
         // Inspect directory and BagIt archive
-        Map<String, Object> inspected = structured(call(ctx, CrateToolSchemas.TOOL_INSPECT_CRATE,
+        Map<String, Object> inspected = structured(call(ctx, BuiltInTool.INSPECT_CRATE.wireName(),
                 Map.of("crate_path", temp.toString(), "include_graph", true)));
         assertEquals(true, inspected.get("found"));
         assertEquals("directory", inspected.get("source_type"));
         assertEquals(List.of("workflow.cwl"), inspected.get("main_entities"));
 
-        Map<String, Object> zipInspected = structured(call(ctx, CrateToolSchemas.TOOL_INSPECT_CRATE,
+        Map<String, Object> zipInspected = structured(call(ctx, BuiltInTool.INSPECT_CRATE.wireName(),
                 Map.of("crate_path", temp.resolve("dist/workflow.bagit.zip").toString())));
         assertEquals(true, zipInspected.get("found"));
         assertEquals("bagit_zip", zipInspected.get("source_type"));
@@ -102,7 +102,7 @@ class CrateToolsTest {
                   sh:targetClass schema:Dataset ;
                   sh:property [ sh:path schema:name ; sh:minCount 1 ] .
                 """;
-        Map<String, Object> validated = structured(call(ctx, CrateToolSchemas.TOOL_VALIDATE_CRATE,
+        Map<String, Object> validated = structured(call(ctx, BuiltInTool.VALIDATE_CRATE.wireName(),
                 Map.of("crate_path", temp.toString(),
                         "check_ontology_terms", true,
                         "shacl_shapes", shacl)));
@@ -118,7 +118,7 @@ class CrateToolsTest {
                 policyPath, temp.resolve("ontology.ttl"), null, null, true);
 
         // No QC yet -> auto pauses write
-        Map<String, Object> paused = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+        Map<String, Object> paused = structured(call(ctx, BuiltInTool.MANAGE_CRATE.wireName(),
                 Map.of("policy_path", policyPath.toString(),
                         "ontology_overlay", Map.of("qc_mode", "auto"),
                         "write", true)));
@@ -136,7 +136,7 @@ class CrateToolsTest {
                 new SessionQcCache.CachedQcRecord(qc, semanticFp, closureFp, loaded.digest(),
                         Instant.now()));
 
-        Map<String, Object> verified = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+        Map<String, Object> verified = structured(call(ctx, BuiltInTool.MANAGE_CRATE.wireName(),
                 Map.of("policy_path", policyPath.toString(),
                         "ontology_overlay", Map.of("qc_mode", "auto"),
                         "write", true)));
@@ -151,7 +151,7 @@ class CrateToolsTest {
         OWLDataFactory df = active.getOWLOntologyManager().getOWLDataFactory();
         active.getOWLOntologyManager().addAxiom(active, df.getOWLDeclarationAxiom(
                 df.getOWLClass(IRI.create(ONTOLOGY_IRI + "#AddedClass"))));
-        Map<String, Object> stale = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+        Map<String, Object> stale = structured(call(ctx, BuiltInTool.MANAGE_CRATE.wireName(),
                 Map.of("policy_path", policyPath.toString(),
                         "ontology_overlay", Map.of("qc_mode", "auto"),
                         "write", true)));
@@ -168,7 +168,7 @@ class CrateToolsTest {
         ToolContext ctx = ctx(temp);
 
         String authored = "Curated RO-Crate description for the example project.";
-        Map<String, Object> out = structured(call(ctx, CrateToolSchemas.TOOL_MANAGE_CRATE,
+        Map<String, Object> out = structured(call(ctx, BuiltInTool.MANAGE_CRATE.wireName(),
                 Map.of("policy_path", policy.toString(),
                         "ontology_overlay", Map.of(
                                 "qc_mode", "skip",

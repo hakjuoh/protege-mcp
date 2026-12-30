@@ -43,7 +43,14 @@ import org.semanticweb.owlapi.model.SWRLVariable;
 import org.semanticweb.owlapi.vocab.OWL2Datatype;
 import org.semanticweb.owlapi.vocab.OWLRDFVocabulary;
 
-import io.github.hakjuoh.protege_mcp.contracts.RuleAuthoringToolSchemas;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.owl.SwrlRuleBuilder;
 import io.github.hakjuoh.protege_mcp.core.owl.SwrlRuleTextParser;
 import io.github.hakjuoh.protege_mcp.core.owl.SwrlVocabulary;
@@ -71,7 +78,10 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  */
 public final class RuleTools {
 
-    private RuleTools() {
+    private final ToolContext ctx;
+
+    RuleTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /** Default scheme-valid URN namespace for {@code ?name} variables when omitted. */
@@ -79,53 +89,670 @@ public final class RuleTools {
     private static final ReasonerCapabilityRegistry REASONER_PROFILES = new ReasonerCapabilityRegistry();
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("list_rules",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    boolean includeImports = Tools.optBool(a, "include_imports", false);
-                    String kind = Tools.optString(a, "kind");
-                    return ctx.access().compute(mm -> listRules(mm, includeImports, kind));
-                });
-        tools.tool("add_rule",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String ruleText = Tools.optString(a, "rule");
-                    List<Map<String, Object>> head = Tools.objList(a, "head");
-                    if (ruleText == null && head.isEmpty()) {
-                        throw ToolArgException.prevented(
-                                "A SWRL rule needs either 'rule' text or at least one head atom (body may be empty).");
-                    }
-                    if (Tools.optBool(a, "dry_run", false)) {
-                        return dryRunAddRule(ctx, a);
-                    }
-                    SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
-                    return WriteTools.write(ctx, ex, "add SWRL rule",
-                            mm -> addRule(mm, a, swrlApiParsed));
-                });
-        tools.tool(RuleAuthoringToolSchemas.TOOL_UPDATE_RULE,
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    if (Tools.optBool(a, "dry_run", false)) {
-                        return dryRunUpdateRule(ctx, a);
-                    }
-                    SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
-                    return WriteTools.write(ctx, ex, "update SWRL rule",
-                            mm -> updateRule(mm, a, swrlApiParsed));
-                });
-        tools.tool("remove_rule",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String ruleText = Tools.optString(a, "rule");
-                    List<Map<String, Object>> body = Tools.objList(a, "body");
-                    List<Map<String, Object>> head = Tools.objList(a, "head");
-                    Integer index = a.containsKey("index") ? Tools.optInt(a, "index", -1) : null;
-                    String label = Tools.optString(a, "label");
-                    if (ruleText == null && body.isEmpty() && head.isEmpty() && index == null && label == null) {
-                        return Tools.error("Identify the rule to remove: pass 'index' and/or 'label', "
-                                + "'rule' text, or the structured 'body'/'head' of the rule.");
-                    }
-                    return WriteTools.write(ctx, ex, "remove SWRL rule", mm -> removeRule(mm, a));
-                });
+        tools.registerAnnotated(new RuleTools(ctx));
+    }
+
+    @McpTool(
+            tool = BuiltInTool.LIST_RULES,
+            title = "List Rules",
+            description = "List the SWRL rules and SQWRL queries (swrl:Imp axioms) in the active "
+                    + "ontology as structured body/head atoms plus rule metadata (name, comment, "
+                    + "enabled, is_sqwrl_query, annotations) and a text rendering. Variable "
+                    + "arguments are emitted as ?<absolute IRI> so a listed rule round-trips "
+                    + "through add_rule unchanged. Set include_imports=true to include rules from "
+                    + "the imports closure, or filter with kind='swrl'|'sqwrl'. Read-only.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public CallToolResult listRules(ListRulesInput input) {
+        boolean includeImports = Boolean.TRUE.equals(input.includeImports());
+        String kind = input.kind();
+        return ctx.access().compute(mm -> listRules(mm, includeImports, kind));
+    }
+
+    @McpTool(
+            tool = BuiltInTool.ADD_RULE,
+            title = "Add Rule",
+            description = "Add a SWRL rule (swrl:Imp) to the active ontology from either SWRL text "
+                    + "syntax ('rule', e.g. \"Person(?x) ^ hasAge(?x, ?a) ^ "
+                    + "swrlb:greaterThanOrEqual(?a, 18) -> Adult(?x)\") or structured body and head "
+                    + "atoms. Each structured atom is {type, ...}: type=class {predicate, arg1}; "
+                    + "object_property {predicate, arg1, arg2}; data_property {predicate, arg1, "
+                    + "arg2|value[+lang|datatype]}; data_range {predicate|range, "
+                    + "arg1|value[+lang|datatype]}; same_as/different_from {arg1, arg2}; builtin "
+                    + "{builtin, args[]}. An argument starting with '?' is a variable (?name -> "
+                    + "variable_namespace+name, ?<IRI> -> that IRI); otherwise an i-argument is an "
+                    + "individual and a d-argument is a literal. Optional 'annotations' attach "
+                    + "rule-level rdfs:label/comment/etc. Pass strict=true to reject unrecognized "
+                    + "IRIs instead of minting new entities; when strict=false, any newly minted "
+                    + "entities are declared and returned in 'new_entities'.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult addRule(AddRuleInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        String ruleText = Tools.optString(a, "rule");
+        List<Map<String, Object>> head = Tools.objList(a, "head");
+        if (ruleText == null && head.isEmpty()) {
+            throw ToolArgException.prevented(
+                    "A SWRL rule needs either 'rule' text or at least one head atom (body may be empty).");
+        }
+        if (Boolean.TRUE.equals(input.dryRun())) {
+            return dryRunAddRule(ctx, a);
+        }
+        SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
+        return WriteTools.write(ctx, ToolRegistry.currentExchange(), "add SWRL rule",
+                mm -> addRule(mm, a, swrlApiParsed));
+    }
+
+    @McpTool(
+            tool = BuiltInTool.UPDATE_RULE,
+            title = "Update Rule",
+            description = "Atomically update an existing SWRL rule's body/head and/or metadata "
+                    + "(rdfs:label via 'name', rdfs:comment via 'comment', swrla:isRuleEnabled "
+                    + "via 'enabled', or full 'annotations') in a single undoable transaction. "
+                    + "Identify the target rule by 'index', 'label', or 'match_rule'. Omit 'rule' "
+                    + "and 'body'/'head' to update only metadata (such as toggling "
+                    + "enabled=true/false). Pass dry_run=true to validate syntax, strict entity "
+                    + "resolution, DL-safety, and (when SWRLTab is installed) preview the isolated "
+                    + "inference diff without mutating the active ontology.",
+            readOnly = false,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public UpdateRuleOutput updateRule(UpdateRuleInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        CallToolResult result;
+        if (Boolean.TRUE.equals(input.dryRun())) {
+            result = dryRunUpdateRule(ctx, a);
+        } else {
+            SWRLRule swrlApiParsed = maybeParseViaSwrlApi(ctx, a);
+            result = WriteTools.write(ctx, ToolRegistry.currentExchange(), "update SWRL rule",
+                    mm -> updateRule(mm, a, swrlApiParsed));
+        }
+        return Tools.unwrap(result, UpdateRuleOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.REMOVE_RULE,
+            title = "Remove Rule",
+            description = "Remove a SWRL rule from the active ontology. Identify it by 'index' "
+                    + "(into the same rendering-sorted order list_rules returns), by 'label' (its "
+                    + "rdfs:label), by both (intersected: removes the indexed rule only if its "
+                    + "rdfs:label matches), by SWRL text syntax ('rule'), or by passing the same "
+                    + "structured 'body'/'head'/'annotations' as add_rule to remove that exact "
+                    + "rule. Returns an error when no rule matches, when index and label disagree, "
+                    + "or when label matches multiple rules without all=true.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult removeRule(RemoveRuleInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        String ruleText = Tools.optString(a, "rule");
+        List<Map<String, Object>> body = Tools.objList(a, "body");
+        List<Map<String, Object>> head = Tools.objList(a, "head");
+        Integer index = input.index();
+        String label = Tools.optString(a, "label");
+        if (ruleText == null && body.isEmpty() && head.isEmpty() && index == null && label == null) {
+            return Tools.error("Identify the rule to remove: pass 'index' and/or 'label', "
+                    + "'rule' text, or the structured 'body'/'head' of the rule.");
+        }
+        return WriteTools.write(ctx, ToolRegistry.currentExchange(), "remove SWRL rule",
+                mm -> removeRule(mm, a));
+    }
+
+    // ---- Typed Input & Output Records ----
+
+    public record ListRulesInput(
+            @JsonProperty("include_imports")
+            @Param(description = "Include rules from imported ontologies too (default false).")
+            Boolean includeImports,
+
+            @Param(enumValues = {"all", "swrl", "sqwrl"},
+                    description = "Filter by 'all' (default), 'swrl' (rules only), or 'sqwrl' "
+                            + "(SQWRL queries only). Returned 'index' values remain in the full list_rules order.")
+            String kind) {
+    }
+
+    public record StructuredAtomInput(
+            @Param(required = true, minLength = 1, maxLength = 64,
+                    description = "class | object_property | data_property | data_range | same_as | different_from | builtin")
+            String type,
+
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Predicate IRI, CURIE, label/name, or Manchester expression.")
+            String predicate,
+
+            @JsonProperty("predicate_iri")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Full IRI of the predicate (preferred when present).")
+            String predicateIri,
+
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Alias for predicate on data_range atoms (e.g. \"xsd:integer[>= 18]\").")
+            String range,
+
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "First argument (?variable or individual/literal).")
+            String arg1,
+
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Second argument (?variable, individual, or literal).")
+            String arg2,
+
+            @Param(minLength = 0, maxLength = 16_384,
+                    description = "Literal value for data_property/data_range atoms.")
+            String value,
+
+            @Param(minLength = 1, maxLength = 64,
+                    description = "Optional language tag for literal value.")
+            String lang,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Optional datatype IRI/CURIE for literal value.")
+            String datatype,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Built-in IRI or CURIE (e.g. swrlb:greaterThan, temporal:before).")
+            String builtin,
+
+            @Param(maxItems = 64,
+                    description = "Ordered built-in d-arguments (?variables, plain literals, or {value, datatype|lang}).")
+            @Items(description = "A ?variable, plain literal string, or {value, datatype|lang} object.")
+            List<Object> args) {
+    }
+
+    public record RuleAnnotationInput(
+            @Param(required = true, minLength = 1, maxLength = 1024,
+                    description = "Annotation property IRI, CURIE, or label.")
+            String property,
+
+            @Param(minLength = 0, maxLength = 32_768,
+                    description = "Literal value of the annotation.")
+            String value,
+
+            @JsonProperty("value_iri")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "IRI value of the annotation (alternative to value).")
+            String valueIri,
+
+            @Param(nullable = true, minLength = 0, maxLength = 64,
+                    description = "Optional BCP-47 language tag for literal annotation values.")
+            String lang,
+
+            @Param(nullable = true, minLength = 1, maxLength = 1024,
+                    description = "Optional datatype IRI/CURIE for literal annotation values.")
+            String datatype) {
+    }
+
+    public record AddRuleInput(
+            @Param(description = "SWRL rule in text syntax, e.g. \"Person(?x) ^ hasAge(?x, ?a) -> Adult(?x)\". Alternative to structured 'body'/'head'.")
+            String rule,
+
+            @Param(description = "Body atoms (the rule's premise; may be empty).")
+            List<StructuredAtomInput> body,
+
+            @Param(description = "Head atoms (the rule's conclusion; at least one).")
+            List<StructuredAtomInput> head,
+
+            @JsonProperty("variable_namespace")
+            @Param(description = "Namespace for ?name variables (default urn:swrl:var#). ?<absolute IRI> ignores this.")
+            String variableNamespace,
+
+            @Param(description = "Optional rule-level annotations (rdfs:label, dcterms:description, ...).")
+            List<RuleAnnotationInput> annotations,
+
+            @Param(description = "If true, fail instead of minting a brand-new entity from an unrecognized absolute IRI / display name in any rule atom (guards against typo'd references). Default false.")
+            Boolean strict,
+
+            @Param(description = "Optional rule name stored as rdfs:label (convenience alternative to annotations).")
+            String name,
+
+            @Param(description = "Optional rule description stored as rdfs:comment (convenience alternative to annotations).")
+            String comment,
+
+            @Param(description = "Optional SWRLTab swrla:isRuleEnabled flag (true/false).")
+            Boolean enabled,
+
+            @JsonProperty("dry_run")
+            @Param(description = "When true, validate syntax, strict entity resolution, DL-safety, and (when SWRLTab is installed) preview isolated Drools firing delta without mutating the active ontology (default false).")
+            Boolean dryRun,
+
+            @JsonProperty("execute_preview")
+            @Param(description = "When dry_run=true and SWRLTab is installed, run isolated Drools evaluation to verify built-ins and preview inferred axiom delta (default true).")
+            Boolean executePreview,
+
+            @JsonProperty("include_imports")
+            @Param(description = "Include imported ontologies during dry_run execution preview (default true).")
+            Boolean includeImports,
+
+            @Param(description = "Maximum preview axioms to return when dry_run=true (default 50).")
+            Integer limit,
+
+            @JsonProperty("timeout_ms")
+            @Param(description = "Execution timeout in milliseconds for dry_run preview (default 120000).")
+            Integer timeoutMs,
+
+            @JsonProperty("use_swrlapi_parser")
+            @Param(description = "Parse 'rule' text through SWRLTab's official SWRLParser (auto-enabled when 'rule' contains SQWRL collection operator '°').")
+            Boolean useSwrlapiParser,
+
+            @JsonProperty("owl2rl_mode")
+            @Param(enumValues = {"default", "all", "none", "tables", "rules"},
+                    description = "OWL 2 RL rule engine mode for dry_run execution preview (default 'default').")
+            String owl2rlMode,
+
+            @JsonProperty("owl2rl_tables")
+            @Param(description = "OWL 2 RL rule tables when owl2rl_mode='tables' (RuleTable4..RuleTable9).")
+            @Items(minLength = 1, maxLength = 32)
+            List<String> owl2rlTables,
+
+            @JsonProperty("owl2rl_rules")
+            @Param(description = "OWL 2 RL rule names when owl2rl_mode='rules'.")
+            @Items(minLength = 1, maxLength = 64)
+            List<String> owl2rlRules,
+
+            @JsonProperty("external_builtins_dir")
+            @Param(description = "Optional local directory containing custom external SWRL built-in JAR libraries.")
+            String externalBuiltinsDir) {
+    }
+
+    public record UpdateRuleInput(
+            @Param(min = 0, max = 100_000,
+                    description = "Target rule index from list_rules (without include_imports).")
+            Integer index,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Target rule rdfs:label to match. Combine with 'index' to verify both match.")
+            String label,
+
+            @JsonProperty("match_rule")
+            @Param(minLength = 1, maxLength = 32_768,
+                    description = "Exact existing SWRL rule text syntax to identify the target rule.")
+            String matchRule,
+
+            @Param(minLength = 1, maxLength = 32_768,
+                    description = "Replacement SWRL rule in text syntax (alternative to structured 'body'/'head'). "
+                            + "Omit along with 'body'/'head' to keep the existing atoms and update metadata only.")
+            String rule,
+
+            @Param(maxItems = 256,
+                    description = "Replacement structured body atoms.")
+            List<StructuredAtomInput> body,
+
+            @Param(maxItems = 256,
+                    description = "Replacement structured head atoms.")
+            List<StructuredAtomInput> head,
+
+            @JsonProperty("variable_namespace")
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Namespace for ?name variables when replacing atoms (default urn:swrl:var#).")
+            String variableNamespace,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "New rule name stored as rdfs:label (replaces any existing rdfs:label on the rule).")
+            String name,
+
+            @Param(minLength = 0, maxLength = 16_384,
+                    description = "New rule comment stored as rdfs:comment (replaces any existing rdfs:comment on the rule).")
+            String comment,
+
+            @Param(description = "Set SWRLTab's swrla:isRuleEnabled flag (true/false) on the updated rule.")
+            Boolean enabled,
+
+            @Param(maxItems = 128,
+                    description = "Replacement rule-level annotations.")
+            List<RuleAnnotationInput> annotations,
+
+            @Param(description = "When true, reject unrecognized IRIs or ambiguous display names instead of minting new entities (default false).")
+            Boolean strict,
+
+            @JsonProperty("dry_run")
+            @Param(description = "When true, do not mutate the active ontology; validate the updated rule and "
+                    + "optionally preview its isolated inference delta via SWRLTab (default false).")
+            Boolean dryRun,
+
+            @JsonProperty("execute_preview")
+            @Param(description = "When dry_run=true and SWRLTab is installed, run isolated Drools evaluation to "
+                    + "verify built-ins and preview the inference diff (default true).")
+            Boolean executePreview,
+
+            @JsonProperty("include_imports")
+            @Param(description = "Include imported ontologies when running dry_run execution preview (default true).")
+            Boolean includeImports,
+
+            @Param(min = 1, max = 1000,
+                    description = "Maximum preview axioms to return when dry_run=true (default 50).")
+            Integer limit,
+
+            @JsonProperty("timeout_ms")
+            @Param(min = 100, max = 300_000,
+                    description = "Execution timeout in milliseconds for dry_run preview (default 120000).")
+            Integer timeoutMs,
+
+            @JsonProperty("use_swrlapi_parser")
+            @Param(description = "Parse 'rule' text through SWRLTab's official SWRLParser (auto-enabled when 'rule' contains SQWRL collection operator '°').")
+            Boolean useSwrlapiParser,
+
+            @JsonProperty("owl2rl_mode")
+            @Param(enumValues = {"default", "all", "none", "tables", "rules"},
+                    description = "OWL 2 RL rule engine mode for dry_run execution preview (default 'default').")
+            String owl2rlMode,
+
+            @JsonProperty("owl2rl_tables")
+            @Param(maxItems = 16,
+                    description = "OWL 2 RL rule tables when owl2rl_mode='tables' (RuleTable4..RuleTable9).")
+            @Items(minLength = 1, maxLength = 32,
+                    description = "OWL 2 RL rule tables when owl2rl_mode='tables' (RuleTable4..RuleTable9).")
+            List<String> owl2rlTables,
+
+            @JsonProperty("owl2rl_rules")
+            @Param(maxItems = 128,
+                    description = "OWL 2 RL rule names when owl2rl_mode='rules'.")
+            @Items(minLength = 1, maxLength = 64,
+                    description = "OWL 2 RL rule names when owl2rl_mode='rules'.")
+            List<String> owl2rlRules,
+
+            @JsonProperty("external_builtins_dir")
+            @Param(minLength = 1, maxLength = 2048,
+                    description = "Optional local directory containing custom external SWRL built-in JAR libraries.")
+            String externalBuiltinsDir) {
+    }
+
+    public record RemoveRuleInput(
+            @Param(description = "SWRL rule in text syntax matching the exact rule to remove (alternative to structured 'body'/'head' or 'index'/'label').")
+            String rule,
+
+            @JsonProperty("variable_namespace")
+            @Param(description = "Namespace for ?name variables (default urn:swrl:var#). ?<absolute IRI> ignores this.")
+            String variableNamespace,
+
+            @Param(description = "Optional rule-level annotations (rdfs:label, dcterms:description, ...).")
+            List<RuleAnnotationInput> annotations,
+
+            @Param(description = "Body atoms of the exact rule to remove (with 'head').")
+            List<StructuredAtomInput> body,
+
+            @Param(description = "Head atoms of the exact rule to remove (with 'body').")
+            List<StructuredAtomInput> head,
+
+            @Param(description = "0-based index into the active ontology's rules in the same rendering-sorted order list_rules returns (call list_rules without include_imports).")
+            Integer index,
+
+            @Param(description = "Match rules whose rdfs:label equals this. When combined with 'index', guards that the indexed rule carries this label.")
+            String label,
+
+            @Param(description = "When removing by 'label' alone and multiple rules share that label, set true to remove all matching rules (default false).")
+            Boolean all) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record BuiltinLiteralArgOutput(
+            @Param(required = true, minLength = 0, maxLength = 32_768,
+                    description = "Lexical value of the built-in literal argument.")
+            String value,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Datatype IRI of the literal argument.")
+            String datatype,
+
+            @Param(minLength = 1, maxLength = 64,
+                    description = "BCP-47 language tag of the literal argument.")
+            String lang) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RuleAtomOutput(
+            @Param(required = true, minLength = 1, maxLength = 64,
+                    description = "Structured SWRL atom kind.")
+            String type,
+
+            @Param(minLength = 0, maxLength = 8192,
+                    description = "Rendered predicate label or expression.")
+            String predicate,
+
+            @JsonProperty("predicate_iri")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Absolute predicate IRI when named.")
+            String predicateIri,
+
+            @Param(minLength = 0, maxLength = 8192,
+                    description = "First atom argument rendering.")
+            String arg1,
+
+            @Param(minLength = 0, maxLength = 8192,
+                    description = "Second atom argument rendering.")
+            String arg2,
+
+            @Param(minLength = 0, maxLength = 32_768,
+                    description = "Literal value for data_property or data_range atoms.")
+            String value,
+
+            @Param(minLength = 1, maxLength = 64,
+                    description = "Language tag for literal values.")
+            String lang,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Datatype IRI for literal values.")
+            String datatype,
+
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "SWRL built-in IRI.")
+            String builtin,
+
+            @Param(maxItems = 64,
+                    description = "Ordered built-in arguments.")
+            @Items(anyOf = {String.class, BuiltinLiteralArgOutput.class}, minLength = 0, maxLength = 32_768)
+            List<Object> args,
+
+            @Param(minLength = 0, maxLength = 16_384,
+                    description = "Text rendering of this SWRL atom.")
+            String rendering) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RuleAnnotationOutput(
+            @Param(required = true, minLength = 0, maxLength = 1024,
+                    description = "Rendered annotation property display name.")
+            String property,
+
+            @JsonProperty("property_iri")
+            @Param(required = true, minLength = 1, maxLength = 4096,
+                    description = "Absolute IRI of the annotation property.")
+            String propertyIri,
+
+            @Param(minLength = 0, maxLength = 32_768,
+                    description = "Literal value of the annotation.")
+            String value,
+
+            @JsonProperty("value_iri")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "IRI value of the annotation.")
+            String valueIri,
+
+            @Param(minLength = 1, maxLength = 64,
+                    description = "BCP-47 language tag of the annotation literal.")
+            String lang,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Datatype IRI of the annotation literal.")
+            String datatype) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RuleOutput(
+            @Param(min = 0, max = 1_000_000,
+                    description = "Deterministic rule index when listed from the active ontology.")
+            Integer index,
+
+            @Param(required = true, maxItems = 512,
+                    description = "Structured body atoms of the SWRL rule.")
+            List<RuleAtomOutput> body,
+
+            @Param(required = true, maxItems = 512,
+                    description = "Structured head atoms of the SWRL rule.")
+            List<RuleAtomOutput> head,
+
+            @Param(required = true, maxItems = 512,
+                    description = "Distinct SWRL variable IRIs used in the rule.")
+            @Items(minLength = 1, maxLength = 4096)
+            List<String> variables,
+
+            @Param(minLength = 0, maxLength = 4096,
+                    description = "Rule name from rdfs:label when present.")
+            String name,
+
+            @Param(minLength = 0, maxLength = 32_768,
+                    description = "Rule comment from rdfs:comment when present.")
+            String comment,
+
+            @Param(required = true,
+                    description = "SWRLTab swrla:isRuleEnabled status (defaults to true).")
+            boolean enabled,
+
+            @JsonProperty("is_sqwrl_query")
+            @Param(description = "True when the rule uses SQWRL query built-ins.")
+            Boolean isSqwrlQuery,
+
+            @Param(maxItems = 256,
+                    description = "Full list of OWL annotations attached to the rule axiom.")
+            List<RuleAnnotationOutput> annotations,
+
+            @Param(required = true, minLength = 0, maxLength = 65_536,
+                    description = "Canonical SWRL text rendering of the rule.")
+            String rendering) {
+    }
+
+    public record RuleEntityOutput(
+            @Param(required = true, minLength = 1, maxLength = 4096,
+                    description = "Absolute IRI of the newly minted entity.")
+            String iri,
+
+            @Param(required = true, minLength = 0, maxLength = 4096,
+                    description = "Display name of the newly minted entity.")
+            String display,
+
+            @Param(required = true, minLength = 1, maxLength = 128,
+                    description = "OWL entity type of the newly minted entity.")
+            String type) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RuleExecutionPreviewOutput(
+            @JsonProperty("bridge_available")
+            @Param(required = true, description = "True when the SWRLTab plugin bridge is available.")
+            boolean bridgeAvailable,
+
+            @Param(description = "Plugin bridge execution provenance.")
+            PluginBridgeTools.BridgeExecutionOutput bridge,
+
+            @Param(required = true, description = "True when isolated Drools evaluation ran.")
+            boolean executed,
+
+            @JsonProperty("engine_valid")
+            @Param(description = "True when the SWRL engine accepted and evaluated the candidate rule.")
+            Boolean engineValid,
+
+            @JsonProperty("engine_error")
+            @Param(nullable = true, minLength = 0, maxLength = 8192,
+                    description = "Engine validation or execution error message when engine_valid=false.")
+            String engineError,
+
+            @JsonProperty("total_inferred_count")
+            @Param(min = 0, max = 1_000_000,
+                    description = "Total inferred axioms produced by the candidate snapshot.")
+            Integer totalInferredCount,
+
+            @JsonProperty("draft_delta_count")
+            @Param(min = 0, max = 1_000_000,
+                    description = "Additional inferred axioms attributable to the candidate rule.")
+            Integer draftDeltaCount,
+
+            @JsonProperty("injected_axiom_count")
+            @Param(min = 0, max = 1_000_000,
+                    description = "Count of newly injected axioms from rule firing.")
+            Integer injectedAxiomCount,
+
+            @JsonProperty("imported_rule_count")
+            @Param(min = 0, max = 1_000_000,
+                    description = "Number of SWRL rules imported into the isolated engine.")
+            Integer importedRuleCount,
+
+            @JsonProperty("owl2rl_enabled_rule_count")
+            @Param(min = 0, max = 10_000,
+                    description = "Count of enabled OWL 2 RL rules during preview.")
+            Integer owl2rlEnabledRuleCount,
+
+            @JsonProperty("owl2rl_total_rule_count")
+            @Param(min = 0, max = 10_000,
+                    description = "Total OWL 2 RL rules exposed by the engine.")
+            Integer owl2rlTotalRuleCount,
+
+            @JsonProperty("returned_count")
+            @Param(min = 0, max = 1_000,
+                    description = "Number of delta axioms returned in draft_new_axioms.")
+            Integer returnedCount,
+
+            @Param(description = "True when draft_new_axioms was truncated to the requested limit.")
+            Boolean truncated,
+
+            @JsonProperty("draft_new_axioms")
+            @Param(maxItems = 1_000,
+                    description = "Sample additional axioms inferred by the candidate rule.")
+            List<PluginBridgeTools.InferredAxiomOutput> draftNewAxioms,
+
+            @JsonProperty("injected_axioms")
+            @Param(maxItems = 1_000,
+                    description = "Sample injected axioms produced during preview.")
+            List<PluginBridgeTools.InferredAxiomOutput> injectedAxioms,
+
+            @JsonProperty("elapsed_ms")
+            @Param(min = 0, max = 3_600_000,
+                    description = "Total elapsed wall-clock milliseconds for isolated preview.")
+            Long elapsedMs,
+
+            @Param(required = true, minLength = 0, maxLength = 4096,
+                    description = "Human-readable preview outcome summary.")
+            String message) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record UpdateRuleOutput(
+            @JsonProperty("dry_run")
+            @Param(required = true, description = "True when evaluated as a non-mutating dry run.")
+            boolean dryRun,
+
+            @Param(required = true, description = "True when the active ontology was mutated.")
+            boolean updated,
+
+            @Param(required = true, description = "True when the candidate rule matched the existing rule.")
+            boolean unchanged,
+
+            @JsonProperty("previous_rule")
+            @Param(required = true, description = "Structured representation of the rule prior to update.")
+            RuleOutput previousRule,
+
+            @Param(required = true, description = "Structured representation of the resulting rule.")
+            RuleOutput rule,
+
+            @JsonProperty("new_entities")
+            @Param(maxItems = 256,
+                    description = "Newly minted entities declared when strict=false.")
+            List<RuleEntityOutput> newEntities,
+
+            @Param(description = "Static non-executing SWRL validation report (present on dry_run=true).")
+            ReasonerCapabilityToolApi.ValidateRulesOutput validation,
+
+            @JsonProperty("execution_preview")
+            @Param(description = "Isolated SWRLTab/Drools execution preview (present on dry_run=true with execute_preview=true).")
+            RuleExecutionPreviewOutput executionPreview,
+
+            @Param(required = true, minLength = 0, maxLength = 4096,
+                    description = "Human-readable summary of the update or dry-run outcome.")
+            String message) {
     }
 
     // ------------------------------------------------------------------ shared builder

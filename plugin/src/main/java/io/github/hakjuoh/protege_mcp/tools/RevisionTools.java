@@ -15,24 +15,54 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Public model-revision envelope and shared policy capture helpers. */
 public final class RevisionTools {
 
-    private RevisionTools() {
+    private final ToolContext ctx;
+
+    RevisionTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("get_model_revision",
-                (ex, req) -> {
-                    Map<String, Object> arguments = Tools.args(req);
-                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
-                            Tools.optString(arguments, "policy_path"));
-                    return get(ctx, rules.authorizedPolicyArguments(arguments));
-                });
+        tools.registerAnnotated(new RevisionTools(ctx));
+    }
+
+    record GetModelRevisionInput(
+            @JsonProperty("policy_path")
+            @Param(description = "Optional explicit local project policy; otherwise discover .protege-mcp/project.yaml from the active ontology document upward.")
+            String policyPath) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.GET_MODEL_REVISION,
+            title = "Get Model Revision",
+            description = "Return the complete optimistic-concurrency envelope for this "
+                    + "Prot\u00e9g\u00e9 window: a per-backend workspace UUID, monotonic session "
+                    + "revision, canonical semantic fingerprint, and live document fingerprint. "
+                    + "The result also reports active ontology, document, dirty/reasoner state, "
+                    + "fingerprint stability, and effective policy digest. Read-only.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = true)
+    public CallToolResult getModelRevision(GetModelRevisionInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> arguments = Tools.toArgMap(input);
+        DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
+                Tools.optString(arguments, "policy_path"));
+        return get(ctx, rules.authorizedPolicyArguments(arguments));
     }
 
     static io.modelcontextprotocol.spec.McpSchema.CallToolResult get(ToolContext ctx,

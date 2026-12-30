@@ -19,8 +19,10 @@ import org.semanticweb.owlapi.reasoner.BufferingMode;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
-import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 
 class ReasonerCapabilityRegistryTest {
 
@@ -197,7 +199,8 @@ class ReasonerCapabilityRegistryTest {
                 familyIssues::toString);
 
         ToolSchemaValidator.Compiled schema = ToolSchemaValidator.compile(
-                ReasonerToolSchemas.output("get_reasoner_capabilities"));
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.GET_REASONER_CAPABILITIES).outputSchema());
         assertEquals(List.of(), schema.violations(wrongVersion.toMap()));
         assertEquals(List.of(), schema.violations(unreviewedFamily.toMap()));
     }
@@ -279,7 +282,8 @@ class ReasonerCapabilityRegistryTest {
                 "org.semanticweb.HermiT", "1.3.8.431",
                 "org.semanticweb.HermiT.Configuration"));
         List<String> violations = ToolSchemaValidator.compile(
-                ReasonerToolSchemas.output("get_reasoner_capabilities"))
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.GET_REASONER_CAPABILITIES).outputSchema())
                 .violations(report.toMap());
         assertTrue(violations.isEmpty(), violations.toString());
         assertEquals(ReasonerCapabilityReport.PURE_BUILTIN_IRIS.size(),
@@ -300,7 +304,8 @@ class ReasonerCapabilityRegistryTest {
         rows.set(rows.size() - 1, duplicate);
         invalid.put("owl_capabilities", rows);
         List<String> violations = ToolSchemaValidator.compile(
-                ReasonerToolSchemas.output("get_reasoner_capabilities"))
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.GET_REASONER_CAPABILITIES).outputSchema())
                 .violations(invalid);
         assertTrue(violations.stream().anyMatch(value -> value.contains("minContains")),
                 violations::toString);
@@ -313,7 +318,8 @@ class ReasonerCapabilityRegistryTest {
         builtins.set(builtins.size() - 1, duplicateBuiltin);
         invalidBuiltins.put("swrl_builtin_capabilities", builtins);
         List<String> builtinViolations = ToolSchemaValidator.compile(
-                ReasonerToolSchemas.output("get_reasoner_capabilities"))
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.GET_REASONER_CAPABILITIES).outputSchema())
                 .violations(invalidBuiltins);
         assertTrue(builtinViolations.stream()
                 .anyMatch(value -> value.contains("minContains")), builtinViolations::toString);

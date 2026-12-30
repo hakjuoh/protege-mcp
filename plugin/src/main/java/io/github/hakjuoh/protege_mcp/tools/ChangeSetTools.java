@@ -24,42 +24,56 @@ import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.contracts.api.ChangeSetToolApi;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
 import io.github.hakjuoh.protege_mcp.server.McpAccessException;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Memory-only isolated preflight and optimistic one-broadcast commit workflow. */
-public final class ChangeSetTools {
+public final class ChangeSetTools implements ChangeSetToolApi {
 
-    private ChangeSetTools() {
+    private final ToolContext ctx;
+
+    ChangeSetTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("preview_change_set",
-                (ex, req) -> {
-                    Map<String, Object> arguments = Tools.args(req);
-                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
-                            Tools.optString(arguments, "policy_path"));
-                    return preview(ctx, rules.authorizedPolicyArguments(arguments), rules);
-                });
-        tools.tool("commit_change_set",
-                (ex, req) -> {
-                    DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
-                    return commit(ctx, ex, Tools.args(req));
-                });
-        tools.tool("discard_change_set",
-                (ex, req) -> {
-                    String id = Tools.reqString(Tools.args(req), "change_set_id");
-                    boolean discarded = ctx.changeSets().discard(id);
-                    return Tools.json().put("change_set_id", id).put("discarded", discarded)
-                            .putIfNotNull("error_code", discarded ? null : "unknown_change_set").result();
-                });
-        tools.tool("rebase_change_set",
-                (ex, req) -> {
-                    Map<String, Object> arguments = Tools.args(req);
-                    return rebase(ctx, ex, arguments);
-                });
+        tools.registerAnnotated(new ChangeSetTools(ctx));
+    }
+
+    @Override
+    public PreviewChangeSetOutput previewChangeSet(PreviewChangeSetInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> arguments = Tools.toArgMap(input);
+        DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
+                Tools.optString(arguments, "policy_path"));
+        return Tools.unwrap(preview(ctx, rules.authorizedPolicyArguments(arguments), rules),
+                PreviewChangeSetOutput.class);
+    }
+
+    @Override
+    public CommitChangeSetOutput commitChangeSet(CommitChangeSetInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
+        return Tools.unwrap(commit(ctx, ex, Tools.toArgMap(input)),
+                CommitChangeSetOutput.class);
+    }
+
+    @Override
+    public DiscardChangeSetOutput discardChangeSet(DiscardChangeSetInput input) {
+        String id = Tools.reqString(Tools.toArgMap(input), "change_set_id");
+        boolean discarded = ctx.changeSets().discard(id);
+        return new DiscardChangeSetOutput(id, discarded, discarded ? null : "unknown_change_set");
+    }
+
+    @Override
+    public RebaseChangeSetOutput rebaseChangeSet(RebaseChangeSetInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        return Tools.unwrap(rebase(ctx, ex, Tools.toArgMap(input)),
+                RebaseChangeSetOutput.class);
     }
 
     static CallToolResult preview(ToolContext ctx, Map<String, Object> arguments) {

@@ -9,6 +9,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.EntityType;
 import org.semanticweb.owlapi.model.IRI;
@@ -77,6 +80,7 @@ public final class OntologyRefactorService {
             this.wireName = wireName;
         }
 
+        @JsonValue
         public String wireName() {
             return wireName;
         }
@@ -85,6 +89,7 @@ public final class OntologyRefactorService {
             return WIRE_NAMES;
         }
 
+        @JsonCreator
         public static AxiomRefactorOperation parse(String raw) {
             if (raw == null || raw.isBlank()) {
                 throw new IllegalArgumentException("operation is required.");

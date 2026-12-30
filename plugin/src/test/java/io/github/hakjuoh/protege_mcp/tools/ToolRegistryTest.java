@@ -186,7 +186,7 @@ class ToolRegistryTest {
         Map<String, Object> nested = new java.util.LinkedHashMap<>(Map.of("value", "before"));
         Map<String, Object> body = new java.util.LinkedHashMap<>(Map.of("nested", nested));
         ToolRegistry registry = new ToolRegistry();
-        registry.tool("list_ontologies", (exchange, request) ->
+        registry.tool("get_project_policy", (exchange, request) ->
                 io.modelcontextprotocol.spec.McpSchema.CallToolResult.builder()
                         .structuredContent(body).addTextContent("mismatched secret text")
                         .isError(false).build());
@@ -391,7 +391,7 @@ class ToolRegistryTest {
     void readScopedPrincipalCanReadButCannotCurateAdminReleaseOrReadFiles() {
         AuthenticatedPrincipal reader = new AuthenticatedPrincipal(
                 1, "assistant:claude", "reader", "Reader", Set.of("ontology:read"), "grant-r");
-        assertAuthorized("list_ontologies", reader);
+        assertAuthorizationReachedHandler("list_ontologies", reader);
         for (String denied : new String[] {"create_entity", "set_ontology_id",
                 "extract_module", "get_project_policy", "run_release_gate", "prepare_release"}) {
             assertDenied(denied, reader);
@@ -410,7 +410,8 @@ class ToolRegistryTest {
         assertDenied("list_ontologies", null);
 
         AuthenticatedPrincipal admin = AuthenticatedPrincipal.localAdmin();
-        for (String tool : new String[] {"create_entity", "set_ontology_id",
+        assertAuthorizationReachedHandler("create_entity", admin);
+        for (String tool : new String[] {"set_ontology_id",
                 "get_project_policy", "prepare_release"}) {
             assertAuthorized(tool, admin);
         }
@@ -450,7 +451,8 @@ class ToolRegistryTest {
                 throw new ToolArgException("test interrupted");
             }
             commits.incrementAndGet();
-            return Tools.text("committed");
+            return Tools.ok(Map.of("count", 0, "active", "test", "dirty_count", 0,
+                    "ontologies", java.util.List.of(), "note", "committed"));
         });
         var handler = registry.build().get(0).callHandler();
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);

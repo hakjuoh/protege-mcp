@@ -17,8 +17,10 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.DiffToolApi;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
 
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.github.hakjuoh.protege_mcp.core.diff.SemanticDiffService;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
@@ -32,18 +34,30 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  * read-only set arithmetic on {@link OWLOntology#getAxioms()} (or {@code getLogicalAxioms()}); nothing
  * is loaded into the workspace when comparing against a document.
  */
-public final class DiffTools {
+public final class DiffTools implements DiffToolApi {
 
-    private DiffTools() {
+    private final ToolContext ctx;
+
+    DiffTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /** Default cap on how many only-on-one-side axioms are listed per side. */
     private static final int DEFAULT_LIMIT = 50;
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("semantic_diff",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new DiffTools(ctx));
+    }
+
+    @Override
+    public SemanticDiffOutput semanticDiff(SemanticDiffInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        return Tools.unwrap(semanticDiffResult(ctx, ex, a), SemanticDiffOutput.class);
+    }
+
+    private static CallToolResult semanticDiffResult(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> a) {
                     String mode = normalizeMode(Tools.optString(a, "mode"));
                     String leftRef = Tools.optString(a, "left");
                     String rightRef = Tools.optString(a, "right");
@@ -139,7 +153,6 @@ public final class DiffTools {
                     return Tools.ok(assembleInferred(finalMode, hop.asserted(), evaluated,
                             includeImports, unresolvedImports, rightDocument != null,
                             policyCategories.moduleOwnership(), stageDeltas));
-                });
     }
 
     /** The two policy-driven categories' state, resolved BEFORE the budgeted evaluation. */

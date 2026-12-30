@@ -17,15 +17,28 @@ import org.protege.editor.owl.model.inference.ReasonerPreferences;
 import org.protege.editor.owl.model.inference.ReasonerStatus;
 import org.semanticweb.owlapi.reasoner.InferenceType;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerLifecycleToolApi;
 import io.github.hakjuoh.protege_mcp.core.owl.PrecomputedInferenceType;
 import io.github.hakjuoh.protege_mcp.policy.ReasonerNames;
 import io.github.hakjuoh.protege_mcp.server.EmbeddedClassificationWaiter;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Reasoner lifecycle tools: run/stop classification, list, and select the reasoner. */
-final class ReasonerLifecycleTools {
+final class ReasonerLifecycleTools implements ReasonerLifecycleToolApi {
 
-    private ReasonerLifecycleTools() {
+    private final ToolContext ctx;
+
+    ReasonerLifecycleTools(ToolContext ctx) {
+        this.ctx = ctx;
+    }
+
+    static void register(ToolRegistry tools, ToolContext ctx) {
+        tools.registerAnnotated(new ReasonerLifecycleTools(ctx));
+    }
+
+    static void registerReasonerManagement(ToolRegistry tools, ToolContext ctx) {
+        register(tools, ctx);
     }
 
     private enum ReasonerAction {
@@ -54,10 +67,15 @@ final class ReasonerLifecycleTools {
     }
 
 
-    static void registerRunReasoner(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("run_reasoner",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    @Override
+    public RunReasonerOutput runReasoner(RunReasonerInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        return Tools.unwrap(runReasonerResult(ctx, ex, a), RunReasonerOutput.class);
+    }
+
+    private static CallToolResult runReasonerResult(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> a) {
                     ReasonerAction action = ReasonerAction.parse(Tools.optString(a, "action"));
                     boolean hasInferenceTypes = a.containsKey("inference_types")
                             && a.get("inference_types") != null;
@@ -162,12 +180,15 @@ final class ReasonerLifecycleTools {
                         res.put("preferences_saved", true);
                     }
                     return Tools.ok(res);
-                });
     }
 
-    static void registerReasonerManagement(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("list_reasoners",
-                (ex, req) -> ctx.access().compute(mm -> {
+    @Override
+    public ListReasonersOutput listReasoners(ListReasonersInput input) {
+        return Tools.unwrap(listReasonersResult(ctx), ListReasonersOutput.class);
+    }
+
+    private static CallToolResult listReasonersResult(ToolContext ctx) {
+        return ctx.access().compute(mm -> {
                     OWLReasonerManager rm = mm.getOWLReasonerManager();
                     String currentId = rm.getCurrentReasonerFactoryId();
                     List<ProtegeOWLReasonerInfo> infos =
@@ -241,13 +262,15 @@ final class ReasonerLifecycleTools {
                             .putIfNotNull("in_progress", inProgress)
                             .putIfNotNull("precomputed_inferences", precomputed)
                             .result();
-                }));
+                });
+    }
 
-        tools.tool("set_reasoner",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String ref = Tools.reqString(a, "reasoner");
-                    return WriteTools.write(ctx, ex, "set reasoner to " + ref, mm -> {
+    @Override
+    public SetReasonerOutput setReasoner(SetReasonerInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        String ref = Tools.reqString(a, "reasoner");
+        CallToolResult result = WriteTools.write(ctx, ex, "set reasoner to " + ref, mm -> {
                         OWLReasonerManager rm = mm.getOWLReasonerManager();
                         TreeSet<String> available = new TreeSet<>();
                         // Candidates and infos stay index-parallel: the winning candidate maps back
@@ -284,6 +307,6 @@ final class ReasonerLifecycleTools {
                                 .put("message", "Selected reasoner. Call run_reasoner to classify.")
                                 .result();
                     });
-                });
+        return Tools.unwrap(result, SetReasonerOutput.class);
     }
 }

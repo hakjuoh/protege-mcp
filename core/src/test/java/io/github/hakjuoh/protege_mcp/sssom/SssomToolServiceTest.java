@@ -14,8 +14,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 
 class SssomToolServiceTest {
 
@@ -171,15 +174,19 @@ class SssomToolServiceTest {
 
     @Test
     void allMappingSchemasAreStrictAndTyped() {
-        for (String name : SssomToolSchemas.NAMES) {
-            ToolSchemaValidator.validateInput(SssomToolSchemas.input(name, true), name + " input");
-            ToolSchemaValidator.validateTypedOutput(SssomToolSchemas.output(name), name + " output");
+        for (var spec : AnnotatedToolScanner.scan(
+                SssomToolApi.class, SchemaViews.DynamicPolicy.class)) {
+            ToolSchemaValidator.validateInput(spec.inputSchema(), spec.name() + " input");
+            ToolSchemaValidator.validateTypedOutput(spec.outputSchema(), spec.name() + " output");
         }
     }
 
     private void assertSchema(String name, Map<String, Object> result) {
-        List<String> violations = ToolSchemaValidator.compile(SssomToolSchemas.output(name))
-                .violations(result);
+        Map<String, Object> output = AnnotatedToolScanner.scanOne(
+                SssomToolApi.class, BuiltInTool.fromWireName(name).orElseThrow(),
+                SchemaViews.DynamicPolicy.class)
+                .outputSchema();
+        List<String> violations = ToolSchemaValidator.compile(output).violations(result);
         assertTrue(violations.isEmpty(), () -> name + ": " + violations + " result=" + result);
     }
 

@@ -2,60 +2,51 @@ package io.github.hakjuoh.protege_mcp.reasoner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.security.MessageDigest;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-
-import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
+import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.api.MaterializationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolSpec;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 
 class ReasonerContractSnapshotTest {
 
-    /**
-     * Digest of the reasoner tool contract. The 0.9.0 parameter-description pass intentionally changed the input
-     * schema descriptions (the structure, names, bounds and capabilities are unchanged), so the digest was
-     * regenerated from the 0.8.0 value.
-     */
-    private static final String SNAPSHOT =
-            "sha256:da4a169ea3d9b401c4de7cf7f74b44dae48508e15260b330b6215ee0ac6bca92";
-    private static final ObjectMapper JSON = new ObjectMapper()
-            .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
-            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
-
-    @Test
-    void featureContractHasAnImmutable080Digest() throws Exception {
-        Map<String, Object> contract = new LinkedHashMap<>();
-        for (String name : new TreeSet<>(ReasonerToolSchemas.NAMES)) {
-            contract.put(name, Map.of(
-                    "description", ReasonerToolSchemas.description(name),
-                    "input", ReasonerToolSchemas.input(name),
-                    "output", ReasonerToolSchemas.output(name),
-                    "error", ToolContractSchemas.errorSchema(),
-                    "required_capabilities", ToolCapabilityCatalog.required(name).stream()
-                            .sorted().toList()));
+    private static Map<String, AnnotatedToolSpec> reasonerSpecs() {
+        Map<String, AnnotatedToolSpec> specs = new LinkedHashMap<>();
+        for (Class<?> api : List.of(ReasonerCapabilityToolApi.class, MaterializationToolApi.class)) {
+            for (AnnotatedToolSpec spec : AnnotatedToolScanner.scan(api, SchemaViews.Base.class)) {
+                specs.put(spec.name(), spec);
+            }
         }
-        byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(JSON.writeValueAsBytes(contract));
-        StringBuilder actual = new StringBuilder("sha256:");
-        for (byte value : digest) actual.append(String.format("%02x", value & 0xff));
-        assertEquals(SNAPSHOT, actual.toString());
+        return specs;
     }
 
     @Test
-    void headlessAdapterPublishesTheExactFeatureSnapshot() {
-        for (String name : ReasonerToolSchemas.NAMES) {
-            HeadlessToolCatalog.Definition definition = HeadlessToolCatalog.definition(name);
-            assertEquals(ReasonerToolSchemas.input(name), definition.inputSchema(), name);
-            assertEquals(ReasonerToolSchemas.output(name), definition.outputSchema(), name);
+    void annotatedReasonerContractsValidateAsStrictClosedSchemas() {
+        Map<String, AnnotatedToolSpec> specs = reasonerSpecs();
+        assertEquals(4, specs.size());
+        for (AnnotatedToolSpec spec : specs.values()) {
+            ToolSchemaValidator.validateInput(spec.inputSchema(), spec.name() + " input");
+            ToolSchemaValidator.validateTypedOutput(spec.outputSchema(), spec.name() + " output");
+        }
+    }
+
+    @Test
+    void headlessAdapterPublishesTheExactAnnotatedReasonerContract() {
+        for (AnnotatedToolSpec spec : reasonerSpecs().values()) {
+            HeadlessToolCatalog.Definition definition = HeadlessToolCatalog.definition(spec.name());
+            assertEquals(spec.description(), definition.description(), spec.name());
+            assertEquals(spec.inputSchema(), definition.inputSchema(), spec.name());
+            assertEquals(spec.outputSchema(), definition.outputSchema(), spec.name());
+            assertEquals(ToolContractSchemas.errorSchema(), definition.errorSchema(), spec.name());
         }
     }
 }

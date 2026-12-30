@@ -20,8 +20,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
-import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessExecutionException;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
@@ -420,9 +423,12 @@ class SssomAlignmentTriageServiceTest {
     }
 
     private static void assertSchema(String tool, Map<String, Object> payload) {
-        ToolSchemaValidator.validateInput(SssomToolSchemas.input(tool, true), tool + " input");
-        ToolSchemaValidator.validateTypedOutput(SssomToolSchemas.output(tool), tool + " output");
-        List<String> errors = ToolSchemaValidator.compile(SssomToolSchemas.output(tool))
+        var spec = AnnotatedToolScanner.scanOne(
+                SssomToolApi.class, BuiltInTool.fromWireName(tool).orElseThrow(),
+                SchemaViews.DynamicPolicy.class);
+        ToolSchemaValidator.validateInput(spec.inputSchema(), tool + " input");
+        ToolSchemaValidator.validateTypedOutput(spec.outputSchema(), tool + " output");
+        List<String> errors = ToolSchemaValidator.compile(spec.outputSchema())
                 .violations(payload);
         assertTrue(errors.isEmpty(), () -> tool + " schema errors: " + errors);
     }

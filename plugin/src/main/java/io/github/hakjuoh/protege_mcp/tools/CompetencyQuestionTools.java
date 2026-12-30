@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import org.protege.editor.owl.model.OWLModelManager;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.CompetencyQuestionToolApi;
 import io.github.hakjuoh.protege_mcp.core.qc.CompetencyQuestionService;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
 import io.github.hakjuoh.protege_mcp.core.qc.QcReportObfuscator;
@@ -26,29 +27,47 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
  * gated by {@code checkWriteAllowed}; file conventions write next to the ontology document, and the
  * {@code ontology-annotations} fallback writes inside the ontology (one undoable change).
  */
-public final class CompetencyQuestionTools {
+public final class CompetencyQuestionTools implements CompetencyQuestionToolApi {
 
-    private CompetencyQuestionTools() {
+    private final ToolContext ctx;
+
+    CompetencyQuestionTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("add_competency_question",
-                (ex, req) -> addCq(ctx, ex, Tools.args(req), lazyRules(ctx, ex)));
+        tools.registerAnnotated(new CompetencyQuestionTools(ctx));
+    }
 
-        tools.tool("list_competency_questions",
-                (ex, req) -> {
-                    authorizeSidecars(ctx, lazyRules(ctx, ex), false);
-                    Map<String, Object> args = Tools.args(req);
-                    return ctx.access().compute(mm -> listCq(mm, args));
-                });
-        tools.tool("remove_competency_question",
-                (ex, req) -> removeCq(ctx, ex, Tools.args(req), lazyRules(ctx, ex)));
+    @Override
+    public AddCompetencyQuestionOutput addCompetencyQuestion(AddCompetencyQuestionInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        return Tools.unwrap(addCq(ctx, ex, Tools.toArgMap(input), lazyRules(ctx, ex)),
+                AddCompetencyQuestionOutput.class);
+    }
 
-        tools.tool("run_competency_questions",
-                (ex, req) -> {
-                    authorizeSidecars(ctx, lazyRules(ctx, ex), false);
-                    return runCq(ctx, Tools.args(req));
-                });
+    @Override
+    public ListCompetencyQuestionsOutput listCompetencyQuestions(ListCompetencyQuestionsInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        authorizeSidecars(ctx, lazyRules(ctx, ex), false);
+        Map<String, Object> args = Tools.toArgMap(input);
+        return Tools.unwrap(ctx.access().compute(mm -> listCq(mm, args)),
+                ListCompetencyQuestionsOutput.class);
+    }
+
+    @Override
+    public RemoveCompetencyQuestionOutput removeCompetencyQuestion(RemoveCompetencyQuestionInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        return Tools.unwrap(removeCq(ctx, ex, Tools.toArgMap(input), lazyRules(ctx, ex)),
+                RemoveCompetencyQuestionOutput.class);
+    }
+
+    @Override
+    public RunCompetencyQuestionsOutput runCompetencyQuestions(RunCompetencyQuestionsInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        authorizeSidecars(ctx, lazyRules(ctx, ex), false);
+        return Tools.unwrap(runCq(ctx, Tools.toArgMap(input)),
+                RunCompetencyQuestionsOutput.class);
     }
 
     // ================================================================== add

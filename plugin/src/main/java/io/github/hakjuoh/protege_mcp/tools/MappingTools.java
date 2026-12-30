@@ -16,6 +16,7 @@ import org.semanticweb.owlapi.model.IRI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 import io.github.hakjuoh.protege_mcp.sssom.SssomAlignmentTriageService;
@@ -31,7 +32,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Live Protege adapter for all shared SSSOM mapping and triage operations. */
-public final class MappingTools {
+public final class MappingTools implements SssomToolApi {
 
     private static final Logger LOG = LoggerFactory.getLogger(MappingTools.class);
 
@@ -40,22 +41,84 @@ public final class MappingTools {
             "extract_mappings_from_ontology", "import_sssom", "export_sssom",
             "stage_mapping_candidates", "commit_mapping_triage");
 
-    private MappingTools() {
+    private final ToolContext context;
+
+    MappingTools(ToolContext context) {
+        this.context = context;
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
-        for (String name : List.of("list_mappings", "add_mapping", "update_mapping",
-                "remove_mapping", "update_mapping_set_metadata", "extract_mappings_from_ontology",
-                "import_sssom", "export_sssom", "validate_mappings",
-                "stage_mapping_candidates", "preview_mapping_triage",
-                "commit_mapping_triage")) {
-            tools.tool(name, (exchange, request) -> execute(name, context, exchange, request));
-        }
+        tools.registerAnnotated(new MappingTools(context));
+    }
+
+    @Override
+    public ListMappingsOutput listMappings(ListMappingsInput input) {
+        return invoke("list_mappings", input, ListMappingsOutput.class);
+    }
+
+    @Override
+    public MappingMutationOutput addMapping(AddMappingInput input) {
+        return invoke("add_mapping", input, MappingMutationOutput.class);
+    }
+
+    @Override
+    public UpdateMappingOutput updateMapping(UpdateMappingInput input) {
+        return invoke("update_mapping", input, UpdateMappingOutput.class);
+    }
+
+    @Override
+    public MappingMutationOutput removeMapping(RemoveMappingInput input) {
+        return invoke("remove_mapping", input, MappingMutationOutput.class);
+    }
+
+    @Override
+    public UpdateMappingSetMetadataOutput updateMappingSetMetadata(UpdateMappingSetMetadataInput input) {
+        return invoke("update_mapping_set_metadata", input, UpdateMappingSetMetadataOutput.class);
+    }
+
+    @Override
+    public ExtractMappingsOutput extractMappingsFromOntology(ExtractMappingsInput input) {
+        return invoke("extract_mappings_from_ontology", input, ExtractMappingsOutput.class);
+    }
+
+    @Override
+    public ImportSssomOutput importSssom(ImportSssomInput input) {
+        return invoke("import_sssom", input, ImportSssomOutput.class);
+    }
+
+    @Override
+    public ExportSssomOutput exportSssom(ExportSssomInput input) {
+        return invoke("export_sssom", input, ExportSssomOutput.class);
+    }
+
+    @Override
+    public ValidateMappingsOutput validateMappings(ValidateMappingsInput input) {
+        return invoke("validate_mappings", input, ValidateMappingsOutput.class);
+    }
+
+    @Override
+    public StageMappingCandidatesOutput stageMappingCandidates(StageMappingCandidatesInput input) {
+        return invoke("stage_mapping_candidates", input, StageMappingCandidatesOutput.class);
+    }
+
+    @Override
+    public PreviewMappingTriageOutput previewMappingTriage(PreviewMappingTriageInput input) {
+        return invoke("preview_mapping_triage", input, PreviewMappingTriageOutput.class);
+    }
+
+    @Override
+    public CommitMappingTriageOutput commitMappingTriage(CommitMappingTriageInput input) {
+        return invoke("commit_mapping_triage", input, CommitMappingTriageOutput.class);
+    }
+
+    private <T> T invoke(String tool, Object input, Class<T> outputType) {
+        Map<String, Object> raw = ToolRegistry.currentArguments();
+        Map<String, Object> args = raw.isEmpty() ? Tools.toArgMap(input) : raw;
+        return Tools.unwrap(execute(tool, context, ToolRegistry.currentExchange(), args), outputType);
     }
 
     private static CallToolResult execute(String tool, ToolContext context,
-            McpSyncServerExchange exchange, CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
+            McpSyncServerExchange exchange, Map<String, Object> args) {
         boolean mutation = MUTATIONS.contains(tool);
         if (!mutation) {
             return run(tool, context, exchange, args,

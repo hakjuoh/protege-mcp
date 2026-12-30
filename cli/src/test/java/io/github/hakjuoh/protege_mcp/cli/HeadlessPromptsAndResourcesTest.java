@@ -26,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedPromptScanner;
 import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.prompts.PromptDefinitions;
@@ -98,10 +99,12 @@ class HeadlessPromptsAndResourcesTest {
             JsonNode expanded = JSON.readTree(responses.readLine());
             String actualText = expanded.path("result").path("messages").get(0)
                     .path("content").path("text").asText();
-            String expectedText = PromptDefinitions.all().stream()
-                    .filter(d -> "author_sparql_query".equals(d.name()))
-                    .findFirst().orElseThrow()
-                    .render(Map.of("question", "Which classes have no label?"));
+            var spec = PromptDefinitions.specs().stream()
+                    .filter(s -> "author_sparql_query".equals(s.name()))
+                    .findFirst().orElseThrow();
+            String expectedText = AnnotatedPromptScanner.invoke(
+                    new PromptDefinitions(), spec,
+                    Map.of("question", "Which classes have no label?"));
             assertEquals(expectedText, actualText);
 
             // 3) resources/list returns all four protege://guides/* resources

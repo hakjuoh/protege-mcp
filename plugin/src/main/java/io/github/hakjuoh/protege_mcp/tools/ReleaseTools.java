@@ -11,8 +11,10 @@ import java.util.Map;
 
 import io.github.hakjuoh.protege_mcp.contracts.Finding;
 import io.github.hakjuoh.protege_mcp.contracts.StageResult;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReleaseToolApi;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
 import io.github.hakjuoh.protege_mcp.core.release.ReleaseReports;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -23,23 +25,39 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * {@code prepare_release}, applies the read-only/confirm-write gates and the {@link ArtifactStore}
  * writes.
  */
-public final class ReleaseTools {
+public final class ReleaseTools implements ReleaseToolApi {
 
     /** Longest inline report/crate excerpt returned by a dry run before it is truncated. */
     private static final int INLINE_LIMIT = 8_000;
 
-    private ReleaseTools() {
+    private final ToolContext ctx;
+
+    ReleaseTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("run_release_gate", (ex, req) -> {
-            ReleaseGate.Args args = args(Tools.args(req));
-            ReleaseGate.Outcome outcome = ReleaseGate.evaluate(ctx, ex, args);
-            return Tools.ok(gateEnvelope(outcome));
-        });
+        tools.registerAnnotated(new ReleaseTools(ctx));
+    }
 
-        tools.tool("prepare_release", (ex, req) -> {
-            Map<String, Object> a = Tools.args(req);
+    @Override
+    public Map<String, Object> runReleaseGate(RunReleaseGateInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        ReleaseGate.Args args = args(Tools.toArgMap(input));
+        ReleaseGate.Outcome outcome = ReleaseGate.evaluate(ctx, ex, args);
+        return gateEnvelope(outcome);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> prepareRelease(PrepareReleaseInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        return Tools.unwrap(prepareReleaseResult(ctx, ex, a), Map.class);
+    }
+
+    private static CallToolResult prepareReleaseResult(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> a) {
             ReleaseGate.Args args = args(a);
             boolean dryRun = Tools.optBool(a, "dry_run", true);
             String createdAtArg = validateCreatedAt(Tools.optString(a, "created_at"));
@@ -100,7 +118,6 @@ public final class ReleaseTools {
                 response.put("backup_path", published.backupPath().toString());
             }
             return response.result();
-        });
     }
 
     // ================================================================== run_release_gate envelope

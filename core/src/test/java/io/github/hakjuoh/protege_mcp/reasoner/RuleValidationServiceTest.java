@@ -29,8 +29,10 @@ import org.semanticweb.owlapi.model.SWRLRule;
 import org.semanticweb.owlapi.model.SWRLVariable;
 
 import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
-import io.github.hakjuoh.protege_mcp.contracts.ReasonerToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 
 class RuleValidationServiceTest {
 
@@ -72,7 +74,9 @@ class RuleValidationServiceTest {
         assertEquals(true, validated.get("body_variable_safe"));
         assertTrue(String.valueOf(validated.get("dl_safety_note"))
                 .contains("not a syntactic DL-safety proof"));
-        assertTrue(ToolSchemaValidator.compile(ReasonerToolSchemas.output("validate_rules"))
+        assertTrue(ToolSchemaValidator.compile(
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.VALIDATE_RULES).outputSchema())
                 .violations(result).isEmpty());
     }
 
@@ -265,7 +269,9 @@ class RuleValidationServiceTest {
         assertEquals(512, rule.get("atom_count"));
         assertEquals(513, rule.get("finding_count"));
         assertEquals(true, rule.get("findings_truncated"));
-        assertTrue(ToolSchemaValidator.compile(ReasonerToolSchemas.output("validate_rules"))
+        assertTrue(ToolSchemaValidator.compile(
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.VALIDATE_RULES).outputSchema())
                 .violations(result).isEmpty());
         assertTrue(ContractJson.mapper().writeValueAsBytes(result).length < 8 * 1024 * 1024);
     }
@@ -297,7 +303,9 @@ class RuleValidationServiceTest {
         assertEquals(RuleValidationService.MAX_UNIQUE_RULES, summaryIds.size());
         assertTrue(summaryIds.stream().anyMatch(id -> !pageIds.contains(id)));
         assertTrue(ContractJson.mapper().writeValueAsBytes(result).length < 8 * 1024 * 1024);
-        assertTrue(ToolSchemaValidator.compile(ReasonerToolSchemas.output("validate_rules"))
+        assertTrue(ToolSchemaValidator.compile(
+                AnnotatedToolScanner.scanOne(ReasonerCapabilityToolApi.class,
+                        BuiltInTool.VALIDATE_RULES).outputSchema())
                 .violations(result).isEmpty());
     }
 

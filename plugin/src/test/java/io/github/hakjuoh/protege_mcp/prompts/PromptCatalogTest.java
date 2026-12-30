@@ -35,9 +35,9 @@ class PromptCatalogTest {
     }
 
     /** Build one provider's specs the way {@code buildAll} does: register into a fresh registry, then build. */
-    private static List<SyncPromptSpecification> specsOf(PromptProvider provider) {
+    private static List<SyncPromptSpecification> specsOf(PromptCatalog.Entry entry) {
         PromptRegistry registry = new PromptRegistry();
-        provider.register(registry);
+        registry.registerAnnotated(entry.factory().get());
         return registry.build();
     }
 
@@ -79,7 +79,7 @@ class PromptCatalogTest {
         // Sum over the single provider list buildAll itself uses: this verifies buildAll faithfully
         // concatenates every provider with no drop/dupe (the provider list is declared once).
         int expected = 0;
-        for (PromptProvider provider : PromptCatalog.PROVIDERS) {
+        for (PromptCatalog.Entry provider : PromptCatalog.PROVIDERS) {
             expected += specsOf(provider).size();
         }
         assertEquals(expected, PromptCatalog.buildAll().size(),
@@ -90,7 +90,7 @@ class PromptCatalogTest {
     void buildAllIsTheUnionOfEveryProvidersSpecs() {
         // Build the expected concatenation from the single source of truth, in declaration order.
         List<SyncPromptSpecification> manual = new ArrayList<>();
-        for (PromptProvider provider : PromptCatalog.PROVIDERS) {
+        for (PromptCatalog.Entry provider : PromptCatalog.PROVIDERS) {
             manual.addAll(specsOf(provider));
         }
         assertEquals(names(manual), names(PromptCatalog.buildAll()),
@@ -104,7 +104,7 @@ class PromptCatalogTest {
             all.add(spec.prompt().name());
         }
         int cursor = 0;
-        for (PromptProvider provider : PromptCatalog.PROVIDERS) {
+        for (PromptCatalog.Entry provider : PromptCatalog.PROVIDERS) {
             for (SyncPromptSpecification spec : specsOf(provider)) {
                 assertEquals(spec.prompt().name(), all.get(cursor),
                         "provider blocks must be contiguous and in declaration order at offset " + cursor);

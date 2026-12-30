@@ -34,7 +34,8 @@ import io.github.hakjuoh.protege_mcp.external.ProviderOwnerConfig;
 import io.github.hakjuoh.protege_mcp.external.ProviderResult;
 import io.github.hakjuoh.protege_mcp.external.ProviderSearchRequest;
 import io.github.hakjuoh.protege_mcp.external.ProviderSessionScope;
-import io.github.hakjuoh.protege_mcp.contracts.ExternalTermToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
@@ -460,7 +461,9 @@ class ExternalTermToolsTest {
     }
 
     private static void assertSchema(String name, Map<String, Object> value) {
-        var violations = ToolSchemaValidator.compile(ExternalTermToolSchemas.output(name))
+        var spec = AnnotatedToolScanner.scanOne(ExternalTermTools.class,
+                BuiltInTool.fromWireName(name).orElseThrow());
+        var violations = ToolSchemaValidator.compile(spec.outputSchema())
                 .violations(value);
         assertTrue(violations.isEmpty(), violations::toString);
     }

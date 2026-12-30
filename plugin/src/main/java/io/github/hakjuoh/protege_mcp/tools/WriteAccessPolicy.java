@@ -83,6 +83,27 @@ final class WriteAccessPolicy {
                 : InteractivePromptGateway.WriteDecision.DENY;
     }
 
+    static void requireAllowed(ToolContext ctx, McpSyncServerExchange exchange, String summary) {
+        if (ctx.controller().isReadOnly()) {
+            throw new ToolArgException("read_only",
+                    "Server is in read-only mode; writes are disabled "
+                            + "(toggle in Protégé ▸ Preferences ▸ MCP).",
+                    java.util.Map.of("effects_prevented", true), false);
+        }
+        InteractivePromptGateway.WriteDecision outcome = confirmWriteOutcome(ctx, exchange, summary);
+        if (outcome == InteractivePromptGateway.WriteDecision.TIMED_OUT) {
+            throw new ToolArgException("write_timeout",
+                    "Write confirmation timed out waiting for user approval.",
+                    java.util.Map.of("effects_prevented", true), false);
+        }
+        if (outcome != InteractivePromptGateway.WriteDecision.ALLOW_ONCE
+                && outcome != InteractivePromptGateway.WriteDecision.ALLOW_TURN) {
+            throw new ToolArgException("write_declined",
+                    "Write declined by the user.",
+                    java.util.Map.of("effects_prevented", true), false);
+        }
+    }
+
     static CallToolResult readOnlyDenied() {
         return refusal("read_only",
                 "Server is in read-only mode; writes are disabled "

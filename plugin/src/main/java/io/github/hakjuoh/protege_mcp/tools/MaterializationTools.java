@@ -27,7 +27,12 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.RemoveAxiom;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.contracts.api.MaterializationToolApi;
 import io.github.hakjuoh.protege_mcp.core.owl.VerifiedOntologyRoundTrip;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
 import io.github.hakjuoh.protege_mcp.core.release.ArtifactStore;
@@ -51,32 +56,52 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /** Live preview and single-broadcast commit adapter for inference materialization. */
-public final class MaterializationTools {
+public final class MaterializationTools implements MaterializationToolApi {
     private static final ReasonerCapabilityRegistry PROFILES = new ReasonerCapabilityRegistry();
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
     private static final long MAX_MAPPING_BYTES = 64L * 1024 * 1024;
     private static final long MAX_SOURCE_AXIOMS = 500_000L;
     static final int MAX_LIVE_MATERIALIZED_AXIOMS = 500;
 
-    private MaterializationTools() {
+    private final ToolContext context;
+
+    MaterializationTools(ToolContext context) {
+        this.context = context;
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
-        tools.tool("materialize_inferences", (exchange, request) -> preview(
-                context, exchange, Tools.args(request)));
-        tools.tool("commit_materialization", (exchange, request) -> commit(
-                context, exchange, Tools.args(request)));
+        tools.registerAnnotated(new MaterializationTools(context));
     }
 
-    private static CallToolResult preview(ToolContext context, McpSyncServerExchange exchange,
-            Map<String, Object> arguments) {
-        CapturedJob captured = captureJob(context, exchange, arguments);
+    @Override
+    public MaterializationPreviewOutput materializeInferences(MaterializeInferencesInput input) {
+        Map<String, Object> arguments = toNonNullMap(input);
+        CapturedJob captured = captureJob(context, ToolRegistry.currentExchange(), arguments);
         try {
             MaterializationArtifact artifact = runJob(context, captured);
             publishJobArtifact(context, captured, artifact);
-            return Tools.ok(artifact.report());
+            return JSON.convertValue(artifact.report(), MaterializationPreviewOutput.class);
         } catch (MaterializationException failure) {
             throw toolFailure(failure);
         }
+    }
+
+    @Override
+    public CommitMaterializationOutput commitMaterialization(CommitMaterializationInput input) {
+        CallToolResult result = commit(context, ToolRegistry.currentExchange(), toNonNullMap(input));
+        return JSON.convertValue(result.structuredContent(), CommitMaterializationOutput.class);
+    }
+
+    private static Map<String, Object> toNonNullMap(Object input) {
+        Map<String, Object> raw = JSON.convertValue(input, MAP_TYPE);
+        Map<String, Object> clean = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            if (entry.getValue() != null) {
+                clean.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return clean;
     }
 
     /** Capture every live and filesystem input before an asynchronous materialization is admitted. */

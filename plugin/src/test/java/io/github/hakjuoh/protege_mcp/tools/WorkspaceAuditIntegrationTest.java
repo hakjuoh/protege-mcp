@@ -48,7 +48,8 @@ class WorkspaceAuditIntegrationTest {
                             1, dispatches), null);
             ToolRegistry registry = new ToolRegistry(context.audit());
             registry.tool("list_ontologies", (exchange, request) -> Tools.ok(Map.of(
-                    "valid", true, "ontology_content", "must-not-be-logged")));
+                    "count", 0, "active", "https://example.org/audit", "dirty_count", 0,
+                    "ontologies", List.of(), "note", "must-not-be-logged")));
             var handler = registry.build().get(0).callHandler();
 
             var success = handler.apply(exchange(new AuthenticatedPrincipal(
@@ -90,7 +91,8 @@ class WorkspaceAuditIntegrationTest {
             ToolRegistry registry = new ToolRegistry(context(temp).audit());
             registry.tool("list_ontologies", (exchange, request) -> {
                 breakAuditStream(temp);
-                return Tools.ok(Map.of("valid", true));
+                return Tools.ok(Map.of("count", 0, "active", "test", "dirty_count", 0,
+                        "ontologies", List.of(), "note", "ok"));
             });
 
             var result = registry.build().get(0).callHandler().apply(

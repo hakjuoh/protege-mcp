@@ -13,8 +13,8 @@ import java.util.Map;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.OWLOntology;
 
-import io.github.hakjuoh.protege_mcp.contracts.CrateToolSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
+import io.github.hakjuoh.protege_mcp.contracts.api.CrateToolApi;
 import io.github.hakjuoh.protege_mcp.core.crate.CrateDrift;
 import io.github.hakjuoh.protege_mcp.core.crate.FileDigest;
 import io.github.hakjuoh.protege_mcp.core.crate.ProjectCrateGenerator;
@@ -40,9 +40,39 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * with the live active OWL ontology (vocabulary binding, ontology packaging overlay, ABox/SPARQL
  * projection, and ontology term validation) and optional project policies.
  */
-public final class CrateTools {
+public final class CrateTools implements CrateToolApi {
 
-    private CrateTools() {
+    private final ToolContext ctx;
+
+    CrateTools(ToolContext ctx) {
+        this.ctx = ctx;
+    }
+
+    public static void register(ToolRegistry tools, ToolContext ctx) {
+        tools.registerAnnotated(new CrateTools(ctx));
+    }
+
+    @Override
+    public InspectCrateOutput inspectCrate(InspectCrateInput input) {
+        Map<String, Object> args = rawOrMapped(input);
+        return Tools.unwrap(inspect(ctx, ToolRegistry.currentExchange(), args), InspectCrateOutput.class);
+    }
+
+    @Override
+    public ManageCrateOutput manageCrate(ManageCrateInput input) {
+        Map<String, Object> args = rawOrMapped(input);
+        return Tools.unwrap(manage(ctx, ToolRegistry.currentExchange(), args), ManageCrateOutput.class);
+    }
+
+    @Override
+    public ValidateCrateOutput validateCrate(ValidateCrateInput input) {
+        Map<String, Object> args = rawOrMapped(input);
+        return Tools.unwrap(validate(ctx, ToolRegistry.currentExchange(), args), ValidateCrateOutput.class);
+    }
+
+    private static Map<String, Object> rawOrMapped(Object input) {
+        Map<String, Object> raw = ToolRegistry.currentArguments();
+        return raw.isEmpty() ? Tools.toArgMap(input) : raw;
     }
 
     /** Immutable coordinates captured on the EDT; all I/O runs off-thread. */
@@ -320,14 +350,5 @@ public final class CrateTools {
             }
         }
         return out;
-    }
-
-    public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool(CrateToolSchemas.TOOL_INSPECT_CRATE,
-                (ex, req) -> inspect(ctx, ex, Tools.args(req)));
-        tools.tool(CrateToolSchemas.TOOL_MANAGE_CRATE,
-                (ex, req) -> manage(ctx, ex, Tools.args(req)));
-        tools.tool(CrateToolSchemas.TOOL_VALIDATE_CRATE,
-                (ex, req) -> validate(ctx, ex, Tools.args(req)));
     }
 }

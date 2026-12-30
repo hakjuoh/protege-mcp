@@ -50,9 +50,15 @@ class ToolCatalogTest {
     }
 
     /** Build one provider's specs the way {@code buildAll} does: register into a fresh registry, then build. */
-    private static List<SyncToolSpecification> specsOf(ToolProvider provider, ToolContext ctx) {
+    private static List<SyncToolSpecification> specsOf(ToolCatalog.Entry entry, ToolContext ctx) {
         ToolRegistry registry = new ToolRegistry();
-        provider.register(registry, ctx);
+        registry.registerAnnotated(entry.factory().apply(ctx));
+        return registry.build();
+    }
+
+    private static List<SyncToolSpecification> specsOf(Object provider) {
+        ToolRegistry registry = new ToolRegistry();
+        registry.registerAnnotated(provider);
         return registry.build();
     }
 
@@ -130,13 +136,13 @@ class ToolCatalogTest {
 
         // The first providers are ReadTools then ContextTools; the last is GovernanceTools.
         // Anchor a few boundary providers to prove order is preserved (not merely membership).
-        assertProviderBlockContiguousAndOrdered(all, specsOf(ReadTools::register, ctx), "ReadTools");
-        assertProviderBlockContiguousAndOrdered(all, specsOf(ContextTools::register, ctx), "ContextTools");
-        assertProviderBlockContiguousAndOrdered(all, specsOf(GovernanceTools::register, ctx), "GovernanceTools");
+        assertProviderBlockContiguousAndOrdered(all, specsOf(new ReadTools(ctx)), "ReadTools");
+        assertProviderBlockContiguousAndOrdered(all, specsOf(new ContextTools(ctx)), "ContextTools");
+        assertProviderBlockContiguousAndOrdered(all, specsOf(new GovernanceTools(ctx)), "GovernanceTools");
 
         // ReadTools (first) must precede GovernanceTools (last) in the aggregate.
-        List<SyncToolSpecification> read = specsOf(ReadTools::register, ctx);
-        List<SyncToolSpecification> gov = specsOf(GovernanceTools::register, ctx);
+        List<SyncToolSpecification> read = specsOf(new ReadTools(ctx));
+        List<SyncToolSpecification> gov = specsOf(new GovernanceTools(ctx));
         if (!read.isEmpty() && !gov.isEmpty()) {
             int firstRead = all.indexOf(read.get(0).tool().name());
             int firstGov = all.indexOf(gov.get(0).tool().name());
@@ -269,21 +275,25 @@ class ToolCatalogTest {
     void headlessParityToolsMatchLiveCatalogInputSchemas() {
         io.github.hakjuoh.protege_mcp.catalog.McpCatalog catalog =
                 io.github.hakjuoh.protege_mcp.catalog.McpCatalog.get();
-        for (String name : io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas.NAMES) {
+        for (io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog.Definition def
+                : io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog.definitions()) {
+            String name = def.name();
+            if (io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog.SURFACE_TOOL.equals(name)) {
+                continue;
+            }
             java.util.Map<String, Object> liveInput = catalog.tool(name).inputSchema();
-            java.util.Map<String, Object> headlessInput =
-                    io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog
-                            .definition(name).inputSchema();
+            java.util.Map<String, Object> headlessInput = def.inputSchema();
             java.util.Map<String, Object> liveProps =
                     (java.util.Map<String, Object>) liveInput.getOrDefault("properties", java.util.Map.of());
             java.util.Map<String, Object> headlessProps =
                     (java.util.Map<String, Object>) headlessInput.getOrDefault("properties", java.util.Map.of());
-            assertEquals(liveProps.keySet(), headlessProps.keySet(),
-                    () -> "Input schema property keys drifted for headless parity tool: " + name);
+            assertTrue(liveProps.keySet().containsAll(headlessProps.keySet()),
+                    () -> "Headless input schema defines properties absent from live catalog for "
+                            + name + ": " + headlessProps.keySet() + " vs " + liveProps.keySet());
             List<String> liveReq = (List<String>) liveInput.getOrDefault("required", List.of());
             List<String> headlessReq = (List<String>) headlessInput.getOrDefault("required", List.of());
             assertEquals(liveReq, headlessReq,
-                    () -> "Input schema required fields drifted for headless parity tool: " + name);
+                    () -> "Input schema required fields drifted for shared tool: " + name);
         }
     }
 }

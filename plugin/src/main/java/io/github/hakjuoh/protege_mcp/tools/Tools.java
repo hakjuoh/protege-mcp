@@ -23,6 +23,10 @@ import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObject;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
@@ -32,7 +36,76 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  */
 public final class Tools {
 
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+
     private Tools() {
+    }
+
+    /**
+     * Unwrap a {@link CallToolResult} produced by an internal helper into a typed output record.
+     * If {@code result} is an error result, rethrows a canonical {@link ToolArgException} preserving
+     * its {@code code}, {@code message}, {@code details}, and {@code retryable} metadata.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T unwrap(CallToolResult result, Class<T> outputType) {
+        if (result == null) {
+            throw new ToolArgException("internal_error", "Tool produced no result.", Map.of(), false);
+        }
+        if (Boolean.TRUE.equals(result.isError())) {
+            Object content = result.structuredContent();
+            if (content instanceof Map<?, ?> body) {
+                String code = body.get("code") instanceof String c && !c.isBlank() ? c : "tool_error";
+                String message = body.get("message") instanceof String m && !m.isBlank()
+                        ? m
+                        : (body.get("error") instanceof String e ? e : "Tool execution failed.");
+                Map<String, Object> details = body.get("details") instanceof Map<?, ?> d
+                        ? (Map<String, Object>) d : Map.of();
+                boolean retryable = Boolean.TRUE.equals(body.get("retryable"));
+                throw new ToolArgException(code, message, details, retryable);
+            }
+            throw new ToolArgException("tool_error", String.valueOf(content), Map.of(), false);
+        }
+        return JSON.convertValue(result.structuredContent(), outputType);
+    }
+
+    /**
+     * Convert a typed input record into a mutable argument map, omitting entries whose value is
+     * {@code null} (so {@code containsKey} checks match raw JSON requests with optional fields
+     * omitted).
+     */
+    public static Map<String, Object> toArgMap(Object input) {
+        if (input == null) {
+            return new LinkedHashMap<>();
+        }
+        Map<String, Object> raw = JSON.convertValue(input, MAP_TYPE);
+        Map<String, Object> clean = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            if (entry.getValue() != null) {
+                clean.put(entry.getKey(), stripNullMapValues(entry.getValue()));
+            }
+        }
+        return clean;
+    }
+
+    private static Object stripNullMapValues(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                if (e.getValue() != null) {
+                    copy.put(String.valueOf(e.getKey()), stripNullMapValues(e.getValue()));
+                }
+            }
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            java.util.ArrayList<Object> copy = new java.util.ArrayList<>(list.size());
+            for (Object item : list) {
+                copy.add(stripNullMapValues(item));
+            }
+            return copy;
+        }
+        return value;
     }
 
     // ------------------------------------------------------------------ results (structured JSON)

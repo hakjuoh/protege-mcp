@@ -21,11 +21,17 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.profiles.Profiles;
 import org.semanticweb.owlapi.search.EntitySearcher;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
 import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
 import io.github.hakjuoh.protege_mcp.core.qc.GovernanceSummary;
 import io.github.hakjuoh.protege_mcp.core.qc.QcFindingIdentity;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
  * Project-governance validation: the layer above {@code validate_ontology}'s generic modelling-quality
@@ -55,16 +61,70 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  */
 public final class GovernanceTools {
 
-    private GovernanceTools() {
+    private final ToolContext ctx;
+
+    GovernanceTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /** Default OWL 2 profile checked when the caller does not name one. */
     static final String DEFAULT_PROFILE = "DL";
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("validate_governance",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new GovernanceTools(ctx));
+    }
+
+    record ValidateGovernanceInput(
+            @JsonProperty("include_imports")
+            @Param(description = "Treat the whole imports closure as owned and audit it too (default false: only the active ontology's own terms).")
+            Boolean includeImports,
+
+            @JsonProperty("owl_profile")
+            @Param(description = "OWL 2 profile to check conformance against: DL (default), EL, QL, RL. Pass 'none' or 'Full' to skip.")
+            String owlProfile,
+
+            @JsonProperty("required_namespaces")
+            @Param(description = "Owned entity IRIs must start with one of these namespace prefixes (optional).")
+            List<String> requiredNamespaces,
+
+            @JsonProperty("iri_pattern")
+            @Param(description = "Owned entity IRIs must match this Java regular expression (optional).")
+            String iriPattern,
+
+            @JsonProperty("required_annotations")
+            @Param(description = "Annotation properties every owned class/property must carry (IRI/CURIE/name, or 'label'/'definition').")
+            List<String> requiredAnnotations,
+
+            @JsonProperty("entity_types")
+            @Param(description = "Optional OWL entity type filter: Class, ObjectProperty, DataProperty, AnnotationProperty, NamedIndividual.")
+            List<String> entityTypes,
+
+            @JsonProperty("check_ownership")
+            @Param(description = "Flag logical axioms in the active ontology whose subject is an imported term (default true).")
+            Boolean checkOwnership,
+
+            @Param(min = 0, max = 10_000, description = "Max sample offenders/details per check (default 25).")
+            Integer limit,
+
+            @JsonProperty("timeout_ms")
+            @Param(description = "Time budget in ms before the call returns a timeout error (default 60000).")
+            Integer timeoutMs) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.VALIDATE_GOVERNANCE,
+            title = "Validate Governance",
+            description = "Audit the active ontology against project governance rules: OWL 2 "
+                    + "profile conformance (default DL), module ownership / import layering "
+                    + "(default check_ownership=true), optional IRI namespace/pattern policy, and "
+                    + "optional required annotations, returning exact audited_entities summaries "
+                    + "and per-check findings.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public CallToolResult validateGovernance(ValidateGovernanceInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     boolean checkOwnership = Tools.optBool(a, "check_ownership", true);
                     List<String> requiredNamespaces = Tools.stringList(a, "required_namespaces");
@@ -130,7 +190,6 @@ public final class GovernanceTools {
                                     + "run run_reasoner for satisfiability and validate_ontology for "
                                     + "generic modelling quality.")
                             .result();
-                });
     }
 
     // ================================================================== phase 1 (model thread)

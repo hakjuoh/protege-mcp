@@ -256,8 +256,9 @@ class CoverageAuditServiceTest {
 
         // Validate against strict JSON Schema contract
         List<String> violations = io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator
-                .compile(io.github.hakjuoh.protege_mcp.contracts.CoverageAuditToolSchemas
-                        .output("analyze_cq_coverage"))
+                .compile(io.github.hakjuoh.protege_mcp.contracts.schema.RecordSchemaGenerator
+                        .objectSchema(io.github.hakjuoh.protege_mcp.contracts.api
+                                .CoverageAuditToolApi.AnalyzeCqCoverageOutput.class))
                 .violations(full);
         assertTrue(violations.isEmpty(), () -> "Schema violations: " + violations);
     }

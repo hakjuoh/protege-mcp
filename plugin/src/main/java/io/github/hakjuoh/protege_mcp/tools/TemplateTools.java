@@ -15,6 +15,7 @@ import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.TemplateToolApi;
 import io.github.hakjuoh.protege_mcp.core.workspace.SecureProjectFileReader;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.template.TemplateCompiler;
@@ -37,18 +38,39 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * Live Protégé adapter for unified bidirectional ontology template export, inspection,
  * verification, and change-set preview across all registered {@link TemplateFormatCodec}s.
  */
-public final class TemplateTools {
+public final class TemplateTools implements TemplateToolApi {
 
-    private TemplateTools() {
+    private final ToolContext context;
+
+    TemplateTools(ToolContext context) {
+        this.context = context;
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
-        tools.tool("export_ontology_template",
-                (exchange, request) -> export(context, exchange, request));
-        tools.tool("inspect_ontology_template",
-                (exchange, request) -> inspect(context, exchange, request));
-        tools.tool("preview_ontology_template",
-                (exchange, request) -> preview(context, exchange, request));
+        tools.registerAnnotated(new TemplateTools(context));
+    }
+
+    @Override
+    public ExportOntologyTemplateOutput exportOntologyTemplate(ExportOntologyTemplateInput input) {
+        return Tools.unwrap(export(context, ToolRegistry.currentExchange(), rawOrMapped(input)),
+                ExportOntologyTemplateOutput.class);
+    }
+
+    @Override
+    public InspectOntologyTemplateOutput inspectOntologyTemplate(InspectOntologyTemplateInput input) {
+        return Tools.unwrap(inspect(context, ToolRegistry.currentExchange(), rawOrMapped(input)),
+                InspectOntologyTemplateOutput.class);
+    }
+
+    @Override
+    public PreviewOntologyTemplateOutput previewOntologyTemplate(PreviewOntologyTemplateInput input) {
+        return Tools.unwrap(preview(context, ToolRegistry.currentExchange(), rawOrMapped(input)),
+                PreviewOntologyTemplateOutput.class);
+    }
+
+    private static Map<String, Object> rawOrMapped(Object input) {
+        Map<String, Object> raw = ToolRegistry.currentArguments();
+        return raw.isEmpty() ? Tools.toArgMap(input) : raw;
     }
 
     /** The ontology a template is compiled against: the named target when given, else the active one. */
@@ -65,8 +87,7 @@ public final class TemplateTools {
 
     @SuppressWarnings("unchecked")
     private static CallToolResult export(ToolContext context, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
+            Map<String, Object> args) {
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(context, exchange,
                 Tools.optString(args, "policy_path"));
 
@@ -191,8 +212,7 @@ public final class TemplateTools {
     }
 
     private static CallToolResult inspect(ToolContext context, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
+            Map<String, Object> args) {
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(context, exchange,
                 Tools.optString(args, "policy_path"));
 
@@ -218,8 +238,7 @@ public final class TemplateTools {
     }
 
     private static CallToolResult preview(ToolContext context, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
+            Map<String, Object> args) {
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(context, exchange,
                 Tools.optString(args, "policy_path"));
 

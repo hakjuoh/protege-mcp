@@ -15,6 +15,7 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
+import io.github.hakjuoh.protege_mcp.contracts.api.SparqlQueryToolApi;
 import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
 
 /**
@@ -35,16 +36,23 @@ import io.github.hakjuoh.protege_mcp.core.qc.RdfQueryService;
  * MCP server itself is built ({@code McpServerController.start}) and covers any future TCCL-first
  * ServiceLoader path (e.g. JSON-LD / jakarta.json).
  */
-public final class SparqlTools {
+public final class SparqlTools implements SparqlQueryToolApi {
 
-    private SparqlTools() {
+    private final ToolContext ctx;
+
+    SparqlTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     private static final String XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("sparql_query",
-                (ex, req) -> query(ctx, Tools.args(req)));
+        tools.registerAnnotated(new SparqlTools(ctx));
+    }
+
+    @Override
+    public SparqlQueryOutput sparqlQuery(SparqlQueryInput input) {
+        return Tools.unwrap(query(ctx, Tools.toArgMap(input)), SparqlQueryOutput.class);
     }
 
     /**

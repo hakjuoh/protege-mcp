@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedPromptScanner;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolListProjector;
 import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
@@ -150,16 +151,18 @@ final class HeadlessStdioServer {
     }
 
     private static List<SyncPromptSpecification> buildHeadlessPrompts() {
-        return PromptDefinitions.headlessApplicable().stream()
-                .map(def -> {
-                    List<PromptArgument> args = def.arguments().stream()
+        PromptDefinitions prompts = new PromptDefinitions();
+        return PromptDefinitions.headlessSpecs().stream()
+                .map(spec -> {
+                    List<PromptArgument> args = spec.arguments().stream()
                             .map(a -> new PromptArgument(a.name(), a.description(), a.required()))
                             .toList();
-                    Prompt prompt = new Prompt(def.name(), def.description(), args);
+                    Prompt prompt = new Prompt(spec.name(), spec.description(), args);
                     return new SyncPromptSpecification(prompt, (exchange, request) -> {
-                        String text = def.render(request == null ? Map.of() : request.arguments());
+                        String text = AnnotatedPromptScanner.invoke(
+                                prompts, spec, request == null ? Map.of() : request.arguments());
                         PromptMessage msg = new PromptMessage(Role.USER, new TextContent(text));
-                        return new GetPromptResult(def.description(), List.of(msg));
+                        return new GetPromptResult(spec.description(), List.of(msg));
                     });
                 })
                 .toList();

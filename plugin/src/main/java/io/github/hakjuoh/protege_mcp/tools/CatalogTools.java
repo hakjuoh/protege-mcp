@@ -24,7 +24,13 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.workspace.OfflineCatalog;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -37,16 +43,42 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  */
 public final class CatalogTools {
 
-    private CatalogTools() {
+    private final ToolContext ctx;
+
+    CatalogTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /** Protégé's catalog file name (matches OntologyCatalogManager.CATALOG_NAME). */
     private static final String CATALOG_NAME = "catalog-v001.xml";
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("write_catalog",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new CatalogTools(ctx));
+    }
+
+    record WriteCatalogInput(
+            @Param(description = "Target folder, or a catalog file path (default: the active ontology's document folder, file catalog-v001.xml).")
+            String path,
+
+            @JsonProperty("direct_imports_only")
+            @Param(description = "Map only directly-imported ontologies instead of the full imports closure (default false).")
+            Boolean directImportsOnly) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.WRITE_CATALOG,
+            title = "Write Catalog",
+            description = "Write an OASIS catalog-v001.xml next to the active ontology that maps "
+                    + "each imported ontology IRI (and version IRI) to the local file it loaded "
+                    + "from, so the module re-opens offline. Imports that are unresolved or not "
+                    + "backed by a local file are reported as skipped. Not undoable.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = true)
+    public CallToolResult writeCatalog(WriteCatalogInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String configuredPath = Tools.optString(a, "path");
                     boolean directOnly = Tools.optBool(a, "direct_imports_only", false);
                     DirectAccessPolicy.Rules accessRules = DirectAccessPolicy.resolve(ctx, ex);
@@ -72,7 +104,6 @@ public final class CatalogTools {
                     }
                     final Path authorized = authorizedImplicit;
                     return ctx.access().compute(mm -> writeCatalog(mm, path, directOnly, authorized));
-                });
     }
 
     private static CallToolResult writeCatalog(OWLModelManager mm, String path, boolean directOnly) {

@@ -1,7 +1,16 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
-import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.contracts.api.OntologyLoadToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlParsingErrors;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import org.protege.editor.owl.model.OWLModelManager;
@@ -41,199 +50,459 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  * as its own loaded ontology and makes it active, while {@code merge_ontology_document} copies a
  * document's content into the already-active ontology.
  */
-public final class OntologyDocumentTools {
+public final class OntologyDocumentTools implements OntologyLoadToolApi {
 
-    private OntologyDocumentTools() {}
+    private final ToolContext ctx;
+
+    OntologyDocumentTools(ToolContext ctx) {
+        this.ctx = ctx;
+    }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool(
-                "load_ontology",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String source = Tools.optString(a, "source");
-                    boolean keepActive = Tools.optBool(a, "keep_active", false);
-                    boolean reload = Tools.optBool(a, "reload", false);
-                    boolean force = Tools.optBool(a, "force", false);
-                    if (source == null) {
-                        if (!reload) {
-                            throw new ToolArgException(
-                                    "'source' is required unless reload=true.");
-                        }
-                        source = ctx.access().compute(mm -> {
-                            OWLOntology active = mm.getActiveOntology();
-                            IRI docIri = mm.getOWLOntologyManager().getOntologyDocumentIRI(active);
-                            if (docIri == null) {
-                                throw new ToolArgException(
-                                        "Active ontology has no document IRI to reload from; pass 'source'.");
-                            }
-                            java.io.File localFile = SidecarPaths.toFile(docIri);
-                            if (localFile != null) {
-                                if (!localFile.isFile()) {
-                                    throw new ToolArgException(
-                                            "Active ontology document file does not exist on disk: "
-                                                    + localFile);
-                                }
-                                return localFile.getAbsolutePath();
-                            }
-                            String raw = docIri.toString();
-                            if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                                return raw;
-                            }
-                            throw new ToolArgException(
-                                    "Active ontology has no reloadable file or HTTP(S) document source ("
-                                            + raw + "); pass 'source'.");
-                        });
+        tools.registerAnnotated(new OntologyDocumentTools(ctx));
+    }
+
+    // ---- Live-Only Records ----
+
+    record CloseOntologyInput(
+            @JsonProperty("ontology_iri")
+            @Param(description = "Ontology IRI, version IRI, or document IRI of the loaded ontology to close (defaults to the active ontology).")
+            String ontologyIri,
+
+            @Param(description = "Discard unsaved in-memory edits when closing a dirty ontology (default false).")
+            Boolean force,
+
+            @JsonProperty("force_imported")
+            @Param(description = "Allow unloading an ontology that is imported by another open ontology (default false).")
+            Boolean forceImported) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CloseOntologyOutput(
+            @Param(required = true, description = "True when the ontology was removed from the workspace.")
+            boolean closed,
+
+            @JsonProperty("closed_ontology_iri")
+            @Param(required = true, description = "Closed ontology IRI or label.")
+            String closedOntologyIri,
+
+            @JsonProperty("active_ontology_iri")
+            @Param(required = true, description = "Active ontology IRI or label after closing.")
+            String activeOntologyIri,
+
+            @JsonProperty("remaining_count")
+            @Param(required = true, description = "Number of ontologies still loaded in the workspace.")
+            int remainingCount,
+
+            @JsonProperty("was_active")
+            @Param(required = true, description = "Whether the closed ontology was previously the active ontology.")
+            boolean wasActive,
+
+            @Param(required = true, description = "Whether force=true was passed.")
+            boolean forced,
+
+            @JsonProperty("dirty_discarded")
+            @Param(required = true, description = "Whether unsaved in-memory edits were discarded.")
+            boolean dirtyDiscarded,
+
+            @JsonProperty("affected_importers")
+            @Param(description = "Loaded ontologies whose imports closure included the closed ontology (present when force_imported=true).")
+            List<String> affectedImporters,
+
+            @Param(description = "Warning when closing an imported ontology leaves an importer's closure unresolved.")
+            String warning,
+
+            @Param(required = true, description = "Lifecycle note regarding the undo stack and dirty-state handling.")
+            String note) {
+    }
+
+    record MergeOntologyDocumentInput(
+            @Param(required = true, description = "Local file path, file: IRI, http(s) document IRI, or GitHub blob URL.")
+            String source,
+
+            @JsonProperty("replace_active")
+            @Param(description = "Remove active ontology axioms/imports/ontology annotations first (default false).")
+            Boolean replaceActive,
+
+            @JsonProperty("copy_ontology_id")
+            @Param(description = "Copy source ontology IRI/version to the active ontology. Defaults to replace_active.")
+            Boolean copyOntologyId,
+
+            @Param(description = "Dry-run: report what the merge would copy/remove without applying anything (works in read-only mode). Default false.")
+            Boolean preview,
+
+            @JsonProperty("connection_timeout_ms")
+            @Param(description = "Remote document connection timeout (default 15000).")
+            Integer connectionTimeoutMs,
+
+            @JsonProperty("missing_imports")
+            @Param(enumValues = {"warn", "error", "silent"},
+                    description = "Missing-import policy: warn (default), error, or silent.")
+            String missingImports,
+
+            @Param(enumValues = {"deny", "allow"},
+                    description = "Optional request-level network control (most-restrictive-wins).")
+            String network) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record MergeOntologyDocumentOutput(
+            @Param(description = "True when preview=true dry-run ran without applying changes.")
+            Boolean preview,
+
+            @JsonProperty("merged_document")
+            @Param(required = true, description = "Source path or document IRI merged.")
+            String mergedDocument,
+
+            @JsonProperty("source_ontology")
+            @Param(required = true, description = "Source ontology label or IRI.")
+            String sourceOntology,
+
+            @JsonProperty("replace_active")
+            @Param(required = true, description = "Whether replace_active=true was used.")
+            boolean replaceActive,
+
+            @Param(jsonDepth = 2, description = "Counts of removed axioms/imports/annotations when replace_active=true.")
+            Map<String, Object> removed,
+
+            @JsonProperty("would_remove")
+            @Param(jsonDepth = 2, description = "Counts that would be removed under preview=true with replace_active=true.")
+            Map<String, Object> wouldRemove,
+
+            @Param(jsonDepth = 2, description = "Counts of copied axioms/imports/annotations and whether ontology_id was copied.")
+            Map<String, Object> copied,
+
+            @JsonProperty("would_copy")
+            @Param(jsonDepth = 2, description = "Counts that would be copied under preview=true.")
+            Map<String, Object> wouldCopy,
+
+            @JsonProperty("skipped_ontology_id")
+            @Param(description = "Reason ontology_id copy was skipped due to collision.")
+            String skippedOntologyId,
+
+            @JsonProperty("missing_imports_mode")
+            @Param(required = true, description = "Applied missing_imports policy.")
+            String missingImportsMode,
+
+            @JsonProperty("resolved_imports")
+            @Param(required = true, description = "Resolved imports descriptors from the merged document.")
+            @Items(jsonDepth = 3)
+            List<Map<String, Object>> resolvedImports,
+
+            @JsonProperty("unresolved_imports")
+            @Param(required = true, description = "Unresolved import IRIs.")
+            List<String> unresolvedImports,
+
+            @JsonProperty("unresolved_import_details")
+            @Param(description = "Structured diagnostics for unresolved or network-blocked imports.")
+            List<UnresolvedImportDetailOutput> unresolvedImportDetails,
+
+            @JsonProperty("catalog_stub")
+            @Param(jsonDepth = 3, description = "Offline catalog-v001.xml mapping stub when imports were network-blocked.")
+            Map<String, Object> catalogStub,
+
+            @JsonProperty("already_present_axioms")
+            @Param(description = "Count of source axioms already present in active ontology during preview.")
+            Integer alreadyPresentAxioms,
+
+            @JsonProperty("total_changes")
+            @Param(description = "Total OWLAPI ontology changes planned under preview=true.")
+            Integer totalChanges,
+
+            @Param(description = "Active ontology axiom/import counts after merge.")
+            ActiveOntologyCountsOutput active,
+
+            @Param(description = "Preview advisory note.")
+            String note) {
+    }
+
+    record SetActiveOntologyInput(
+            @JsonProperty("ontology_iri")
+            @Param(required = true, description = "Ontology IRI or version IRI of a loaded ontology (see list_ontologies).")
+            String ontologyIri) {
+    }
+
+    record SetActiveOntologyOutput(
+            @JsonProperty("active_ontology")
+            @Param(required = true, description = "Active ontology label or IRI.")
+            String activeOntology,
+
+            @Param(required = true, description = "True when the active ontology changed.")
+            boolean changed,
+
+            @Param(required = true, description = "Total axioms in the active ontology.")
+            int axioms,
+
+            @JsonProperty("logical_axioms")
+            @Param(required = true, description = "Logical axioms in the active ontology.")
+            int logicalAxioms,
+
+            @JsonProperty("direct_imports")
+            @Param(required = true, description = "Direct owl:imports declarations in the active ontology.")
+            int directImports) {
+    }
+
+    record CreateOntologyInput(
+            @JsonProperty("ontology_iri")
+            @Param(required = true, description = "IRI of the new ontology.")
+            String ontologyIri,
+
+            @JsonProperty("version_iri")
+            @Param(description = "Optional version IRI.")
+            String versionIri,
+
+            @Param(description = "Optional file path to bind the new ontology to.")
+            String path,
+
+            @JsonProperty("keep_active")
+            @Param(description = "Keep the current active ontology instead of switching to the new one (default false).")
+            Boolean keepActive) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CreateOntologyOutput(
+            @JsonProperty("created_ontology")
+            @Param(required = true, description = "Created ontology label or IRI.")
+            String createdOntology,
+
+            @JsonProperty("active_ontology")
+            @Param(required = true, description = "Active ontology label or IRI after creation.")
+            String activeOntology,
+
+            @JsonProperty("kept_active")
+            @Param(required = true, description = "True when the previously active ontology remained active.")
+            boolean keptActive,
+
+            @JsonProperty("document_iri")
+            @Param(description = "Bound document IRI when path was supplied.")
+            String documentIri,
+
+            @JsonProperty("workspace_ontologies")
+            @Param(required = true, description = "Total loaded ontologies in the workspace.")
+            int workspaceOntologies,
+
+            @Param(required = true, description = "Undo-stack lifecycle note.")
+            String note) {
+    }
+
+    @Override
+    public LoadOntologyOutput loadOntology(LoadOntologyInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        String source = Tools.optString(a, "source");
+        boolean keepActive = Tools.optBool(a, "keep_active", false);
+        boolean reload = Tools.optBool(a, "reload", false);
+        boolean force = Tools.optBool(a, "force", false);
+        if (source == null) {
+            if (!reload) {
+                throw new ToolArgException(
+                        "'source' is required unless reload=true.");
+            }
+            source = ctx.access().compute(mm -> {
+                OWLOntology active = mm.getActiveOntology();
+                IRI docIri = mm.getOWLOntologyManager().getOntologyDocumentIRI(active);
+                if (docIri == null) {
+                    throw new ToolArgException(
+                            "Active ontology has no document IRI to reload from; pass 'source'.");
+                }
+                java.io.File localFile = SidecarPaths.toFile(docIri);
+                if (localFile != null) {
+                    if (!localFile.isFile()) {
+                        throw new ToolArgException(
+                                "Active ontology document file does not exist on disk: "
+                                        + localFile);
                     }
-                    int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
-                    MissingImportsMode missingImports =
-                            MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
-                    DirectAccessPolicy.Rules accessRules =
-                            DirectAccessPolicy.resolve(ctx, ex)
-                                    .withRequestNetwork(Tools.optString(a, "network"));
-                    DirectAccessPolicy.Source authorized = accessRules.authorizeSource(source);
-                    return OntologyDocumentLoader.doLoad(
-                            ctx,
-                            ex,
-                            authorized.value(),
-                            timeoutMs,
-                            keepActive,
-                            missingImports,
-                            accessRules.importNetworkRule(),
-                            accessRules,
-                            reload,
-                            force);
-                });
-        tools.tool(
-                "close_ontology",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String ontologyIri = Tools.optString(a, "ontology_iri");
-                    boolean force = Tools.optBool(a, "force", false);
-                    boolean forceImported = Tools.optBool(a, "force_imported", false);
-                    return OntologyDocumentLoader.doClose(ctx, ex, ontologyIri, force, forceImported);
-                });
-        tools.tool(
-                "merge_ontology_document",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String source = Tools.reqString(a, "source");
-                    boolean replaceActive = Tools.optBool(a, "replace_active", false);
-                    boolean copyOntologyId = Tools.optBool(a, "copy_ontology_id", replaceActive);
-                    boolean preview = Tools.optBool(a, "preview", false);
-                    int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
-                    MissingImportsMode missingImports =
-                            MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
-                    DirectAccessPolicy.Rules accessRules =
-                            DirectAccessPolicy.resolve(ctx, ex)
-                                    .withRequestNetwork(Tools.optString(a, "network"));
-                    DirectAccessPolicy.Source authorized = accessRules.authorizeSource(source);
-                    source = authorized.value();
-                    String summary =
-                            replaceActive
-                                    ? "replace active ontology — delete ALL its axioms, imports and"
-                                          + " ontology annotations — with "
-                                            + source
-                                    : "merge ontology document " + source;
-                    if (!preview) {
-                        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, summary);
-                        if (denied != null) {
-                            return denied;
-                        }
-                    }
-                    MergePreparation preparation =
-                            ctx.access()
-                                    .compute(
-                                            mm ->
-                                                    new MergePreparation(
-                                                            workspaceImportMappings(mm),
-                                                            preview
-                                                                    ? null
-                                                                    : captureMergeCoordinates(
-                                                                            ctx, mm)));
-                    LoadedOntology loaded =
-                            load(
-                                    source,
-                                    timeoutMs,
-                                    missingImports,
-                                    preparation.workspaceMappings(),
-                                    accessRules.importNetworkRule());
-                    // A whole-document merge applies thousands of changes in one EDT batch, so give
-                    // it a longer bound than the default. Otherwise a slow but successful apply is
-                    // reported as a timeout while the model keeps mutating.
-                    return ctx.access()
-                            .compute(
-                                    mm ->
-                                            apply(
-                                                    ctx,
-                                                    mm,
-                                                    loaded,
-                                                    replaceActive,
-                                                    copyOntologyId,
-                                                    preview,
-                                                    preparation.coordinates()),
-                                    MERGE_TIMEOUT_MS);
-                });
-        tools.tool(
-                "set_active_ontology",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String ref = Tools.reqString(a, "ontology_iri");
-                    return ctx.access()
-                            .compute(
-                                    mm -> {
-                                        OWLOntology target = findLoadedOntology(mm, ref);
-                                        if (target == null) {
-                                            return Tools.error(
-                                                    "No loaded ontology matches '"
-                                                            + ref
-                                                            + "'. See list_ontologies for the"
-                                                            + " loaded ontology ids.");
-                                        }
-                                        boolean changed = !target.equals(mm.getActiveOntology());
-                                        if (changed) {
-                                            mm.setActiveOntology(target);
-                                            mm.fireEvent(EventType.ACTIVE_ONTOLOGY_CHANGED);
-                                        }
-                                        return Tools.json()
-                                                .put(
-                                                        "active_ontology",
-                                                        ontologyLabel(target.getOntologyID()))
-                                                .put("changed", changed)
-                                                .put("axioms", target.getAxiomCount())
-                                                .put(
-                                                        "logical_axioms",
-                                                        target.getLogicalAxiomCount())
-                                                .put(
-                                                        "direct_imports",
-                                                        target.getImportsDeclarations().size())
-                                                .result();
-                                    });
-                });
-        tools.tool(
-                "create_ontology",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String ontologyIri = Tools.reqString(a, "ontology_iri");
-                    String versionIri = Tools.optString(a, "version_iri");
-                    String configuredPath = Tools.optString(a, "path");
-                    final String path =
-                            configuredPath == null
-                                    ? null
-                                    : DirectAccessPolicy.resolve(ctx, ex)
-                                            .writePath(configuredPath)
-                                            .toString();
-                    boolean keepActive = Tools.optBool(a, "keep_active", false);
-                    CallToolResult denied =
-                            WriteTools.checkWriteAllowed(ctx, ex, "create new ontology " + ontologyIri);
-                    if (denied != null) {
-                        return denied;
-                    }
-                    return ctx.access()
-                            .compute(
-                                    mm ->
-                                            createOntology(
-                                                    mm, ontologyIri, versionIri, path, keepActive));
-                });
+                    return localFile.getAbsolutePath();
+                }
+                String raw = docIri.toString();
+                if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                    return raw;
+                }
+                throw new ToolArgException(
+                        "Active ontology has no reloadable file or HTTP(S) document source ("
+                                + raw + "); pass 'source'.");
+            });
+        }
+        int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
+        MissingImportsMode missingImports =
+                MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
+        DirectAccessPolicy.Rules accessRules =
+                DirectAccessPolicy.resolve(ctx, ex)
+                        .withRequestNetwork(Tools.optString(a, "network"));
+        DirectAccessPolicy.Source authorized = accessRules.authorizeSource(source);
+        CallToolResult result = OntologyDocumentLoader.doLoad(
+                ctx,
+                ex,
+                authorized.value(),
+                timeoutMs,
+                keepActive,
+                missingImports,
+                accessRules.importNetworkRule(),
+                accessRules,
+                reload,
+                force);
+        return Tools.unwrap(result, LoadOntologyOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.CLOSE_ONTOLOGY,
+            title = "Close Ontology",
+            description = "Close a loaded ontology from the Prot\u00e9g\u00e9 workspace cleanly. "
+                    + "Refuses to close a dirty ontology unless force=true, refuses to close the "
+                    + "last open ontology, and refuses to close an ontology imported by another "
+                    + "open ontology unless force_imported=true.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CloseOntologyOutput closeOntology(CloseOntologyInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        String ontologyIri = Tools.optString(a, "ontology_iri");
+        boolean force = Tools.optBool(a, "force", false);
+        boolean forceImported = Tools.optBool(a, "force_imported", false);
+        return Tools.unwrap(
+                OntologyDocumentLoader.doClose(ctx, ex, ontologyIri, force, forceImported),
+                CloseOntologyOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.MERGE_ONTOLOGY_DOCUMENT,
+            title = "Merge Ontology Document",
+            description = "Load an OWL ontology document from a local file path or document "
+                    + "IRI/URL and copy its axioms, direct import declarations, and ontology "
+                    + "annotations into the active ontology. Pass preview=true to report what the "
+                    + "merge would do without changing anything.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = true)
+    public MergeOntologyDocumentOutput mergeOntologyDocument(MergeOntologyDocumentInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        String source = Tools.reqString(a, "source");
+        boolean replaceActive = Tools.optBool(a, "replace_active", false);
+        boolean copyOntologyId = Tools.optBool(a, "copy_ontology_id", replaceActive);
+        boolean preview = Tools.optBool(a, "preview", false);
+        int timeoutMs = Tools.optInt(a, "connection_timeout_ms", 15_000);
+        MissingImportsMode missingImports =
+                MissingImportsMode.parse(Tools.optString(a, "missing_imports"));
+        DirectAccessPolicy.Rules accessRules =
+                DirectAccessPolicy.resolve(ctx, ex)
+                        .withRequestNetwork(Tools.optString(a, "network"));
+        DirectAccessPolicy.Source authorized = accessRules.authorizeSource(source);
+        source = authorized.value();
+        String summary =
+                replaceActive
+                        ? "replace active ontology — delete ALL its axioms, imports and"
+                              + " ontology annotations — with "
+                                + source
+                        : "merge ontology document " + source;
+        if (!preview) {
+            CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, summary);
+            if (denied != null) {
+                return Tools.unwrap(denied, MergeOntologyDocumentOutput.class);
+            }
+        }
+        MergePreparation preparation =
+                ctx.access()
+                        .compute(
+                                mm ->
+                                        new MergePreparation(
+                                                workspaceImportMappings(mm),
+                                                preview
+                                                        ? null
+                                                        : captureMergeCoordinates(
+                                                                ctx, mm)));
+        LoadedOntology loaded =
+                load(
+                        source,
+                        timeoutMs,
+                        missingImports,
+                        preparation.workspaceMappings(),
+                        accessRules.importNetworkRule());
+        CallToolResult result = ctx.access()
+                .compute(
+                        mm ->
+                                apply(
+                                        ctx,
+                                        mm,
+                                        loaded,
+                                        replaceActive,
+                                        copyOntologyId,
+                                        preview,
+                                        preparation.coordinates()),
+                        MERGE_TIMEOUT_MS);
+        return Tools.unwrap(result, MergeOntologyDocumentOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.SET_ACTIVE_ONTOLOGY,
+            title = "Set Active Ontology",
+            description = "Select which already-loaded ontology is the ACTIVE edit target (every "
+                    + "edit tool writes to the active ontology). Resolve by ontology IRI or "
+                    + "version IRI (see list_ontologies).",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public SetActiveOntologyOutput setActiveOntology(SetActiveOntologyInput input) {
+        String ref = Tools.reqString(Tools.toArgMap(input), "ontology_iri");
+        CallToolResult result = ctx.access().compute(mm -> {
+            OWLOntology target = findLoadedOntology(mm, ref);
+            if (target == null) {
+                return Tools.error(
+                        "No loaded ontology matches '"
+                                + ref
+                                + "'. See list_ontologies for the loaded ontology ids.");
+            }
+            boolean changed = !target.equals(mm.getActiveOntology());
+            if (changed) {
+                mm.setActiveOntology(target);
+                mm.fireEvent(EventType.ACTIVE_ONTOLOGY_CHANGED);
+            }
+            return Tools.json()
+                    .put("active_ontology", ontologyLabel(target.getOntologyID()))
+                    .put("changed", changed)
+                    .put("axioms", target.getAxiomCount())
+                    .put("logical_axioms", target.getLogicalAxiomCount())
+                    .put("direct_imports", target.getImportsDeclarations().size())
+                    .result();
+        });
+        return Tools.unwrap(result, SetActiveOntologyOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.CREATE_ONTOLOGY,
+            title = "Create Ontology",
+            description = "Create a brand-new empty ontology in the workspace and make it the "
+                    + "active edit target. Give its 'ontology_iri' and optionally a 'version_iri' "
+                    + "and 'path'. Creating an ontology is not on the undo stack.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CreateOntologyOutput createOntology(CreateOntologyInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        String ontologyIri = Tools.reqString(a, "ontology_iri");
+        String versionIri = Tools.optString(a, "version_iri");
+        String configuredPath = Tools.optString(a, "path");
+        final String path =
+                configuredPath == null
+                        ? null
+                        : DirectAccessPolicy.resolve(ctx, ex)
+                                .writePath(configuredPath)
+                                .toString();
+        boolean keepActive = Tools.optBool(a, "keep_active", false);
+        CallToolResult denied =
+                WriteTools.checkWriteAllowed(ctx, ex, "create new ontology " + ontologyIri);
+        if (denied != null) {
+            return Tools.unwrap(denied, CreateOntologyOutput.class);
+        }
+        return Tools.unwrap(
+                ctx.access().compute(mm -> createOntology(mm, ontologyIri, versionIri, path, keepActive)),
+                CreateOntologyOutput.class);
     }
 
     /**

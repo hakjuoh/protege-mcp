@@ -21,6 +21,11 @@ import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.api.FolAlignmentToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ValidationToolApi;
 import io.github.hakjuoh.protege_mcp.core.owl.FolAlignmentService;
 import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
 import io.github.hakjuoh.protege_mcp.core.qc.FindingJson;
@@ -36,9 +41,13 @@ import io.github.hakjuoh.protege_mcp.policy.ProjectPolicyLoader;
  * Live Protégé adapter for {@code validate_ontology}, delegating the eleven-rule structural
  * checks and quality-smell selection to {@link StructuralQcService}.
  */
-public final class ValidationTools {
+public final class ValidationTools implements FolAlignmentToolApi, ValidationToolApi {
 
-    private ValidationTools() {
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private final ToolContext ctx;
+
+    ValidationTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     static final String SKOS_DEFINITION = EntityVocabulary.SKOS_DEFINITION;
@@ -47,9 +56,12 @@ public final class ValidationTools {
     static final List<String> CHECK_IDS = StructuralQcService.CHECK_IDS;
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("validate_ontology",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new ValidationTools(ctx));
+    }
+
+    @Override
+    public ValidateOntologyOutput validateOntology(ValidateOntologyInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
                     boolean includeImports = Tools.optBool(a, "include_imports", false);
                     boolean hasExplicitQualitySmells = a.containsKey("include_quality_smells")
                             && a.get("include_quality_smells") != null;
@@ -259,100 +271,101 @@ public final class ValidationTools {
                     if (!effectsList.isEmpty()) {
                         json.put(io.github.hakjuoh.protege_mcp.core.policy.PolicyEffects.FIELD, effectsList);
                     }
-                    return json
+                    return Tools.unwrap(json
                             .put("reasoner_note", "These are modelling-quality checks. For logical "
                                     + "consistency/satisfiability run run_reasoner then "
                                     + "get_unsatisfiable_classes (or pass with_reasoner=true).")
-                            .result();
-                });
-        tools.tool("validate_fol_alignment",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String entityRef = Tools.optString(a, "entity");
-                    String folText = Tools.optString(a, "fol_text");
-                    String annProp = Tools.optString(a, "annotation_property");
-                    boolean hasEntity = entityRef != null && !entityRef.isBlank();
-                    boolean hasFolText = folText != null && !folText.isBlank();
-                    boolean hasItems = a.containsKey("items") && a.get("items") != null;
-                    if (hasItems && (hasEntity || hasFolText)) {
-                        throw new ToolArgException("Pass either 'items' or 'entity', not both.");
+                            .result(), ValidateOntologyOutput.class);
+    }
+
+    @Override
+    public ValidateFolAlignmentOutput validateFolAlignment(ValidateFolAlignmentInput input) {
+        String entityRef = input.entity();
+        String folText = input.folText();
+        String annProp = input.annotationProperty();
+        boolean hasEntity = entityRef != null && !entityRef.isBlank();
+        boolean hasFolText = folText != null && !folText.isBlank();
+        boolean hasItems = input.items() != null;
+        if (hasItems && (hasEntity || hasFolText)) {
+            throw new ToolArgException("Pass either 'items' or 'entity', not both.");
+        }
+        boolean includeImports = Boolean.TRUE.equals(input.includeImports());
+        int limit = input.limit() == null ? 50 : input.limit();
+        if (hasItems) {
+            List<BatchItem> rawItems = input.items();
+            if (rawItems.isEmpty()
+                    || rawItems.size() > FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS) {
+                throw new ToolArgException("'items' must contain between 1 and "
+                        + FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS + " entries.");
+            }
+            Object[] snap = ctx.access().compute(mm -> {
+                OWLOntology active = mm.getActiveOntology();
+                List<FolAlignmentService.BatchTarget> targets = new ArrayList<>(rawItems.size());
+                for (int i = 0; i < rawItems.size(); i++) {
+                    BatchItem item = rawItems.get(i);
+                    String itemEntityRef = item.entity();
+                    if (itemEntityRef == null || itemEntityRef.isBlank()) {
+                        throw new ToolArgException("Item " + i + ": missing required 'entity'.");
                     }
-                    boolean includeImports = Tools.optBool(a, "include_imports", false);
-                    int limit = Tools.optInt(a, "limit", 50);
-                    if (hasItems) {
-                        List<Map<String, Object>> rawItems = Tools.objList(a, "items");
-                        if (rawItems.isEmpty()
-                                || rawItems.size() > FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS) {
-                            throw new ToolArgException("'items' must contain between 1 and "
-                                    + FolAlignmentService.MAX_EXPLICIT_BATCH_ITEMS + " entries.");
-                        }
-                        Object[] snap = ctx.access().compute(mm -> {
-                            OWLOntology active = mm.getActiveOntology();
-                            List<FolAlignmentService.BatchTarget> targets = new ArrayList<>(rawItems.size());
-                            for (int i = 0; i < rawItems.size(); i++) {
-                                Map<String, Object> item = rawItems.get(i);
-                                String itemEntityRef = Tools.optString(item, "entity");
-                                if (itemEntityRef == null || itemEntityRef.isBlank()) {
-                                    throw new ToolArgException("Item " + i + ": missing required 'entity'.");
-                                }
-                                OWLEntity entity = EntityResolver.findEntity(mm, itemEntityRef, false);
-                                if (entity == null) {
-                                    throw new ToolArgException("Item " + i + ": No entity found for '"
-                                            + itemEntityRef + "'. Use search_entities to discover IRIs.");
-                                }
-                                String itemFol = Tools.optString(item, "fol_text");
-                                String itemAnnProp = Tools.optString(item, "annotation_property");
-                                targets.add(new FolAlignmentService.BatchTarget(
-                                        entity, itemFol, itemAnnProp != null ? itemAnnProp : annProp));
-                            }
-                            IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
-                            OWLOntology working = ReasonerExplanationTools.isolatedClosure(active);
-                            return new Object[] {working, targets, spec};
-                        });
-                        OWLOntology working = (OWLOntology) snap[0];
-                        @SuppressWarnings("unchecked")
-                        List<FolAlignmentService.BatchTarget> targets =
-                                (List<FolAlignmentService.BatchTarget>) snap[1];
-                        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[2];
-                        return Tools.ok(FolAlignmentService.validateExplicitBatch(
-                                working, targets, spec == null ? null : spec.configuredFactory(), 10_000L));
+                    OWLEntity entity = EntityResolver.findEntity(mm, itemEntityRef, false);
+                    if (entity == null) {
+                        throw new ToolArgException("Item " + i + ": No entity found for '"
+                                + itemEntityRef + "'. Use search_entities to discover IRIs.");
                     }
-                    if (hasEntity) {
-                        Object[] snap = ctx.access().compute(mm -> {
-                            OWLOntology active = mm.getActiveOntology();
-                            OWLEntity entity = EntityResolver.findEntity(mm, entityRef, false);
-                            if (entity == null) {
-                                throw new ToolArgException("No entity found for '" + entityRef
-                                        + "'. Use search_entities to discover IRIs.");
-                            }
-                            IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
-                            OWLOntology working = ReasonerExplanationTools.isolatedClosure(active);
-                            return new Object[] {working, entity, spec};
-                        });
-                        OWLOntology working = (OWLOntology) snap[0];
-                        OWLEntity entity = (OWLEntity) snap[1];
-                        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[2];
-                        Map<String, Object> res = new LinkedHashMap<>();
-                        res.put("mode", "single");
-                        res.putAll(FolAlignmentService.validateSingle(working, entity, folText, annProp,
-                                spec == null ? null : spec.configuredFactory(), 10_000L));
-                        return Tools.ok(res);
-                    }
-                    if (hasFolText) {
-                        throw new ToolArgException("'fol_text' requires 'entity'.");
-                    }
-                    Object[] snap = ctx.access().compute(mm -> {
-                        OWLOntology active = mm.getActiveOntology();
-                        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
-                        OWLOntology working = isolatedClosurePreservingActive(active);
-                        return new Object[] {working, spec};
-                    });
-                    OWLOntology working = (OWLOntology) snap[0];
-                    IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[1];
-                    return Tools.ok(FolAlignmentService.validateBatch(
-                            working, includeImports, annProp, limit,
-                            spec == null ? null : spec.configuredFactory(), 10_000L));
-                });
+                    String itemFol = item.folText();
+                    String itemAnnProp = item.annotationProperty();
+                    targets.add(new FolAlignmentService.BatchTarget(
+                            entity, itemFol, itemAnnProp != null ? itemAnnProp : annProp));
+                }
+                IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
+                OWLOntology working = ReasonerExplanationTools.isolatedClosure(active);
+                return new Object[] {working, targets, spec};
+            });
+            OWLOntology working = (OWLOntology) snap[0];
+            @SuppressWarnings("unchecked")
+            List<FolAlignmentService.BatchTarget> targets =
+                    (List<FolAlignmentService.BatchTarget>) snap[1];
+            IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[2];
+            Map<String, Object> raw = FolAlignmentService.validateExplicitBatch(
+                    working, targets, spec == null ? null : spec.configuredFactory(), 10_000L);
+            return JSON.convertValue(raw, ValidateFolAlignmentOutput.class);
+        }
+        if (hasEntity) {
+            Object[] snap = ctx.access().compute(mm -> {
+                OWLOntology active = mm.getActiveOntology();
+                OWLEntity entity = EntityResolver.findEntity(mm, entityRef, false);
+                if (entity == null) {
+                    throw new ToolArgException("No entity found for '" + entityRef
+                            + "'. Use search_entities to discover IRIs.");
+                }
+                IsolatedReasonerSpec spec = captureReasonerSpecSafely(mm);
+                OWLOntology working = ReasonerExplanationTools.isolatedClosure(active);
+                return new Object[] {working, entity, spec};
+            });
+            OWLOntology working = (OWLOntology) snap[0];
+            OWLEntity entity = (OWLEntity) snap[1];
+            IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[2];
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("mode", "single");
+            res.putAll(FolAlignmentService.validateSingle(working, entity, folText, annProp,
+                    spec == null ? null : spec.configuredFactory(), 10_000L));
+            return JSON.convertValue(res, ValidateFolAlignmentOutput.class);
+        }
+        if (hasFolText) {
+            throw new ToolArgException("'fol_text' requires 'entity'.");
+        }
+        Object[] snap = ctx.access().compute(mm -> {
+            OWLOntology active = mm.getActiveOntology();
+            IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(mm.getOWLReasonerManager());
+            OWLOntology working = isolatedClosurePreservingActive(active);
+            return new Object[] {working, spec};
+        });
+        OWLOntology working = (OWLOntology) snap[0];
+        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[1];
+        Map<String, Object> raw = FolAlignmentService.validateBatch(
+                working, includeImports, annProp, limit,
+                spec == null ? null : spec.configuredFactory(), 10_000L);
+        return JSON.convertValue(raw, ValidateFolAlignmentOutput.class);
     }
 
     private static IsolatedReasonerSpec captureReasonerSpecSafely(OWLModelManager mm) {

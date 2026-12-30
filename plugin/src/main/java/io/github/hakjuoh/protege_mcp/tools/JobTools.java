@@ -15,11 +15,21 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.InferenceType;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
+import io.github.hakjuoh.protege_mcp.contracts.api.MaterializationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.contracts.schema.RecordSchemaGenerator;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaCustomizer;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
 import io.github.hakjuoh.protege_mcp.core.diff.SemanticDiffService;
@@ -37,6 +47,7 @@ import io.github.hakjuoh.protege_mcp.jobs.JobOwner;
 import io.github.hakjuoh.protege_mcp.jobs.JobPage;
 import io.github.hakjuoh.protege_mcp.jobs.JobPreCommitGuard;
 import io.github.hakjuoh.protege_mcp.jobs.JobResultType;
+import io.github.hakjuoh.protege_mcp.jobs.JobService;
 import io.github.hakjuoh.protege_mcp.jobs.JobStartResult;
 import io.github.hakjuoh.protege_mcp.jobs.JobSubmission;
 import io.github.hakjuoh.protege_mcp.jobs.JobTask;
@@ -45,6 +56,7 @@ import io.github.hakjuoh.protege_mcp.jobs.JobType;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.reasoner.CapabilityStatus;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationArtifact;
+import io.github.hakjuoh.protege_mcp.reasoner.MaterializationCategory;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationException;
 import io.github.hakjuoh.protege_mcp.reasoner.MaterializationInputIdentity;
 import io.github.hakjuoh.protege_mcp.reasoner.ReasonerCapabilityRegistry;
@@ -62,46 +74,692 @@ public final class JobTools {
     private static final long MAX_SNAPSHOT_AXIOMS = 500_000L;
     private static final long MAX_SECONDARY_BYTES = 64L * 1024 * 1024;
 
-    private JobTools() {
+    private static final String UUID_PATTERN =
+            "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+    private static final String SHA256_PATTERN = "^sha256:[0-9a-f]{64}$";
+    private static final String IDEMPOTENCY_KEY_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$";
+    private static final String MEDIA_TYPE_PATTERN =
+            "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,63}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,63}$";
+
+    private final ToolContext context;
+
+    JobTools(ToolContext context) {
+        this.context = context;
     }
 
     public static void register(ToolRegistry tools, ToolContext context) {
-        tools.tool("start_job", (exchange, request) ->
-                start(context, exchange, Tools.args(request)));
-        tools.tool("get_job", (exchange, request) -> {
-            Map<String, Object> arguments = Tools.args(request);
-            requireKeys(arguments, Set.of("job_id"));
-            JobOwner owner = owner(context, principal(exchange));
-            JobDescriptor descriptor = call(() -> context.jobs().get(
-                    owner, Tools.reqString(arguments, "job_id")));
-            return Tools.ok(Map.of("job", jsonMap(descriptor)));
-        });
-        tools.tool("cancel_job", (exchange, request) -> {
-            Map<String, Object> arguments = Tools.args(request);
-            requireKeys(arguments, Set.of("job_id"));
-            JobOwner owner = owner(context, principal(exchange));
-            JobCancelResult cancelled = call(() -> context.jobs().cancel(
-                    owner, Tools.reqString(arguments, "job_id")));
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("job", jsonMap(cancelled.job()));
-            result.put("outcome", cancelled.outcome().id());
-            return Tools.ok(result);
-        });
-        tools.tool("list_jobs", (exchange, request) -> {
-            Map<String, Object> arguments = Tools.args(request);
-            requireKeys(arguments, Set.of("limit", "cursor"));
-            JobPage page = call(() -> context.jobs().list(
-                    owner(context, principal(exchange)),
-                    Tools.optInt(arguments, "limit", 50),
-                    Tools.optString(arguments, "cursor")));
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("jobs", page.jobs().stream().map(JobTools::jsonMap).toList());
-            if (page.nextCursor() != null) result.put("next_cursor", page.nextCursor());
-            return Tools.ok(result);
-        });
-        tools.tool("export_job_artifact", (exchange, request) ->
-                JobArtifactExporter.export(
-                        context, exchange, Tools.args(request)));
+        tools.registerAnnotated(new JobTools(context));
+    }
+
+    @McpTool(
+            tool = BuiltInTool.START_JOB,
+            title = "Start Job",
+            description = "Capture immutable inputs and start one owner-scoped asynchronous "
+                    + "classification, project-QC, asserted semantic-diff, or "
+                    + "inference-materialization job.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = true)
+    public StartJobOutput startJob(StartJobInput input) {
+        Map<String, Object> raw = ToolRegistry.currentArguments();
+        Map<String, Object> args = raw.isEmpty() ? Tools.toArgMap(input) : raw;
+        return Tools.unwrap(start(context, ToolRegistry.currentExchange(), args), StartJobOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.GET_JOB,
+            title = "Get Job",
+            description = "Return one immutable owner-scoped job descriptor or unknown_job.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public GetJobOutput getJob(JobIdInput input) {
+        JobOwner owner = owner(context, principal(ToolRegistry.currentExchange()));
+        JobDescriptor descriptor = call(() -> context.jobs().get(owner, input.jobId()));
+        return new GetJobOutput(JSON.convertValue(jsonMap(descriptor), JobDescriptorOutput.class));
+    }
+
+    @McpTool(
+            tool = BuiltInTool.CANCEL_JOB,
+            title = "Cancel Job",
+            description = "Request monotonic cancellation without waiting for blocking computation.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CancelJobOutput cancelJob(JobIdInput input) {
+        JobOwner owner = owner(context, principal(ToolRegistry.currentExchange()));
+        JobCancelResult cancelled = call(() -> context.jobs().cancel(owner, input.jobId()));
+        return new CancelJobOutput(
+                JSON.convertValue(jsonMap(cancelled.job()), JobDescriptorOutput.class),
+                cancelled.outcome().id());
+    }
+
+    @McpTool(
+            tool = BuiltInTool.LIST_JOBS,
+            title = "List Jobs",
+            description = "List the exact owner's jobs newest-first with an opaque stable cursor.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public ListJobsOutput listJobs(ListJobsInput input) {
+        int limit = input.limit() == null ? 50 : input.limit();
+        JobPage page = call(() -> context.jobs().list(
+                owner(context, principal(ToolRegistry.currentExchange())), limit, input.cursor()));
+        List<JobDescriptorOutput> jobs = page.jobs().stream()
+                .map(j -> JSON.convertValue(jsonMap(j), JobDescriptorOutput.class))
+                .toList();
+        return new ListJobsOutput(jobs, page.nextCursor());
+    }
+
+    @McpTool(
+            tool = BuiltInTool.EXPORT_JOB_ARTIFACT,
+            title = "Export Job Artifact",
+            description = "Explicitly copy one verified private job artifact to an authorized "
+                    + "project path using confirmation, digest checks, no-clobber, and atomic "
+                    + "publication.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = true)
+    public ExportJobArtifactOutput exportJobArtifact(ExportJobArtifactInput input) {
+        Map<String, Object> raw = ToolRegistry.currentArguments();
+        Map<String, Object> args = raw.isEmpty() ? Tools.toArgMap(input) : raw;
+        return Tools.unwrap(JobArtifactExporter.export(context, ToolRegistry.currentExchange(), args),
+                ExportJobArtifactOutput.class);
+    }
+
+    // ---- Typed Input Records ----
+
+    public record ClassificationJobRequest(
+            @Param(min = 0, max = 10_000, description = "Maximum unsatisfiable classes or entries in report.")
+            Integer limit,
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096, description = "Optional project policy path.")
+            String policyPath) {
+    }
+
+    public record ProjectQcJobRequest(
+            @Param(min = 0, max = 10_000, description = "Maximum findings per stage.")
+            Integer limit,
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096, description = "Optional project policy path.")
+            String policyPath) {
+    }
+
+    public record SemanticDiffJobRequest(
+            @JsonProperty("right_document")
+            @Param(required = true, minLength = 1, maxLength = 4096, description = "Project-confined comparison ontology path.")
+            String rightDocument,
+            @Param(min = 0, max = 10_000, description = "Maximum diff rows in report.")
+            Integer limit,
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096, description = "Optional project policy path.")
+            String policyPath,
+            @JsonProperty("include_imports")
+            @Param(constBoolean = Param.BooleanConst.FALSE, description = "Must be false for isolated asserted semantic diff.")
+            Boolean includeImports,
+            @Param(constString = "deny", description = "Must be 'deny' for offline diff execution.")
+            String network) {
+    }
+
+    public record LiveMaterializationDestination(
+            @Param(required = true, enumValues = {"new_ontology", "active_source"},
+                    description = "Live materialization destination kind (new_ontology or active_source).")
+            String kind,
+            @Param(required = true, minLength = 1, maxLength = 4096,
+                    description = "Target ontology IRI.")
+            String identifier) {
+    }
+
+    public record LiveMaterializationLimits(
+            @JsonProperty("max_axioms_per_category")
+            @Param(required = true, min = 1, max = 500, description = "Max axioms per category (live cap 500).")
+            int maxAxiomsPerCategory,
+            @JsonProperty("max_axioms_total")
+            @Param(required = true, min = 1, max = 500, description = "Max total axioms (live cap 500).")
+            int maxAxiomsTotal,
+            @JsonProperty("max_bytes")
+            @Param(required = true, min = 1024, max = 67_108_864, description = "Max canonical UTF-8 bytes.")
+            int maxBytes,
+            @JsonProperty("timeout_ms")
+            @Param(required = true, min = 1, max = 3_600_000, description = "Execution timeout in ms.")
+            int timeoutMs) {
+    }
+
+    public record MaterializationJobRequest(
+            @Param(required = true, minItems = 1, maxItems = 6, uniqueItems = true,
+                    description = "Inferred axiom categories to materialize.")
+            List<MaterializationCategory> categories,
+            @Param(required = true, description = "Live target destination.")
+            LiveMaterializationDestination destination,
+            @Param(required = true, description = "Provenance metadata.")
+            MaterializationToolApi.ProvenanceSpec provenance,
+            @Param(required = true, description = "Live materialization bounds.")
+            LiveMaterializationLimits limits,
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096, description = "Optional project policy path.")
+            String policyPath) {
+    }
+
+    @SchemaCustomizer.Use(StartJobDiscriminatorCustomizer.class)
+    public record StartJobInput(
+            @Param(required = true,
+                    description = "Background job type to enqueue (classification, project_qc, semantic_diff, or inference_materialization).")
+            JobType type,
+            @JsonProperty("idempotency_key")
+            @Param(required = true, pattern = IDEMPOTENCY_KEY_PATTERN,
+                    description = "Caller-supplied idempotency key to deduplicate repeated start_job calls.")
+            String idempotencyKey,
+            @Param(required = true,
+                    anyOf = {ClassificationJobRequest.class, ProjectQcJobRequest.class,
+                            SemanticDiffJobRequest.class, MaterializationJobRequest.class},
+                    description = "Job-type-specific request parameters matching the selected type.")
+            Object request) {
+    }
+
+    public record JobIdInput(
+            @JsonProperty("job_id")
+            @Param(required = true, pattern = UUID_PATTERN,
+                    description = "UUID of the background job returned by start_job.")
+            String jobId) {
+    }
+
+    public record ListJobsInput(
+            @Param(min = 1, max = 100, description = "Maximum jobs to return per page (1-100).")
+            Integer limit,
+            @Param(minLength = 1, maxLength = 512,
+                    description = "Opaque pagination cursor returned by a previous list_jobs call.")
+            String cursor) {
+    }
+
+    public record ExportJobArtifactInput(
+            @JsonProperty("job_id")
+            @Param(required = true, pattern = UUID_PATTERN,
+                    description = "UUID of the completed job owning the artifact.")
+            String jobId,
+            @JsonProperty("artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN,
+                    description = "UUID of the job artifact to export.")
+            String artifactId,
+            @Param(required = true, minLength = 1, maxLength = 4096,
+                    description = "Project-confined destination file path.")
+            String destination,
+            @Param(required = true, constBoolean = Param.BooleanConst.TRUE,
+                    description = "Required confirmation flag (must be true) to write the exported artifact.")
+            Boolean confirm,
+            @Param(description = "Allow overwriting an existing destination file (default false).")
+            Boolean overwrite,
+            @JsonProperty("expected_target_digest")
+            @Param(pattern = SHA256_PATTERN,
+                    description = "Optional expected SHA-256 digest of an existing destination file for compare-and-swap protection.")
+            String expectedTargetDigest,
+            @JsonProperty("policy_path")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "Optional explicit project policy path for destination path confinement.")
+            String policyPath) {
+    }
+
+    // ---- Typed Output Records ----
+
+    public record SecondaryInputOutput(
+            @Param(required = true, pattern = "^[A-Za-z][A-Za-z0-9_.-]{0,63}$", description = "Secondary input logical name.")
+            String name,
+            @JsonProperty("byte_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 digest of the secondary input bytes.")
+            String byteDigest,
+            @JsonProperty("provenance_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 digest of secondary input provenance.")
+            String provenanceDigest) {
+    }
+
+    public record JobInputIdentityOutput(
+            @JsonProperty("model_revision")
+            @Param(required = true, description = "Captured workspace model revision.")
+            MaterializationToolApi.ModelRevisionOutput modelRevision,
+            @JsonProperty("closure_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Imports closure SHA-256 fingerprint.")
+            String closureFingerprint,
+            @JsonProperty("mapping_revision")
+            @Param(required = true, nullable = true, pattern = SHA256_PATTERN, description = "Mapping store revision when present.")
+            String mappingRevision,
+            @JsonProperty("policy_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Effective project policy SHA-256 digest.")
+            String policyDigest,
+            @JsonProperty("preflight_asset_digest")
+            @Param(required = true, nullable = true, pattern = SHA256_PATTERN, description = "Preflight asset digest when applicable.")
+            String preflightAssetDigest,
+            @JsonProperty("reasoner_digest")
+            @Param(required = true, nullable = true, pattern = SHA256_PATTERN, description = "Captured reasoner profile digest when applicable.")
+            String reasonerDigest,
+            @JsonProperty("normalized_request_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 digest of the normalized job request.")
+            String normalizedRequestDigest,
+            @JsonProperty("secondary_inputs")
+            @Param(required = true, minItems = 0, maxItems = 32, uniqueItems = true, description = "Secondary input digests bound to this job.")
+            List<SecondaryInputOutput> secondaryInputs,
+            @JsonProperty("identity_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Composite SHA-256 identity digest across all inputs.")
+            String identityDigest) {
+    }
+
+    public record JobArtifactOutput(
+            @JsonProperty("artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Unique artifact UUID.")
+            String artifactId,
+            @JsonProperty("media_type")
+            @Param(required = true, pattern = MEDIA_TYPE_PATTERN, description = "Artifact MIME media type.")
+            String mediaType,
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 digest of the artifact payload.")
+            String sha256,
+            @Param(required = true, min = 0, max = JobService.MAX_ARTIFACT_BYTES, description = "Artifact byte length.")
+            long bytes,
+            @JsonProperty("created_at")
+            @Param(required = true, minLength = 1, maxLength = 64, description = "ISO-8601 UTC creation timestamp.")
+            String createdAt,
+            @JsonProperty("expires_at")
+            @Param(required = true, minLength = 1, maxLength = 64, description = "ISO-8601 UTC expiration timestamp.")
+            String expiresAt) {
+    }
+
+    public record ClassificationStructuredOutput(
+            @Param(required = true, constString = "classification", description = "Structured result discriminator.")
+            String kind,
+            @JsonProperty("classification_completed")
+            @Param(required = true, constBoolean = Param.BooleanConst.TRUE, description = "Always true on succeeded classification.")
+            boolean classificationCompleted,
+            @JsonProperty("consistency_status")
+            @Param(required = true, enumValues = {"consistent", "inconsistent", "unsupported", "unknown", "untested"},
+                    description = "Ontology consistency status.")
+            String consistencyStatus,
+            @JsonProperty("unsatisfiable_status")
+            @Param(required = true, enumValues = {"complete", "not_applicable", "unsupported", "unknown", "untested"},
+                    description = "Unsatisfiable class enumeration status.")
+            String unsatisfiableStatus,
+            @JsonProperty("unsatisfiable_count")
+            @Param(required = true, nullable = true, min = 0, max = 1_000_000, description = "Count of unsatisfiable classes when evaluated.")
+            Integer unsatisfiableCount,
+            @JsonProperty("capability_limited")
+            @Param(required = true, description = "True when reasoner capability limits constrained evaluation.")
+            boolean capabilityLimited,
+            @JsonProperty("reasoner_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Evaluated reasoner profile digest.")
+            String reasonerDigest,
+            @JsonProperty("report_artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Artifact UUID holding the full classification report.")
+            String reportArtifactId) {
+    }
+
+    public record ProjectQcStructuredOutput(
+            @Param(required = true, constString = "project_qc", description = "Structured result discriminator.")
+            String kind,
+            @Param(required = true, enumValues = {"pass", "fail", "error"}, description = "Overall QC gate outcome.")
+            String gate,
+            @JsonProperty("stages_ran")
+            @Param(required = true, min = 0, max = 64, description = "Count of QC stages executed.")
+            int stagesRan,
+            @JsonProperty("stages_skipped")
+            @Param(required = true, min = 0, max = 64, description = "Count of QC stages skipped.")
+            int stagesSkipped,
+            @JsonProperty("finding_count")
+            @Param(required = true, min = 0, max = 1_000_000, description = "Total findings emitted across stages.")
+            int findingCount,
+            @JsonProperty("semantic_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Evaluated ontology semantic fingerprint.")
+            String semanticFingerprint,
+            @JsonProperty("report_artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Artifact UUID holding the full QC report.")
+            String reportArtifactId) {
+    }
+
+    public record SemanticDiffStructuredOutput(
+            @Param(required = true, constString = "semantic_diff", description = "Structured result discriminator.")
+            String kind,
+            @Param(required = true, description = "True when left and right ontologies are semantically identical.")
+            boolean identical,
+            @Param(required = true, enumValues = {"metadata_only", "non_breaking", "potentially_breaking"},
+                    description = "Classified semantic compatibility level.")
+            String compatibility,
+            @JsonProperty("added_axioms")
+            @Param(required = true, min = 0, max = Long.MAX_VALUE, description = "Count of added axioms.")
+            long addedAxioms,
+            @JsonProperty("removed_axioms")
+            @Param(required = true, min = 0, max = Long.MAX_VALUE, description = "Count of removed axioms.")
+            long removedAxioms,
+            @JsonProperty("report_artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Artifact UUID holding the full diff report.")
+            String reportArtifactId) {
+    }
+
+    public record MaterializationStructuredOutput(
+            @Param(required = true, constString = "inference_materialization", description = "Structured result discriminator.")
+            String kind,
+            @JsonProperty("materialization_artifact_id")
+            @Param(required = true, pattern = "^[A-Za-z0-9._-]{1,128}$", description = "Staged materialization artifact id for commit_materialization.")
+            String materializationArtifactId,
+            @JsonProperty("materialization_artifact_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Staged materialization artifact fingerprint.")
+            String materializationArtifactFingerprint,
+            @JsonProperty("materialization_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Materialized axiom set SHA-256 digest.")
+            String materializationDigest,
+            @JsonProperty("axiom_count")
+            @Param(required = true, min = 0, max = 50_000, description = "Count of materialized inferred axioms.")
+            int axiomCount,
+            @JsonProperty("report_artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Artifact UUID holding the materialization report.")
+            String reportArtifactId) {
+    }
+
+    public record ClassificationJobResultEnvelope(
+            @Param(required = true, constString = "classification", description = "Result discriminator.")
+            String discriminator,
+            @Param(required = true, description = "Structured classification outcome.")
+            ClassificationStructuredOutput structured,
+            @Param(required = true, minItems = 0, maxItems = JobService.MAX_ARTIFACTS_PER_JOB, uniqueItems = true,
+                    description = "Produced job artifacts.")
+            List<JobArtifactOutput> artifacts,
+            @JsonProperty("audit_incomplete")
+            @Param(required = true, description = "True if audit recording did not fully complete.")
+            boolean auditIncomplete) {
+    }
+
+    public record ProjectQcJobResultEnvelope(
+            @Param(required = true, constString = "project_qc", description = "Result discriminator.")
+            String discriminator,
+            @Param(required = true, description = "Structured project QC outcome.")
+            ProjectQcStructuredOutput structured,
+            @Param(required = true, minItems = 0, maxItems = JobService.MAX_ARTIFACTS_PER_JOB, uniqueItems = true,
+                    description = "Produced job artifacts.")
+            List<JobArtifactOutput> artifacts,
+            @JsonProperty("audit_incomplete")
+            @Param(required = true, description = "True if audit recording did not fully complete.")
+            boolean auditIncomplete) {
+    }
+
+    public record SemanticDiffJobResultEnvelope(
+            @Param(required = true, constString = "semantic_diff", description = "Result discriminator.")
+            String discriminator,
+            @Param(required = true, description = "Structured semantic diff outcome.")
+            SemanticDiffStructuredOutput structured,
+            @Param(required = true, minItems = 0, maxItems = JobService.MAX_ARTIFACTS_PER_JOB, uniqueItems = true,
+                    description = "Produced job artifacts.")
+            List<JobArtifactOutput> artifacts,
+            @JsonProperty("audit_incomplete")
+            @Param(required = true, description = "True if audit recording did not fully complete.")
+            boolean auditIncomplete) {
+    }
+
+    public record MaterializationJobResultEnvelope(
+            @Param(required = true, constString = "inference_materialization", description = "Result discriminator.")
+            String discriminator,
+            @Param(required = true, description = "Structured materialization outcome.")
+            MaterializationStructuredOutput structured,
+            @Param(required = true, minItems = 0, maxItems = JobService.MAX_ARTIFACTS_PER_JOB, uniqueItems = true,
+                    description = "Produced job artifacts.")
+            List<JobArtifactOutput> artifacts,
+            @JsonProperty("audit_incomplete")
+            @Param(required = true, description = "True if audit recording did not fully complete.")
+            boolean auditIncomplete) {
+    }
+
+    public record JobErrorOutput(
+            @Param(required = true, pattern = "^[a-z][a-z0-9_]{0,63}$", description = "Machine-readable job error code.")
+            String code,
+            @Param(required = true, minLength = 1, maxLength = 2048, description = "Human-readable error message.")
+            String message,
+            @Param(required = true, description = "True when retrying the job may succeed.")
+            boolean retryable,
+            @Param(required = true, maxProperties = 32, jsonDepth = 2, description = "Bounded structured error details.")
+            Map<String, Object> details) {
+    }
+
+    @SchemaCustomizer.Use(JobDescriptorInvariantCustomizer.class)
+    public record JobDescriptorOutput(
+            @JsonProperty("job_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Unique job UUID.")
+            String jobId,
+            @JsonProperty("workspace_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Owning workspace session UUID.")
+            String workspaceId,
+            @JsonProperty("owner_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 owner fingerprint.")
+            String ownerFingerprint,
+            @JsonProperty("principal_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 principal fingerprint.")
+            String principalFingerprint,
+            @JsonProperty("client_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 client fingerprint.")
+            String clientFingerprint,
+            @JsonProperty("grant_fingerprint")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "SHA-256 grant fingerprint.")
+            String grantFingerprint,
+            @Param(required = true, description = "Background job type.")
+            JobType type,
+            @Param(required = true,
+                    enumValues = {"queued", "running", "cancel_pending", "succeeded", "failed", "cancelled"},
+                    description = "Current monotonic job lifecycle state.")
+            String state,
+            @JsonProperty("created_at")
+            @Param(required = true, minLength = 1, maxLength = 64, description = "ISO-8601 UTC creation timestamp.")
+            String createdAt,
+            @JsonProperty("started_at")
+            @Param(required = true, nullable = true, minLength = 1, maxLength = 64, description = "ISO-8601 UTC start timestamp, or null while queued.")
+            String startedAt,
+            @JsonProperty("completed_at")
+            @Param(required = true, nullable = true, minLength = 1, maxLength = 64, description = "ISO-8601 UTC completion timestamp, or null while active.")
+            String completedAt,
+            @JsonProperty("base_revision")
+            @Param(required = true, description = "Workspace model revision captured when the job was admitted.")
+            MaterializationToolApi.ModelRevisionOutput baseRevision,
+            @JsonProperty("policy_digest")
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Effective project policy digest.")
+            String policyDigest,
+            @Param(required = true, pattern = "^[a-z][a-z0-9_]{0,63}$", description = "Current execution phase token.")
+            String phase,
+            @JsonProperty("progress_message")
+            @Param(required = true, minLength = 1, maxLength = JobService.MAX_PROGRESS_BYTES, description = "Latest bounded progress message.")
+            String progressMessage,
+            @JsonProperty("progress_sequence")
+            @Param(required = true, min = 0, max = Long.MAX_VALUE, description = "Monotonic progress update counter.")
+            long progressSequence,
+            @JsonProperty("cancellation_requested")
+            @Param(required = true, description = "True if cancellation was requested.")
+            boolean cancellationRequested,
+            @JsonProperty("cancellation_effective")
+            @Param(required = true, description = "True if cancellation transitioned the job to cancelled.")
+            boolean cancellationEffective,
+            @JsonProperty("commit_started")
+            @Param(required = true, description = "True once publication/commit phase started.")
+            boolean commitStarted,
+            @JsonProperty("idempotency_key")
+            @Param(required = true, minLength = 1, maxLength = 128, description = "Caller idempotency key.")
+            String idempotencyKey,
+            @JsonProperty("required_capabilities")
+            @Param(required = true, minItems = 1, maxItems = 16, uniqueItems = true, description = "Capabilities required to start and inspect this job.")
+            @Items(pattern = "^[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.:-]{0,127}$")
+            List<String> requiredCapabilities,
+            @JsonProperty("input_identity")
+            @Param(required = true, description = "Complete captured input identity bound to this job.")
+            JobInputIdentityOutput inputIdentity,
+            @JsonProperty("result_discriminator")
+            @Param(required = true, description = "Expected result discriminator matching type.")
+            JobType resultDiscriminator,
+            @Param(required = true, nullable = true,
+                    description = "Terminal typed result envelope when state='succeeded', else null.")
+            @SchemaCustomizer.Use(JobResultOneOfCustomizer.class)
+            Map<String, Object> result,
+            @Param(required = true, nullable = true,
+                    description = "Structured error details when state='failed', else null.")
+            JobErrorOutput error) {
+    }
+
+    public record StartJobOutput(
+            @Param(required = true, description = "Admitted or reused job descriptor.")
+            JobDescriptorOutput job,
+            @Param(required = true, description = "True when an existing job matched the idempotency_key and inputs.")
+            boolean reused) {
+    }
+
+    public record GetJobOutput(
+            @Param(required = true, description = "Immutable owner-scoped job descriptor.")
+            JobDescriptorOutput job) {
+    }
+
+    public record CancelJobOutput(
+            @Param(required = true, description = "Updated job descriptor after cancellation request.")
+            JobDescriptorOutput job,
+            @Param(required = true,
+                    enumValues = {"cancelled", "cancel_requested", "already_terminal", "commit_in_progress"},
+                    description = "Monotonic cancellation request outcome.")
+            String outcome) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ListJobsOutput(
+            @Param(required = true, minItems = 0, maxItems = 100, description = "Owner jobs ordered newest-first.")
+            List<JobDescriptorOutput> jobs,
+            @JsonProperty("next_cursor")
+            @Param(minLength = 1, maxLength = 512, description = "Opaque pagination cursor for fetching the next page.")
+            String nextCursor) {
+    }
+
+    public record ExportJobArtifactOutput(
+            @Param(required = true, constBoolean = Param.BooleanConst.TRUE, description = "Always true on successful export.")
+            boolean exported,
+            @JsonProperty("job_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Owning job UUID.")
+            String jobId,
+            @JsonProperty("artifact_id")
+            @Param(required = true, pattern = UUID_PATTERN, description = "Exported artifact UUID.")
+            String artifactId,
+            @Param(required = true, minLength = 1, maxLength = 4096, description = "Published project-confined file path.")
+            String path,
+            @Param(required = true, pattern = SHA256_PATTERN, description = "Verified SHA-256 digest of the published file.")
+            String sha256,
+            @Param(required = true, min = 0, max = JobService.MAX_ARTIFACT_BYTES, description = "Published file byte size.")
+            long bytes,
+            @Param(required = true, description = "True when an existing destination file was atomically replaced.")
+            boolean overwritten,
+            @JsonProperty("backup_path")
+            @Param(required = true, nullable = true, minLength = 1, maxLength = 4096, description = "Backup path of overwritten target, or null.")
+            String backupPath,
+            @JsonProperty("interactive_write_confirmation")
+            @Param(required = true, description = "True when interactive user write confirmation was enabled.")
+            boolean interactiveWriteConfirmation) {
+    }
+
+    // ---- Cross-field Schema Customizers ----
+
+    public static final class StartJobDiscriminatorCustomizer implements SchemaCustomizer {
+        @Override
+        public Map<String, Object> customize(Map<String, Object> generated) {
+            Map<String, Object> schema = new LinkedHashMap<>(generated);
+            Map<String, Map<String, Object>> requests = new LinkedHashMap<>();
+            requests.put("classification", RecordSchemaGenerator.objectSchema(ClassificationJobRequest.class));
+            requests.put("project_qc", RecordSchemaGenerator.objectSchema(ProjectQcJobRequest.class));
+            requests.put("semantic_diff", RecordSchemaGenerator.objectSchema(SemanticDiffJobRequest.class));
+            requests.put("inference_materialization", RecordSchemaGenerator.objectSchema(MaterializationJobRequest.class));
+            schema.put("oneOf", requests.entrySet().stream()
+                    .map(entry -> constraint(Map.of(
+                            "type", Map.of("type", "string", "const", entry.getKey()),
+                            "request", entry.getValue()), List.of("type", "request")))
+                    .toList());
+            return ImmutableJson.map(schema);
+        }
+    }
+
+    public static final class JobResultOneOfCustomizer implements SchemaCustomizer {
+        @Override
+        public Map<String, Object> customize(Map<String, Object> generated) {
+            return ImmutableJson.map(Map.of("oneOf", List.of(
+                    RecordSchemaGenerator.objectSchema(ClassificationJobResultEnvelope.class),
+                    RecordSchemaGenerator.objectSchema(ProjectQcJobResultEnvelope.class),
+                    RecordSchemaGenerator.objectSchema(SemanticDiffJobResultEnvelope.class),
+                    RecordSchemaGenerator.objectSchema(MaterializationJobResultEnvelope.class))));
+        }
+    }
+
+    public static final class JobDescriptorInvariantCustomizer implements SchemaCustomizer {
+        @Override
+        public Map<String, Object> customize(Map<String, Object> generated) {
+            Map<String, Object> schema = new LinkedHashMap<>(generated);
+            schema.put("allOf", List.of(
+                    Map.of("oneOf", stateVariants()),
+                    Map.of("oneOf", typeVariants())));
+            return ImmutableJson.map(schema);
+        }
+
+        private static List<Map<String, Object>> typeVariants() {
+            return List.of(
+                    typeVariant("classification"),
+                    typeVariant("project_qc"),
+                    typeVariant("semantic_diff"),
+                    typeVariant("inference_materialization"));
+        }
+
+        private static Map<String, Object> typeVariant(String type) {
+            Map<String, Object> matchedResult = constraint(Map.of(
+                    "discriminator", Map.of("type", "string", "const", type)),
+                    List.of("discriminator"));
+            return constraint(Map.of(
+                    "type", Map.of("type", "string", "const", type),
+                    "result_discriminator", Map.of("type", "string", "const", type),
+                    "result", Map.of("anyOf", List.of(matchedResult, Map.of("type", "null")))),
+                    List.of("type", "result_discriminator", "result"));
+        }
+
+        private static List<Map<String, Object>> stateVariants() {
+            Map<String, Object> nullValue = Map.of("type", "null");
+            Map<String, Object> nonNullValue = Map.of("not", nullValue);
+            Map<String, Object> falseValue = Map.of("type", "boolean", "const", false);
+            Map<String, Object> trueValue = Map.of("type", "boolean", "const", true);
+            Map<String, Object> ts = Map.of("type", "string", "minLength", 1, "maxLength", 64);
+            Map<String, Object> nullableTs = Map.of("anyOf", List.of(ts, nullValue));
+            return List.of(
+                    stateVariant("queued", nullValue, nullValue, nullValue, nullValue,
+                            falseValue, falseValue, falseValue),
+                    stateVariant("running", ts, nullValue, nullValue, nullValue,
+                            falseValue, falseValue, Map.of("type", "boolean")),
+                    stateVariant("cancel_pending", ts, nullValue, nullValue, nullValue,
+                            trueValue, falseValue, falseValue),
+                    stateVariant("succeeded", ts, ts, nonNullValue, nullValue,
+                            falseValue, falseValue, Map.of("type", "boolean")),
+                    stateVariant("failed", nullableTs, ts, nullValue, nonNullValue,
+                            falseValue, falseValue, Map.of("type", "boolean")),
+                    stateVariant("cancelled", nullableTs, ts, nullValue, nullValue,
+                            trueValue, trueValue, falseValue));
+        }
+
+        private static Map<String, Object> stateVariant(String state,
+                Map<String, Object> started, Map<String, Object> completed,
+                Map<String, Object> result, Map<String, Object> error,
+                Map<String, Object> cancellationRequested,
+                Map<String, Object> cancellationEffective,
+                Map<String, Object> commitStarted) {
+            return constraint(Map.of(
+                    "state", Map.of("type", "string", "const", state),
+                    "started_at", started,
+                    "completed_at", completed,
+                    "result", result,
+                    "error", error,
+                    "cancellation_requested", cancellationRequested,
+                    "cancellation_effective", cancellationEffective,
+                    "commit_started", commitStarted),
+                    List.of("state", "started_at", "completed_at", "result", "error",
+                            "cancellation_requested", "cancellation_effective", "commit_started"));
+        }
+    }
+
+    private static Map<String, Object> constraint(
+            Map<String, Object> properties, List<String> required) {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        if (!properties.isEmpty()) schema.put("properties", new LinkedHashMap<>(properties));
+        if (!required.isEmpty()) schema.put("required", List.copyOf(required));
+        return ImmutableJson.map(schema);
     }
 
     private static CallToolResult start(ToolContext context,

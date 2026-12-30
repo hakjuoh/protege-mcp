@@ -33,26 +33,6 @@ public final class QcSuiteTools {
     static final String WARN = "warn";
     static final String FAIL = "fail";
 
-    public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("run_qc_suite",
-                (ex, req) -> {
-                    String shapes = Tools.optString(Tools.args(req), "shacl_shapes_path");
-                    Map<String, Object> arguments = Tools.args(req);
-                    String policyPath = Tools.optString(arguments, "policy_path");
-                    DirectAccessPolicy.Rules rules = null;
-                    if (policyPath != null) {
-                        rules = DirectAccessPolicy.resolve(ctx, ex, policyPath);
-                        arguments = rules.authorizedPolicyArguments(arguments);
-                    }
-                    if (shapes != null) {
-                        if (rules == null) rules = DirectAccessPolicy.resolve(ctx, ex);
-                        arguments = new LinkedHashMap<>(arguments);
-                        arguments.put("shacl_shapes_path", rules.readPath(shapes).toString());
-                    }
-                    return QcSuiteOrchestrator.runSuite(ctx, arguments, rules);
-                });
-    }
-
     /** Immutable ownership wrapper for one detached phase-one QC capture. */
     static final class CapturedExecution {
         private final QcSuiteStageExecutor.Phase1 phase1;

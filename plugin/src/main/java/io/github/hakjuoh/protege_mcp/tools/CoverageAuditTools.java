@@ -16,6 +16,10 @@ import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.api.CoverageAuditToolApi;
 import io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService;
 import io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService;
 import io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService.CqInput;
@@ -24,29 +28,28 @@ import io.github.hakjuoh.protege_mcp.core.qc.CoverageAuditService.SuiteFixtureIn
 import io.github.hakjuoh.protege_mcp.core.qc.TestSuiteService;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
-import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Live Protégé adapter for {@code analyze_cq_coverage}. */
-final class CoverageAuditTools {
+final class CoverageAuditTools implements CoverageAuditToolApi {
 
-    private CoverageAuditTools() {
+    private static final ObjectMapper JSON = ContractJson.mapper();
+
+    private final ToolContext ctx;
+
+    CoverageAuditTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
-    static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("analyze_cq_coverage", (ex, req) -> run(ctx, ex, req));
-    }
-
-    private static CallToolResult run(ToolContext ctx, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
-        boolean includeImports = Tools.optBool(args, "include_imports", false);
-        String entityType = Tools.optString(args, "entity_type");
-        boolean onlyUncovered = Tools.optBool(args, "only_uncovered", false);
-        int limit = Tools.optInt(args, "limit", CoverageAuditService.DEFAULT_LIMIT);
-        int offset = Tools.optInt(args, "offset", 0);
-        List<String> explicitShaclArgs = Tools.stringList(args, "shacl_paths");
-        String policyPath = Tools.optString(args, "policy_path");
+    @Override
+    public AnalyzeCqCoverageOutput analyzeCqCoverage(AnalyzeCqCoverageInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        boolean includeImports = Boolean.TRUE.equals(input.includeImports());
+        String entityType = input.entityType();
+        boolean onlyUncovered = Boolean.TRUE.equals(input.onlyUncovered());
+        int limit = input.limit() == null ? CoverageAuditService.DEFAULT_LIMIT : input.limit();
+        int offset = input.offset() == null ? 0 : input.offset();
+        List<String> explicitShaclArgs = input.shaclPaths() == null ? List.of() : input.shaclPaths();
+        String policyPath = input.policyPath();
 
         final Options options;
         try {
@@ -97,7 +100,7 @@ final class CoverageAuditTools {
             return new CapturedModel(BridgeTools.isolatedCopy(active), cqInputs, prefixMap);
         });
 
-        Map<String, Object> result = CoverageAuditService.analyze(
+        Map<String, Object> raw = CoverageAuditService.analyze(
                 captured.isolatedCopy(),
                 captured.cqs(),
                 captured.prefixes(),
@@ -105,7 +108,7 @@ final class CoverageAuditTools {
                 testSuites,
                 conflictSuites,
                 options);
-        return Tools.ok(result);
+        return JSON.convertValue(raw, AnalyzeCqCoverageOutput.class);
     }
 
     private static List<CqInput> collectCqs(OWLModelManager mm, ProjectPolicy policy) {

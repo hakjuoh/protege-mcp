@@ -17,10 +17,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
+import io.github.hakjuoh.protege_mcp.contracts.api.ProjectPolicyToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaCustomizer;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.external.ProviderConfigurationStore;
 import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 import io.github.hakjuoh.protege_mcp.external.ProviderPolicyBindings;
@@ -33,53 +41,302 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Policy discovery and validation tools; filesystem work always runs off the Protégé model thread. */
-public final class ProjectPolicyTools {
+public final class ProjectPolicyTools implements ProjectPolicyToolApi {
 
     private static final Object[] POLICY_WRITE_LOCKS = writeLocks();
 
-    private ProjectPolicyTools() {
+    private final ToolContext ctx;
+
+    ProjectPolicyTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("get_project_policy", (ex, req) -> {
-                    Map<String, Object> arguments = Tools.args(req);
-                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
-                            Tools.optString(arguments, "policy_path"));
-                    boolean requirePolicy = Tools.optBool(arguments, "require_policy", false);
-                    return run(ctx, rules.authorizedPolicyArguments(arguments), requirePolicy);
-                });
-        tools.tool("run_project_qc",
-                (ex, req) -> {
-                    Map<String, Object> arguments = Tools.args(req);
-                    String policyPath = Tools.optString(arguments, "policy_path");
-                    boolean hasAdHocSuiteArgs = arguments.containsKey("stages")
-                            || arguments.containsKey("required_stages")
-                            || arguments.containsKey("fail_on")
-                            || arguments.containsKey("owl_profile")
-                            || arguments.containsKey("iri_pattern")
-                            || arguments.containsKey("required_namespaces")
-                            || arguments.containsKey("required_annotations")
-                            || arguments.containsKey("check_ownership")
-                            || arguments.containsKey("invariants")
-                            || arguments.containsKey("shacl_shapes")
-                            || arguments.containsKey("shacl_shapes_path")
-                            || arguments.containsKey("error_on_missing_required");
-                    if (hasAdHocSuiteArgs && policyPath == null) {
-                        DirectAccessPolicy.Rules rules = null;
-                        String shapes = Tools.optString(arguments, "shacl_shapes_path");
-                        if (shapes != null) {
-                            rules = DirectAccessPolicy.resolve(ctx, ex);
-                            arguments = new LinkedHashMap<>(arguments);
-                            arguments.put("shacl_shapes_path", rules.readPath(shapes).toString());
-                        }
-                        return QcSuiteOrchestrator.runSuite(ctx, arguments, rules);
-                    }
-                    DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex, policyPath);
-                    return ProjectQcTools.run(ctx, rules.authorizedPolicyArguments(arguments), true,
-                            rules);
-                });
-        tools.tool("write_project_policy",
-                (ex, req) -> writePolicy(ctx, ex, Tools.args(req)));
+        tools.registerAnnotated(new ProjectPolicyTools(ctx));
+    }
+
+    // ---- Live-Only Records for write_project_policy ----
+
+    /** Preserves the authoritative external_terms.providers schema inside open policy patch objects. */
+    static final class PolicyPatchSchemaCustomizer implements SchemaCustomizer {
+        @Override
+        public Map<String, Object> customize(Map<String, Object> generated) {
+            Map<String, Object> providerProps = new LinkedHashMap<>();
+            providerProps.put("id", Map.of(
+                    "type", "string", "minLength", 1, "maxLength", 64,
+                    "pattern", "^[a-z][a-z0-9_-]{0,63}$",
+                    "description", "Stable project provider id; use id, never provider_id."));
+            providerProps.put("profile", Map.of(
+                    "type", "string", "enum", List.of("ols4", "ontoportal"),
+                    "description", "BioPortal, AgroPortal, IndustryPortal, and MatPortal use ontoportal; EMBL-EBI OLS uses ols4."));
+            providerProps.put("enabled", Map.of("type", "boolean"));
+            providerProps.put("origin_alias", Map.of(
+                    "type", "string", "minLength", 1, "maxLength", 64,
+                    "pattern", "^[a-z][a-z0-9_-]{0,63}$",
+                    "description", "Opaque alias already present in the owner registry; never put an endpoint here."));
+            providerProps.put("credential_id", Map.of(
+                    "type", "string", "minLength", 1, "maxLength", 64,
+                    "pattern", "^[A-Za-z][A-Za-z0-9._-]{0,63}$",
+                    "description", "Opaque owner credential reference. Required for ontoportal; omit for an anonymous ols4 binding."));
+            providerProps.put("ontologies", Map.of(
+                    "type", "array", "maxItems", 64, "uniqueItems", true,
+                    "items", Map.of("type", "string", "pattern", "^[A-Za-z][A-Za-z0-9_.-]{0,63}$")));
+            providerProps.put("languages", Map.of(
+                    "type", "array", "maxItems", 16, "uniqueItems", true,
+                    "items", Map.of("type", "string", "maxLength", 64,
+                            "pattern", "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")));
+            providerProps.put("ttl_seconds", Map.of("type", "integer", "minimum", 0, "maximum", 86400));
+            providerProps.put("freshness", Map.of("type", "string", "enum", List.of("cache_ok", "fresh_required")));
+            providerProps.put("required_evidence_for", Map.of(
+                    "type", "array", "uniqueItems", true,
+                    "items", Map.of("type", "string", "enum", List.of("reuse", "mint", "provider_evidence"))));
+            providerProps.put("max_results", Map.of("type", "integer", "minimum", 1, "maximum", 100));
+
+            Map<String, Object> providerItem = new LinkedHashMap<>();
+            providerItem.put("type", "object");
+            providerItem.put("required", List.of("id", "profile", "enabled", "origin_alias"));
+            providerItem.put("additionalProperties", false);
+            providerItem.put("properties", providerProps);
+            providerItem.put("anyOf", List.of(
+                    Map.of("type", "object",
+                            "properties", Map.of("profile", Map.of("const", "ols4")),
+                            "required", List.of("profile")),
+                    Map.of("type", "object",
+                            "properties", Map.of(
+                                    "profile", Map.of("const", "ontoportal"),
+                                    "credential_id", Map.of("type", "string")),
+                            "required", List.of("profile", "credential_id"))));
+
+            Map<String, Object> providersField = new LinkedHashMap<>();
+            providersField.put("type", "array");
+            providersField.put("description",
+                    "Complete provider declaration list. Use {id, profile, enabled, origin_alias} "
+                            + "and credential_id whenever profile is ontoportal.");
+            providersField.put("maxItems", 16);
+            providersField.put("uniqueItems", true);
+            providersField.put("items", providerItem);
+
+            Map<String, Object> externalTerms = new LinkedHashMap<>();
+            externalTerms.put("type", "object");
+            externalTerms.put("description",
+                    "External terminology policy section. The providers array replaces the existing array.");
+            externalTerms.put("properties", Map.of("providers", providersField));
+            externalTerms.put("additionalProperties", false);
+
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("type", "object");
+            out.put("properties", Map.of("external_terms", externalTerms));
+            out.put("additionalProperties", true);
+            return ImmutableJson.map(out);
+        }
+    }
+
+    record WriteProjectPolicyInput(
+            @Param(description = "Complete authored project policy YAML content. Mutually exclusive with patch and scaffold.")
+            String yaml,
+
+            @Param(description = "When true, generate a commented, schema-valid neutral starter .protege-mcp/project.yaml. Mutually exclusive with yaml and patch.")
+            Boolean scaffold,
+
+            @JsonProperty("project_id")
+            @Param(description = "Optional project identifier used when scaffold=true.")
+            String projectId,
+
+            @Param(description = "Recursive partial update for any policy field. Object values merge, arrays/scalars replace, and null removes a field.")
+            @SchemaCustomizer.Use(PolicyPatchSchemaCustomizer.class)
+            Map<String, Object> patch,
+
+            @Param(description = "Explicit project-relative or absolute policy path to write. Default: .protege-mcp/project.yaml beside the active ontology document.")
+            String path,
+
+            @Param(description = "Replace an existing file at the target path. Default true for yaml/patch, false for scaffold=true.")
+            Boolean overwrite) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record PolicyValidationIssueOutput(
+            @Param(required = true, description = "Issue severity (error or warning).")
+            String severity,
+
+            @Param(required = true, description = "Machine-readable policy validation code.")
+            String code,
+
+            @Param(description = "Policy YAML field path.")
+            String path,
+
+            @Param(required = true, description = "Human-readable issue explanation.")
+            String message) {
+    }
+
+    record PolicyCrateWarningOutput(
+            @Param(required = true, description = "Machine-readable crate warning code.")
+            String code,
+
+            @Param(required = true, description = "Warning severity.")
+            String severity,
+
+            @Param(required = true, description = "Human-readable crate warning message.")
+            String message) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record WriteProjectPolicyOutput(
+            @Param(required = true, description = "True when the policy file was written to disk.")
+            boolean written,
+
+            @Param(required = true, description = "Resolved target policy file path.")
+            String path,
+
+            @JsonProperty("project_id")
+            @Param(description = "Effective project identifier.")
+            String projectId,
+
+            @Param(description = "Written policy file size in bytes.")
+            Integer bytes,
+
+            @Param(description = "SHA-256 hex digest of the written policy file.")
+            String sha256,
+
+            @JsonProperty("policy_loaded")
+            @Param(description = "Whether the candidate policy parsed and loaded.")
+            Boolean policyLoaded,
+
+            @Param(description = "Whether the candidate policy passed schema and semantic validation.")
+            Boolean valid,
+
+            @JsonProperty("policy_digest")
+            @Param(description = "SHA-256 digest of the validated policy.")
+            String policyDigest,
+
+            @JsonProperty("plugin_version")
+            @Param(nullable = true, description = "Plugin version recorded in the policy, or null.")
+            String pluginVersion,
+
+            @Param(description = "Blocking policy validation errors.")
+            List<PolicyValidationIssueOutput> errors,
+
+            @Param(description = "Non-blocking policy validation warnings.")
+            List<PolicyValidationIssueOutput> warnings,
+
+            @JsonProperty("error_code")
+            @Param(description = "Machine-readable refusal code when written=false.")
+            String errorCode,
+
+            @Param(description = "Lifecycle or refusal note.")
+            String note,
+
+            @JsonProperty("update_mode")
+            @Param(enumValues = {"replace", "patch", "scaffold"},
+                    description = "Applied write mode: replace, patch, or scaffold.")
+            String updateMode,
+
+            @JsonProperty("preserved_existing_content")
+            @Param(description = "True when unaffected top-level YAML sections preserved original formatting.")
+            Boolean preservedExistingContent,
+
+            @JsonProperty("created_from_template")
+            @Param(description = "True when a starter policy template was built before applying patch.")
+            Boolean createdFromTemplate,
+
+            @JsonProperty("root_artifact")
+            @Param(description = "Configured root ontology artifact path.")
+            String rootArtifact,
+
+            @JsonProperty("metadata_path")
+            @Param(description = "Bootstrapped RO-Crate metadata path when created.")
+            String metadataPath,
+
+            @JsonProperty("metadata_created")
+            @Param(description = "True when RO-Crate metadata was created during bootstrap.")
+            Boolean metadataCreated,
+
+            @JsonProperty("crate_warnings")
+            @Param(description = "Non-blocking warnings about a bootstrapped/scaffolded RO-Crate.")
+            List<PolicyCrateWarningOutput> crateWarnings,
+
+            @JsonProperty("validation_hint")
+            @Param(description = "Follow-up validation hints.")
+            List<String> validationHint,
+
+            @JsonProperty("external_catalog_imports")
+            @Param(description = "Catalog-mapped imports outside the project root.")
+            List<String> externalCatalogImports,
+
+            @JsonProperty("recommended_project_root")
+            @Param(description = "Recommended parent project root when catalog imports lie outside the current folder.")
+            String recommendedProjectRoot) {
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getProjectPolicy(GetProjectPolicyInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> arguments = Tools.toArgMap(input);
+        DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex,
+                Tools.optString(arguments, "policy_path"));
+        boolean requirePolicy = Tools.optBool(arguments, "require_policy", false);
+        return Tools.unwrap(run(ctx, rules.authorizedPolicyArguments(arguments), requirePolicy),
+                Map.class);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> runProjectQc(RunProjectQcInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> arguments = Tools.toArgMap(input);
+        String policyPath = Tools.optString(arguments, "policy_path");
+        boolean hasAdHocSuiteArgs = arguments.containsKey("stages")
+                || arguments.containsKey("required_stages")
+                || arguments.containsKey("fail_on")
+                || arguments.containsKey("owl_profile")
+                || arguments.containsKey("iri_pattern")
+                || arguments.containsKey("required_namespaces")
+                || arguments.containsKey("required_annotations")
+                || arguments.containsKey("check_ownership")
+                || arguments.containsKey("invariants")
+                || arguments.containsKey("shacl_shapes")
+                || arguments.containsKey("shacl_shapes_path")
+                || arguments.containsKey("error_on_missing_required");
+        CallToolResult result;
+        if (hasAdHocSuiteArgs && policyPath == null) {
+            DirectAccessPolicy.Rules rules = null;
+            String shapes = Tools.optString(arguments, "shacl_shapes_path");
+            if (shapes != null) {
+                rules = DirectAccessPolicy.resolve(ctx, ex);
+                arguments = new LinkedHashMap<>(arguments);
+                arguments.put("shacl_shapes_path", rules.readPath(shapes).toString());
+            }
+            result = QcSuiteOrchestrator.runSuite(ctx, arguments, rules);
+        } else {
+            DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, ex, policyPath);
+            result = ProjectQcTools.run(ctx, rules.authorizedPolicyArguments(arguments), true, rules);
+        }
+        return Tools.unwrap(result, Map.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.WRITE_PROJECT_POLICY,
+            title = "Write Project Policy",
+            description = "Write, patch, or scaffold a project policy file "
+                    + "(.protege-mcp/project.yaml). Pass exactly one of yaml (replace full "
+                    + "authored document), patch (recursive partial update), or scaffold=true "
+                    + "(generate a commented, schema-valid neutral starter policy with opt-in "
+                    + "RO-Crate interoperability commented out). If patch is used and no policy "
+                    + "exists, a valid starter is generated in memory, the patch is applied, and "
+                    + "the policy is published only after validation. Patch objects merge "
+                    + "recursively, arrays and scalars replace, and null removes a field. For "
+                    + "external terms, each provider row uses id, profile, enabled, origin_alias, "
+                    + "and credential_id for ontoportal. Invalid input leaves existing content "
+                    + "unchanged and leaves no generated policy behind.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = true)
+    public WriteProjectPolicyOutput writeProjectPolicy(WriteProjectPolicyInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        // Use raw arguments map so explicit JSON nulls inside 'patch' are preserved for field deletion.
+        return Tools.unwrap(writePolicy(ctx, ex, ToolRegistry.currentArguments()),
+                WriteProjectPolicyOutput.class);
     }
 
     /**

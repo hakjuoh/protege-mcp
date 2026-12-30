@@ -4,17 +4,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
 import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
-import io.github.hakjuoh.protege_mcp.contracts.SssomToolSchemas;
+import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpPrompt;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
+import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
 import io.github.hakjuoh.protege_mcp.tools.ToolContext;
 
@@ -33,9 +37,9 @@ class McpCatalogTest {
                 "the current catalog must contain every untyped-output tool");
         assertEquals(15, catalog.promptNames().size());
         assertEquals(catalog.toolNames(), registeredTools,
-                "every JSON tool definition must have exactly one handler registration");
+                "every catalog tool definition must have exactly one handler registration");
         assertEquals(catalog.promptNames(), registeredPrompts,
-                "every JSON prompt definition must have exactly one renderer registration");
+                "every catalog prompt definition must have exactly one renderer registration");
         catalog.toolNames().forEach(name -> {
             assertTrue(catalog.tool(name).annotations() != null, name + " annotations");
             assertTrue(catalog.tool(name).annotations().readOnlyHint() != null,
@@ -54,9 +58,10 @@ class McpCatalogTest {
     @Test
     void liveMappingInputsUseTheCrossSurfaceSchemasExactly() {
         McpCatalog catalog = McpCatalog.get();
-        for (String name : SssomToolSchemas.NAMES) {
-            assertEquals(SssomToolSchemas.input(name, true), catalog.tool(name).inputSchema(), name);
-            assertEquals(SssomToolSchemas.output(name), catalog.tool(name).outputSchema(), name);
+        for (var expected : AnnotatedToolScanner.scan(
+                SssomToolApi.class, SchemaViews.DynamicPolicy.class)) {
+            assertEquals(expected.inputSchema(), catalog.tool(expected.name()).inputSchema(), expected.name());
+            assertEquals(expected.outputSchema(), catalog.tool(expected.name()).outputSchema(), expected.name());
         }
     }
 
@@ -91,119 +96,52 @@ class McpCatalogTest {
     }
 
     @Test
-    void parserRejectsUnknownFields() {
-        IllegalStateException error = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"d",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false},"typo":true}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(error.getMessage().contains("unknown=[typo]"));
+    void builderRegistersToolsAndPromptsUniformlyFromSameProviderClass() {
+        McpCatalog catalog = McpCatalog.builder()
+                .register(CombinedProvider.class)
+                .build();
+        assertEquals(Set.of("get_ui_context"), catalog.toolNames());
+        assertEquals(Set.of("sample_prompt"), catalog.promptNames());
+        assertEquals("Sample prompt", catalog.prompt("sample_prompt").description());
+        assertEquals(1, catalog.prompt("sample_prompt").arguments().size());
+        assertEquals("topic", catalog.prompt("sample_prompt").arguments().get(0).name());
     }
 
     @Test
-    void parserRequiresCompleteBooleanToolAnnotations() {
-        IllegalStateException missing = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"d",
-                 "input_schema":{"type":"object","additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(missing.getMessage().contains("annotations"));
-
-        IllegalStateException nonBoolean = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"d",
-                 "annotations":{"title":"A","readOnlyHint":"true","destructiveHint":false,
-                   "idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(nonBoolean.getMessage().contains("readOnlyHint must be a boolean"));
+    void builderRejectsUnannotatedProviderClass() {
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder().register(EmptyProvider.class));
+        assertTrue(error.getMessage().contains("declares no @McpTool or @McpPrompt methods"));
     }
 
     @Test
-    void parserRejectsDuplicateNames() {
-        IllegalStateException error = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[
-                 {"name":"a","description":"d","annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false},
-                  "output_schema":{"type":"object","properties":{"ok":{"type":"boolean"}},"additionalProperties":false}},
-                 {"name":"a","description":"d","annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false},
-                  "output_schema":{"type":"object","properties":{"ok":{"type":"boolean"}},"additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(error.getMessage().contains("duplicate tool name 'a'"));
+    void builderRejectsDuplicateToolAndPromptNamesAcrossProviders() {
+        IllegalStateException duplicateTool = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder()
+                        .register(CombinedProvider.class)
+                        .register(DuplicateToolProvider.class));
+        assertTrue(duplicateTool.getMessage().contains("duplicate tool name 'get_ui_context'"));
+
+        IllegalStateException duplicatePrompt = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder()
+                        .register(CombinedProvider.class)
+                        .register(DuplicatePromptProvider.class));
+        assertTrue(duplicatePrompt.getMessage().contains("duplicate prompt name 'sample_prompt'"));
     }
 
     @Test
-    void parserRequiresExplicitTypedOutputForPost072Tools() {
-        IllegalStateException error = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"brand_new_tool","description":"d",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(error.getMessage().contains("output_schema is required"));
-    }
+    void builderRejectsInternalRoadmapIdentifiersInPublicDescriptions() {
+        IllegalStateException adrInTool = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder().register(AdrToolProvider.class));
+        assertTrue(adrInTool.getMessage().contains("without internal roadmap identifiers"));
 
-    @Test
-    void parserRejectsRequiredSchemaFieldsWithoutProperties() {
-        IllegalStateException error = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"d",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","required":["missing"],"additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(error.getMessage().contains("missing property 'missing'"));
-    }
+        IllegalStateException sectionInParam = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder().register(SectionParamToolProvider.class));
+        assertTrue(sectionInParam.getMessage().contains("without internal roadmap identifiers"));
 
-    @Test
-    void parserAcceptsTypedOutputAndRejectsInvalidNestedSchemas() {
-        McpCatalog parsed = parse("""
-                {"version":1,"tools":[{"name":"a","description":"d",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false},
-                 "output_schema":{"type":"object","properties":{"items":{"type":"array",
-                   "items":{"type":"string"}}},"required":["items"],"additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """);
-        assertEquals("array", ((java.util.Map<?, ?>) parsed.tool("a").outputSchema()
-                .get("properties")).get("items") instanceof java.util.Map<?, ?> item
-                ? item.get("type") : null);
-
-        IllegalStateException error = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"d",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","properties":{"nested":{"type":"object",
-                   "required":["missing"],"properties":{}}},"additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"d","arguments":[]}]}
-                """));
-        assertTrue(error.getMessage().contains("missing property 'missing'"));
-    }
-
-    @Test
-    void parserRejectsDuplicateJsonFields() {
-        assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"version":1,"tools":[],"prompts":[]}
-                """));
-    }
-
-    @Test
-    void parserRejectsInternalRoadmapIdentifiersInPublicDescriptions() {
-        IllegalStateException error = assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"See ADR 0006",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"public behavior","arguments":[]}]}
-                """));
-        assertTrue(error.getMessage().contains("without internal roadmap identifiers"));
-
-        assertThrows(IllegalStateException.class, () -> parse("""
-                {"version":1,"tools":[{"name":"a","description":"See §9.3",
-                 "annotations":{"title":"A","readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false},
-                 "input_schema":{"type":"object","additionalProperties":false}}],
-                 "prompts":[{"name":"p","description":"public behavior","arguments":[]}]}
-                """));
+        IllegalStateException adrInPrompt = assertThrows(IllegalStateException.class,
+                () -> McpCatalog.builder().register(AdrPromptProvider.class));
+        assertTrue(adrInPrompt.getMessage().contains("without internal roadmap identifiers"));
     }
 
     @Test
@@ -223,9 +161,8 @@ class McpCatalogTest {
             try (var stream = java.nio.file.Files.walk(root)) {
                 for (java.nio.file.Path p : stream.filter(f -> f.toString().endsWith(".java")).toList()) {
                     String name = p.getFileName().toString();
-                    // Exclude pure schema/catalog definitions so unreferenced dead schema keys fail.
-                    if (name.endsWith("ToolSchemas.java") || name.equals("HeadlessToolCatalog.java")
-                            || name.equals("McpCatalog.java")) {
+                    // Exclude pure catalog definitions so unreferenced dead schema keys fail.
+                    if (name.equals("HeadlessToolCatalog.java") || name.equals("McpCatalog.java")) {
                         continue;
                     }
                     handlerCorpus.append(java.nio.file.Files.readString(p)).append('\n');
@@ -241,7 +178,9 @@ class McpCatalogTest {
             if (!(rawProps instanceof java.util.Map<?, ?> props)) continue;
             for (var entry : props.entrySet()) {
                 String prop = String.valueOf(entry.getKey());
-                if (!corpus.contains("\"" + prop + "\"")) {
+                if (!corpus.contains("\"" + prop + "\"")
+                        && !corpus.contains("." + prop + "()")
+                        && !corpus.contains("." + toCamelCase(prop) + "()")) {
                     unreferenced.add(toolName + "." + prop);
                 }
                 if (entry.getValue() instanceof java.util.Map<?, ?> propSchema
@@ -268,7 +207,83 @@ class McpCatalogTest {
                 "every advertised catalog input property must be read by production handler code");
     }
 
-    private static McpCatalog parse(String json) {
-        return McpCatalog.parse(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+    private static String toCamelCase(String snake) {
+        StringBuilder sb = new StringBuilder(snake.length());
+        boolean upper = false;
+        for (int i = 0; i < snake.length(); i++) {
+            char c = snake.charAt(i);
+            if (c == '_') {
+                upper = true;
+            } else {
+                sb.append(upper ? Character.toUpperCase(c) : c);
+                upper = false;
+            }
+        }
+        return sb.toString();
+    }
+
+    // ---- Test fixtures for McpCatalog.builder() -----------------------------------------------
+
+    record SampleOutput(@Param(required = true, description = "Ok flag.") boolean ok) {
+    }
+
+    record SamplePromptArgs(@Param(required = true, description = "Topic name.") String topic) {
+    }
+
+    record SectionParamInput(@Param(description = "See \u00A79.3 for details.") String note) {
+    }
+
+    static final class EmptyProvider {
+    }
+
+    static final class CombinedProvider {
+        @McpTool(tool = BuiltInTool.GET_UI_CONTEXT, title = "UI Context",
+                description = "Read UI context.", readOnly = true, idempotent = true)
+        SampleOutput getUiContext() {
+            return new SampleOutput(true);
+        }
+
+        @McpPrompt(name = "sample_prompt", description = "Sample prompt")
+        String samplePrompt(SamplePromptArgs args) {
+            return args.topic();
+        }
+    }
+
+    static final class DuplicateToolProvider {
+        @McpTool(tool = BuiltInTool.GET_UI_CONTEXT, title = "UI Context",
+                description = "Duplicate tool.", readOnly = true, idempotent = true)
+        SampleOutput duplicate() {
+            return new SampleOutput(true);
+        }
+    }
+
+    static final class DuplicatePromptProvider {
+        @McpPrompt(name = "sample_prompt", description = "Duplicate prompt")
+        String duplicate() {
+            return "dup";
+        }
+    }
+
+    static final class AdrToolProvider {
+        @McpTool(tool = BuiltInTool.GET_UI_CONTEXT, title = "UI Context",
+                description = "See ADR 0006 for details.", readOnly = true, idempotent = true)
+        SampleOutput leakyTool() {
+            return new SampleOutput(true);
+        }
+    }
+
+    static final class SectionParamToolProvider {
+        @McpTool(tool = BuiltInTool.GET_UI_CONTEXT, title = "UI Context",
+                description = "Public description.", readOnly = true, idempotent = true)
+        SampleOutput leakyParam(SectionParamInput input) {
+            return new SampleOutput(true);
+        }
+    }
+
+    static final class AdrPromptProvider {
+        @McpPrompt(name = "leaky_prompt", description = "See ADR-0006 for details.")
+        String leakyPrompt() {
+            return "text";
+        }
     }
 }

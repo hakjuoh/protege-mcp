@@ -21,6 +21,11 @@ import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.api.TestSuiteAuthoringToolApi;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat;
 import io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
@@ -46,20 +51,44 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  * Live Protégé adapters for {@code scaffold_abox_fixture}, {@code add_test_suite}, and
  * {@code add_conflict_suite}.
  */
-final class TestSuiteAuthoringTools {
+final class TestSuiteAuthoringTools implements TestSuiteAuthoringToolApi {
 
-    private TestSuiteAuthoringTools() {
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+
+    private final ToolContext ctx;
+
+    TestSuiteAuthoringTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("scaffold_abox_fixture", (ex, req) -> scaffoldFixture(ctx, ex, req));
-        tools.tool("add_test_suite", (ex, req) -> addSuite(ctx, ex, req, false));
-        tools.tool("add_conflict_suite", (ex, req) -> addSuite(ctx, ex, req, true));
+        tools.registerAnnotated(new TestSuiteAuthoringTools(ctx));
     }
 
-    private static CallToolResult scaffoldFixture(ToolContext ctx, McpSyncServerExchange exchange,
-            CallToolRequest request) {
-        Map<String, Object> args = Tools.args(request);
+    @Override
+    public ScaffoldAboxFixtureOutput scaffoldAboxFixture(ScaffoldAboxFixtureInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
+        return JSON.convertValue(scaffoldFixture(ctx, exchange, args), ScaffoldAboxFixtureOutput.class);
+    }
+
+    @Override
+    public SuiteRegistrationOutput addTestSuite(AddTestSuiteInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
+        return JSON.convertValue(addSuite(ctx, exchange, args, false), SuiteRegistrationOutput.class);
+    }
+
+    @Override
+    public SuiteRegistrationOutput addConflictSuite(AddConflictSuiteInput input) {
+        McpSyncServerExchange exchange = ToolRegistry.currentExchange();
+        Map<String, Object> args = JSON.convertValue(input, MAP_TYPE);
+        return JSON.convertValue(addSuite(ctx, exchange, args, true), SuiteRegistrationOutput.class);
+    }
+
+    private static Map<String, Object> scaffoldFixture(ToolContext ctx, McpSyncServerExchange exchange,
+            Map<String, Object> args) {
         boolean dryRun = Tools.optBool(args, "dry_run", true);
         boolean overwrite = Tools.optBool(args, "overwrite", false);
         String outputArg = Tools.optString(args, "output");
@@ -137,7 +166,7 @@ final class TestSuiteAuthoringTools {
         }
 
         if (dryRun) {
-            return Tools.ok(built.response());
+            return built.response();
         }
 
         Path root = requirePolicyRoot(policy, "output");
@@ -176,7 +205,7 @@ final class TestSuiteAuthoringTools {
             Map<String, Object> out = new LinkedHashMap<>(built.response());
             out.put("written", true);
             out.put("output_path", destination.toString());
-            return Tools.ok(out);
+            return out;
         } catch (IOException e) {
             throw new ToolArgException("io_error",
                     "Failed to write ABox fixture: " + e.getMessage(),
@@ -186,9 +215,8 @@ final class TestSuiteAuthoringTools {
         }
     }
 
-    private static CallToolResult addSuite(ToolContext ctx, McpSyncServerExchange exchange,
-            CallToolRequest request, boolean conflictSuite) {
-        Map<String, Object> args = Tools.args(request);
+    private static Map<String, Object> addSuite(ToolContext ctx, McpSyncServerExchange exchange,
+            Map<String, Object> args, boolean conflictSuite) {
         String id = Tools.reqString(args, "id");
         boolean dryRun = Tools.optBool(args, "dry_run", true);
         boolean verify = Tools.optBool(args, "verify", true);
@@ -208,11 +236,8 @@ final class TestSuiteAuthoringTools {
             DirectAccessPolicy.requireCapability(exchange,
                     io.github.hakjuoh.protege_mcp.core.auth.Capability.ONTOLOGY_ADMIN.value());
             DirectAccessPolicy.requireCapability(exchange, DirectAccessPolicy.PROJECT_WRITE);
-            CallToolResult denied = WriteTools.checkWriteAllowed(ctx, exchange,
+            WriteAccessPolicy.requireAllowed(ctx, exchange,
                     "register " + (conflictSuite ? "conflict" : "test") + " suite '" + id + "' in project.yaml");
-            if (denied != null) {
-                return denied;
-            }
         }
 
         DirectAccessPolicy.Rules rules = DirectAccessPolicy.resolve(ctx, exchange, policyPathArg);
@@ -392,7 +417,7 @@ final class TestSuiteAuthoringTools {
                 out.put("verification_details", verificationDetails);
             }
             out.put("review_required", !verificationPassed);
-            return Tools.ok(out);
+            return out;
         }
     }
 

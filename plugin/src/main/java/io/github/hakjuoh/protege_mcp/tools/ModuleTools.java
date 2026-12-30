@@ -21,8 +21,13 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLOntologyStorageException;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.base.Optional;
 
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import uk.ac.manchester.cs.owlapi.modularity.ModuleType;
@@ -51,13 +56,54 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  */
 public final class ModuleTools {
 
-    private ModuleTools() {
+    private final ToolContext ctx;
+
+    ModuleTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("extract_module",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new ModuleTools(ctx));
+    }
+
+    record ExtractModuleInput(
+            @Param(required = true,
+                    description = "Seed entities: names or full IRIs (classes, properties, individuals). A punned IRI contributes every sense.")
+            List<String> signature,
+
+            @JsonProperty("module_type")
+            @Param(description = "STAR (default) | BOT | TOP.")
+            String moduleType,
+
+            @Param(description = "imports_closure (default) | active — which axioms to extract from.")
+            String source,
+
+            @Param(description = "IRI for the new module ontology (optional; anonymous if omitted).")
+            String iri,
+
+            @Param(description = "File to save the module to (save instead of loading into the workspace); format inferred from the extension.")
+            String path,
+
+            @JsonProperty("timeout_ms")
+            @Param(description = "Time budget in ms for the on-EDT phases (default 60000).")
+            Integer timeoutMs) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.EXTRACT_MODULE,
+            title = "Extract Module",
+            description = "Extract a locality-based MODULE — a self-contained subset of the "
+                    + "ontology that preserves everything the seed terms entail — using syntactic "
+                    + "locality (STAR, BOT, or TOP). By default the module is loaded as a new "
+                    + "ontology in the Prot\u00e9g\u00e9 workspace; pass 'path' to save it to a "
+                    + "file instead.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult extractModule(ExtractModuleInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     List<String> seeds = Tools.stringList(a, "signature");
                     if (seeds.isEmpty()) {
                         return Tools.error("Provide at least one seed entity in 'signature' (a name or "
@@ -107,7 +153,6 @@ public final class ModuleTools {
                     }
                     return ctx.access().compute(mm -> loadModule(mm, moduleAxioms, moduleIri, seeds, prep,
                             moduleType, fromClosure), boundMs);
-                });
     }
 
     // ================================================================== phase 1 (model thread)

@@ -28,14 +28,32 @@ import org.semanticweb.owlapi.reasoner.ReasonerInterruptedException;
 
 import com.clarkparsia.owlapi.explanation.DefaultExplanationGenerator;
 import com.clarkparsia.owlapi.explanation.util.SilentExplanationProgressMonitor;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.api.MissingInferenceToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerExplanationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import io.github.hakjuoh.protege_mcp.core.qc.MissingInferenceAbductionService;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /** Explanation and justification tools: get_explanations, explain_inconsistency, diagnose_missing_inference. */
-final class ReasonerExplanationTools {
+final class ReasonerExplanationTools implements MissingInferenceToolApi, ReasonerExplanationToolApi {
 
-    private ReasonerExplanationTools() {
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+
+    private final ToolContext ctx;
+
+    ReasonerExplanationTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /**
@@ -52,60 +70,131 @@ final class ReasonerExplanationTools {
             "object_property_domain", "object_property_range",
             "data_property_domain", "data_property_range"));
 
+    @Override
+    public DiagnoseMissingInferenceOutput diagnoseMissingInference(DiagnoseMissingInferenceInput input) {
+        Map<String, Object> a = JSON.convertValue(input, MAP_TYPE);
+        int maxCandidates = input.maxCandidates() == null ? 6 : input.maxCandidates();
+        int timeout = input.timeoutMs() == null ? 60_000 : input.timeoutMs();
+        Object[] snap = ctx.access().compute(mm -> {
+            OWLReasonerManager rm = mm.getOWLReasonerManager();
+            IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(rm);
+            if (spec == null) {
+                return null;
+            }
+            OWLAxiom ax = Axioms.build(mm, a);
+            OWLOntology working = isolatedClosure(mm.getActiveOntology());
+            return new Object[] {spec, ax, working};
+        });
+        if (snap == null) {
+            throw new ToolArgException("No reasoner is selected in Protégé. Use set_reasoner "
+                    + "(or the Reasoner menu) to choose one first.");
+        }
+        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[0];
+        OWLAxiom ax = (OWLAxiom) snap[1];
+        OWLOntology working = (OWLOntology) snap[2];
+        FutureTask<Map<String, Object>> task = new FutureTask<>(() ->
+                MissingInferenceAbductionService.diagnose(
+                        working, ax, spec.configuredFactory(), maxCandidates, timeout));
+        Thread worker = new Thread(task, "protege-mcp-abduction");
+        worker.setDaemon(true);
+        worker.start();
+        try {
+            Map<String, Object> raw = task.get(Math.max(timeout, 100) + 5_000L, TimeUnit.MILLISECONDS);
+            return JSON.convertValue(raw, DiagnoseMissingInferenceOutput.class);
+        } catch (TimeoutException e) {
+            task.cancel(true);
+            throw new ToolArgException("Missing inference abduction timed out after " + timeout + " ms.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            task.cancel(true);
+            throw new ToolArgException("Missing inference abduction interrupted.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            Map<String, Object> dtDetails =
+                    io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(cause);
+            if (!dtDetails.isEmpty()) {
+                throw new ToolArgException("unsupported_datatype",
+                        io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
+                                "Abduction failed", cause),
+                        dtDetails, false);
+            }
+            throw new ToolArgException("Abduction failed: " + cause.getMessage());
+        }
+    }
+
     static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("diagnose_missing_inference",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    int maxCandidates = Tools.optInt(a, "max_candidates", 6);
-                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
-                    Object[] snap = ctx.access().compute(mm -> {
-                        OWLReasonerManager rm = mm.getOWLReasonerManager();
-                        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(rm);
-                        if (spec == null) {
-                            return null;
-                        }
-                        OWLAxiom ax = Axioms.build(mm, a);
-                        OWLOntology working = isolatedClosure(mm.getActiveOntology());
-                        return new Object[] {spec, ax, working};
-                    });
-                    if (snap == null) {
-                        return Tools.error("No reasoner is selected in Protégé. Use set_reasoner "
-                                + "(or the Reasoner menu) to choose one first.");
-                    }
-                    IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[0];
-                    OWLAxiom ax = (OWLAxiom) snap[1];
-                    OWLOntology working = (OWLOntology) snap[2];
-                    FutureTask<Map<String, Object>> task = new FutureTask<>(() ->
-                            MissingInferenceAbductionService.diagnose(
-                                    working, ax, spec.configuredFactory(), maxCandidates, timeout));
-                    Thread worker = new Thread(task, "protege-mcp-abduction");
-                    worker.setDaemon(true);
-                    worker.start();
-                    try {
-                        return Tools.ok(task.get(Math.max(timeout, 100) + 5_000L, TimeUnit.MILLISECONDS));
-                    } catch (TimeoutException e) {
-                        task.cancel(true);
-                        return Tools.error("Missing inference abduction timed out after " + timeout + " ms.");
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        task.cancel(true);
-                        return Tools.error("Missing inference abduction interrupted.");
-                    } catch (ExecutionException e) {
-                        Throwable cause = e.getCause() == null ? e : e.getCause();
-                        Map<String, Object> dtDetails =
-                                io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.detailsFor(cause);
-                        if (!dtDetails.isEmpty()) {
-                            throw new ToolArgException("unsupported_datatype",
-                                    io.github.hakjuoh.protege_mcp.reasoner.ReasonerErrors.formatMessage(
-                                            "Abduction failed", cause),
-                                    dtDetails, false);
-                        }
-                        throw new ToolArgException("Abduction failed: " + cause.getMessage());
-                    }
-                });
-        tools.tool("get_explanations",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new ReasonerExplanationTools(ctx));
+    }
+
+    record ExplainInconsistencyInput(
+            @JsonProperty("timeout_ms")
+            @Param(description = "Time budget in ms for the whole search (default 60000). On expiry the current still-inconsistent axiom set is returned with minimal=false.")
+            Integer timeoutMs,
+
+            @JsonProperty("include_derivation_steps")
+            @Param(description = "Include ordered derivation steps over the inconsistent axiom set (default false).")
+            Boolean includeDerivationSteps,
+
+            @JsonProperty("include_repair_candidates")
+            @Param(description = "Include blast-radius-ranked minimal repair candidates (default false).")
+            Boolean includeRepairCandidates) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ExplainInconsistencyOutput(
+            @Param(required = true, description = "True when the ontology is inconsistent.")
+            boolean inconsistent,
+
+            @Param(required = true, description = "Reasoner name used for the consistency probes.")
+            String reasoner,
+
+            @Param(description = "True when the returned inconsistent subset is fully minimized.")
+            Boolean minimal,
+
+            @JsonProperty("consistency_checks")
+            @Param(description = "Number of reasoner consistency probes executed.")
+            Integer consistencyChecks,
+
+            @JsonProperty("axiom_count")
+            @Param(description = "Total number of axioms in the found inconsistent subset.")
+            Integer axiomCount,
+
+            @Param(jsonDepth = 3, description = "Rendered axioms forming the inconsistent subset (capped at 100).")
+            Map<String, Object> justification,
+
+            @JsonProperty("justification_truncated")
+            @Param(description = "True when the rendered justification list was capped.")
+            Boolean justificationTruncated,
+
+            @JsonProperty("derivation_steps")
+            @Param(description = "Ordered derivation steps when include_derivation_steps=true and justification is minimal and untruncated.")
+            @Items(jsonDepth = 4)
+            List<Map<String, Object>> derivationSteps,
+
+            @JsonProperty("repair_candidates")
+            @Param(description = "Blast-radius-ranked repair candidates when include_repair_candidates=true and justification is minimal and untruncated.")
+            @Items(jsonDepth = 4)
+            List<Map<String, Object>> repairCandidates,
+
+            @JsonProperty("diagnostics_skipped")
+            @Param(description = "Reason why derivation_steps/repair_candidates were skipped.")
+            String diagnosticsSkipped,
+
+            @JsonProperty("reasoner_configuration")
+            @Param(jsonDepth = 3, description = "Isolated reasoner configuration metadata.")
+            Map<String, Object> reasonerConfiguration,
+
+            @Param(required = true, description = "Explanation note about minimality and scope.")
+            String note) {
+    }
+
+    @Override
+    public GetExplanationsOutput getExplanations(GetExplanationsInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        return Tools.unwrap(getExplanationsResult(ctx, a), GetExplanationsOutput.class);
+    }
+
+    private static CallToolResult getExplanationsResult(ToolContext ctx, Map<String, Object> a) {
                     boolean includeJustifications = Tools.optBool(a, "include_justifications", true);
                     boolean diagnoseMissing = Tools.optBool(a, "diagnose_missing", false);
                     if (!includeJustifications) {
@@ -225,42 +314,57 @@ final class ReasonerExplanationTools {
                             return Tools.ok(result);
                         }, timeout);
                     });
-                });
-        tools.tool("explain_inconsistency",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    int timeout = Tools.optInt(a, "timeout_ms", 60_000);
-                    boolean includeDerivationSteps = Tools.optBool(a, "include_derivation_steps", false);
-                    boolean includeRepairCandidates = Tools.optBool(a, "include_repair_candidates", false);
-                    // Phase 1 (EDT): capture the selected factory + a private closure snapshot.
-                    Object[] snap = ctx.access().compute(mm -> {
-                        OWLReasonerManager rm = mm.getOWLReasonerManager();
-                        IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(rm);
-                        if (spec == null) {
-                            return null;
-                        }
-                        return new Object[] {
-                                spec,
-                                isolatedClosure(mm.getActiveOntology())
-                        };
-                    });
-                    if (snap == null) {
-                        return Tools.error("No reasoner is selected in Protégé. Use set_reasoner "
-                                + "(or the Reasoner menu) to choose one first.");
-                    }
-                    IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[0];
-                    OWLOntology working = (OWLOntology) snap[1];
-                    // Phase 2 (off the EDT): the contraction search — many fresh reasoners over
-                    // throwaway subsets; would freeze the UI if run in a compute.
-                    ReasonerTools.InconsistencySearch s = findInconsistentSubset(working, spec, timeout);
-                    // Phase 3 (EDT): render with Protégé's (non-thread-safe) entity renderer.
-                    return ctx.access().compute(mm -> {
-                        Map<String, Object> result = inconsistencyJson(mm, s, spec.reasonerName(),
-                                includeDerivationSteps, includeRepairCandidates);
-                        result.put("reasoner_configuration", spec.metadata(spec.selectedBuffering()));
-                        return Tools.ok(result);
-                    });
-                });
+    }
+
+    @McpTool(
+            tool = BuiltInTool.EXPLAIN_INCONSISTENCY,
+            title = "Explain Inconsistency",
+            description = "Explain WHY the ontology is INCONSISTENT: find a set of asserted "
+                    + "logical axioms that together cause the contradiction. The result's "
+                    + "'minimal' flag reports whether the set was fully minimized within the time "
+                    + "budget (false = still jointly inconsistent, but reduced-not-minimal). Runs "
+                    + "the selected reasoner over a private copy of the imports closure (off the "
+                    + "UI thread; the live reasoner state is untouched). If the ontology is "
+                    + "consistent it says so. Use after run_reasoner reports INCONSISTENT — the "
+                    + "other explanation/query tools cannot run over an inconsistent ontology.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public ExplainInconsistencyOutput explainInconsistency(ExplainInconsistencyInput input) {
+        Map<String, Object> a = Tools.toArgMap(input);
+        int timeout = Tools.optInt(a, "timeout_ms", 60_000);
+        boolean includeDerivationSteps = Tools.optBool(a, "include_derivation_steps", false);
+        boolean includeRepairCandidates = Tools.optBool(a, "include_repair_candidates", false);
+        // Phase 1 (EDT): capture the selected factory + a private closure snapshot.
+        Object[] snap = ctx.access().compute(mm -> {
+            OWLReasonerManager rm = mm.getOWLReasonerManager();
+            IsolatedReasonerSpec spec = IsolatedReasonerSpec.capture(rm);
+            if (spec == null) {
+                return null;
+            }
+            return new Object[] {
+                    spec,
+                    isolatedClosure(mm.getActiveOntology())
+            };
+        });
+        if (snap == null) {
+            throw new ToolArgException("No reasoner is selected in Protégé. Use set_reasoner "
+                    + "(or the Reasoner menu) to choose one first.");
+        }
+        IsolatedReasonerSpec spec = (IsolatedReasonerSpec) snap[0];
+        OWLOntology working = (OWLOntology) snap[1];
+        // Phase 2 (off the EDT): the contraction search — many fresh reasoners over
+        // throwaway subsets; would freeze the UI if run in a compute.
+        ReasonerTools.InconsistencySearch s = findInconsistentSubset(working, spec, timeout);
+        // Phase 3 (EDT): render with Protégé's (non-thread-safe) entity renderer.
+        CallToolResult result = ctx.access().compute(mm -> {
+            Map<String, Object> res = inconsistencyJson(mm, s, spec.reasonerName(),
+                    includeDerivationSteps, includeRepairCandidates);
+            res.put("reasoner_configuration", spec.metadata(spec.selectedBuffering()));
+            return Tools.ok(res);
+        });
+        return Tools.unwrap(result, ExplainInconsistencyOutput.class);
     }
 
     static OWLOntology isolatedClosure(OWLOntology active) {

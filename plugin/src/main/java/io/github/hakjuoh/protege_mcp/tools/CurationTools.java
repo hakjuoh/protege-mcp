@@ -24,7 +24,15 @@ import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerExplanationToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.qc.EntityVocabulary;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 /**
@@ -34,7 +42,10 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
  */
 public final class CurationTools {
 
-    private CurationTools() {
+    private final ToolContext ctx;
+
+    CurationTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /**
@@ -75,9 +86,214 @@ public final class CurationTools {
             CurationDeprecateMoveTools::planDeprecate);
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("create_terms",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+        tools.registerAnnotated(new CurationTools(ctx));
+    }
+
+    // ---- Inputs ----
+
+    record TermSpecInput(
+            @Param(description = "Short name — the IRI local part when minting, and the default label. Optional when a full 'iri' is given.")
+            String name,
+            @Param(description = "Full IRI to use (optional; overrides 'namespace').")
+            String iri,
+            @Param(description = "Namespace to mint the IRI in: IRI = namespace + name.")
+            String namespace,
+            @Param(description = "rdfs:label text (default: 'name').")
+            String label,
+            @JsonProperty("label_lang")
+            @Param(description = "Language tag for the rdfs:label, e.g. 'en'.")
+            String labelLang,
+            @JsonProperty("no_label")
+            @Param(description = "Do not add any rdfs:label (default false).")
+            Boolean noLabel,
+            @Param(description = "Definition text (optional).")
+            String definition,
+            @JsonProperty("definition_property")
+            @Param(description = "Annotation property for the definition.")
+            String definitionProperty,
+            @JsonProperty("definition_lang")
+            @Param(description = "Language tag for the definition literal.")
+            String definitionLang,
+            @Param(description = "Superclasses: each a class name, IRI or Manchester class expression.")
+            List<String> parents,
+            @JsonProperty("equivalent_to")
+            @Param(description = "Equivalent class expressions for a defined class (optional).")
+            List<String> equivalentTo,
+            @Param(description = "Extra annotations (array of {property, value | value_iri, lang, datatype}).")
+            List<ReasonerExplanationToolApi.AxiomAnnotationInput> annotations) {
+    }
+
+    record CreateTermsInput(
+            @Param(required = true, description = "The classes to create; each item is a term field set (only 'name' or a full 'iri' is required).")
+            List<TermSpecInput> terms,
+            @Param(description = "Default namespace for any term that gives neither its own 'iri' nor 'namespace'.")
+            String namespace,
+            @JsonProperty("definition_property")
+            @Param(description = "Default definition annotation property for any term that omits its own.")
+            String definitionProperty,
+            @Param(description = "If true, fail instead of minting a brand-new entity from an unrecognized reference (default false).")
+            Boolean strict,
+            @Param(description = "none (default) | report | rollback.")
+            String verify,
+            @JsonProperty("timeout_ms")
+            @Param(description = "Timeout budget in ms for verify classification or preview preflight (1-3600000; default 60000).")
+            Integer timeoutMs,
+            @Param(description = "Create a memory-only isolated change-set preview instead of editing (default false).")
+            Boolean preview,
+            @JsonProperty("policy_path")
+            @Param(description = "Optional project policy for preflight.")
+            String policyPath,
+            @Param(description = "Optional no-policy preview stages (as in preview_change_set).")
+            @Items(description = "QC stage.")
+            List<String> gates,
+            @JsonProperty("ttl_seconds")
+            @Param(description = "Preview lifetime in seconds (1-3600; default 900).")
+            Integer ttlSeconds,
+            @JsonProperty("include_impact")
+            @Param(description = "none or asserted (default asserted).")
+            String includeImpact,
+            @JsonProperty("make_siblings_disjoint")
+            @Param(description = "When true, assert pairwise DisjointClasses axioms among newly created classes sharing a named superclass (default false).")
+            Boolean makeSiblingsDisjoint) {
+    }
+
+    record PropertySpecInput(
+            @Param(description = "Short name — the IRI local part when minting, and the default label.")
+            String name,
+            @JsonProperty("property_type")
+            @Param(description = "object (default) | data.")
+            String propertyType,
+            @Param(description = "Full IRI to use (optional; overrides 'namespace').")
+            String iri,
+            @Param(description = "Namespace to mint the IRI in: IRI = namespace + name.")
+            String namespace,
+            @Param(description = "rdfs:label text (default: 'name').")
+            String label,
+            @JsonProperty("label_lang")
+            @Param(description = "Language tag for the rdfs:label.")
+            String labelLang,
+            @JsonProperty("no_label")
+            @Param(description = "Do not add any rdfs:label (default false).")
+            Boolean noLabel,
+            @Param(description = "Definition text (optional).")
+            String definition,
+            @JsonProperty("definition_property")
+            @Param(description = "Annotation property for the definition.")
+            String definitionProperty,
+            @JsonProperty("definition_lang")
+            @Param(description = "Language tag for the definition literal.")
+            String definitionLang,
+            @Param(description = "Domain class expression (name, IRI or Manchester; optional).")
+            String domain,
+            @Param(description = "Range: class expression for object property, or datatype / Manchester data range for data property.")
+            String range,
+            @JsonProperty("super_properties")
+            @Param(description = "Super-properties this is a subproperty of (optional).")
+            List<String> superProperties,
+            @Param(description = "Property characteristics to assert (optional).")
+            List<String> characteristics,
+            @JsonProperty("inverse_of")
+            @Param(description = "Inverse object property (object properties only; optional).")
+            String inverseOf,
+            @Param(description = "Extra annotations (array of {property, value | value_iri, lang, datatype}).")
+            List<ReasonerExplanationToolApi.AxiomAnnotationInput> annotations) {
+    }
+
+    record CreatePropertiesInput(
+            @Param(required = true, description = "The properties to create; each item is a property field set (only 'name' or a full 'iri' is required).")
+            List<PropertySpecInput> properties,
+            @Param(description = "Default namespace for any item that gives neither its own 'iri' nor 'namespace'.")
+            String namespace,
+            @JsonProperty("definition_property")
+            @Param(description = "Default definition annotation property for any item that omits its own.")
+            String definitionProperty,
+            @JsonProperty("property_type")
+            @Param(description = "Default property_type (object|data) for any item that omits its own (else object).")
+            String propertyType,
+            @Param(description = "If true, fail instead of minting a brand-new entity from an unrecognized reference (default false).")
+            Boolean strict,
+            @Param(description = "none (default) | report | rollback.")
+            String verify,
+            @JsonProperty("timeout_ms")
+            @Param(description = "Timeout budget in ms for verify classification or preview preflight (1-3600000; default 60000).")
+            Integer timeoutMs,
+            @Param(description = "Create a memory-only isolated change-set preview instead of editing (default false).")
+            Boolean preview,
+            @JsonProperty("policy_path")
+            @Param(description = "Optional project policy for preflight.")
+            String policyPath,
+            @Param(description = "Optional no-policy preview stages (as in preview_change_set).")
+            @Items(description = "QC stage.")
+            List<String> gates,
+            @JsonProperty("ttl_seconds")
+            @Param(description = "Preview lifetime in seconds (1-3600; default 900).")
+            Integer ttlSeconds,
+            @JsonProperty("include_impact")
+            @Param(description = "none or asserted (default asserted).")
+            String includeImpact) {
+    }
+
+    record DeprecateEntityInput(
+            @Param(required = true, description = "Term to deprecate: an IRI or display name.")
+            String entity,
+            @JsonProperty("replaced_by")
+            @Param(description = "Replacement term: an IRI or display name (optional).")
+            String replacedBy,
+            @JsonProperty("replaced_by_property")
+            @Param(description = "Annotation property for the replacement pointer (defaults to closure replacement property, else dcterms:isReplacedBy).")
+            String replacedByProperty,
+            @Param(description = "Extra annotations to add (e.g. a change note).")
+            List<ReasonerExplanationToolApi.AxiomAnnotationInput> annotations,
+            @JsonProperty("strip_logical_axioms")
+            @Param(description = "Also remove logical axioms referencing the deprecated entity (default false).")
+            Boolean stripLogicalAxioms,
+            @JsonProperty("label_prefix")
+            @Param(description = "Optional prefix (e.g. 'obsolete ') to prepend to existing preferred labels.")
+            String labelPrefix,
+            @Param(description = "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false).")
+            Boolean preview,
+            @JsonProperty("migrate_references")
+            @Param(description = "Rewrite logical axiom references from the deprecated entity to replaced_by. Cannot be combined with strip_logical_axioms=true. Default false.")
+            Boolean migrateReferences,
+            @JsonProperty("copy_annotations")
+            @Param(description = "Copy non-deprecation annotations from the deprecated entity to replaced_by. Default false.")
+            Boolean copyAnnotations,
+            @Param(enumValues = {"active", "imports_closure", "loaded"},
+                    description = "Scope for strip_logical_axioms, migrate_references, or copy_annotations: active (default), imports_closure, or loaded.")
+            String scope) {
+    }
+
+    record MoveClassInput(
+            @Param(required = true, description = "Class to move: an IRI or display name.")
+            String entity,
+            @JsonProperty("new_parent")
+            @Param(description = "New superclass: a class name, IRI or Manchester class expression (omit to detach to a root).")
+            String newParent,
+            @JsonProperty("keep_other_parents")
+            @Param(description = "Add new_parent without removing existing named superclasses (default false: replace them).")
+            Boolean keepOtherParents,
+            @Param(description = "If true, fail instead of minting a brand-new class from an unrecognized new_parent (default false).")
+            Boolean strict,
+            @Param(description = "Dry-run in isolated ChangeSet preflight and return change_set_id without mutating (default false).")
+            Boolean preview) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.CREATE_TERMS,
+            title = "Create Terms",
+            description = "Create many classes atomically. The normal reviewed workflow is "
+                    + "preview=true, inspect the returned change-set gate, then commit_change_set "
+                    + "with the complete returned base_revision. With preview=false this is one "
+                    + "direct live undoable transaction and should be used only when the user "
+                    + "explicitly requests that bypass. verify=report|rollback is available only "
+                    + "for direct mode; rollback undoes a reasoner regression.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult createTerms(CreateTermsInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     List<Map<String, Object>> termSpecs = Tools.objList(a, "terms");
                     if (termSpecs.isEmpty()) {
                         return Tools.error("Provide at least one term in 'terms' (each: 'name' plus "
@@ -127,11 +343,25 @@ public final class CurationTools {
                     return ApplyVerify.verifiedApply(ctx, ex, verify, timeout, summary, "create_terms",
                             mm -> CurationBatchBuilder.createTermsBatch(mm, termSpecs, strict,
                                     defaultNamespace, defaultDefProp, makeSiblingsDisjoint));
-                });
+    }
 
-        tools.tool("create_properties",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    @McpTool(
+            tool = BuiltInTool.CREATE_PROPERTIES,
+            title = "Create Properties",
+            description = "Create many object/data properties atomically. The normal reviewed "
+                    + "workflow is preview=true, inspect the returned change-set gate, then "
+                    + "commit_change_set with the complete returned base_revision. With "
+                    + "preview=false this is one direct live undoable transaction and should be "
+                    + "used only when the user explicitly requests that bypass. "
+                    + "verify=report|rollback is available only for direct mode; rollback undoes "
+                    + "a reasoner regression.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult createProperties(CreatePropertiesInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     List<Map<String, Object>> specs = Tools.objList(a, "properties");
                     if (specs.isEmpty()) {
                         return Tools.error("Provide at least one property in 'properties'.");
@@ -180,11 +410,22 @@ public final class CurationTools {
                     return ApplyVerify.verifiedApply(ctx, ex, verify, timeout, summary, "create_properties",
                             mm -> CurationBatchBuilder.createPropertiesBatch(
                                     mm, specs, strict, defNs, defDef, defType));
-                });
+    }
 
-        tools.tool("deprecate_entity",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    @McpTool(
+            tool = BuiltInTool.DEPRECATE_ENTITY,
+            title = "Deprecate Entity",
+            description = "Deprecate a term (the standard obsolescence pattern) in one undoable "
+                    + "step: asserts owl:deprecated true, and optionally records a replaced_by "
+                    + "pointer, strips or migrates logical axiom references, copies "
+                    + "non-deprecation annotations to replaced_by, and prefixes labels.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult deprecateEntity(DeprecateEntityInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String entityRef = Tools.reqString(a, "entity");
                     boolean stripLogical = Tools.optBool(a, "strip_logical_axioms", false);
                     boolean migrateRefs = Tools.optBool(a, "migrate_references", false);
@@ -203,11 +444,23 @@ public final class CurationTools {
                     return WriteTools.write(ctx, ex, "deprecate " + entityRef,
                             mm -> CurationDeprecateMoveTools.applyDeprecate(mm, a, entityRef,
                                     stripLogical, migrateRefs, copyAnnotations, scope, labelPrefix));
-                });
+    }
 
-        tools.tool("move_class",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    @McpTool(
+            tool = BuiltInTool.MOVE_CLASS,
+            title = "Move Class",
+            description = "Reparent a class (its subtree follows automatically): removes the "
+                    + "class's asserted NAMED superclass axioms and asserts SubClassOf(class, "
+                    + "new_parent). Anonymous restriction superclasses are left untouched. Pass "
+                    + "keep_other_parents=true to ADD the new parent without removing existing "
+                    + "ones; omit new_parent to detach the class to a root. One undoable change.",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public CallToolResult moveClass(MoveClassInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
                     String entityRef = Tools.reqString(a, "entity");
                     String newParentRef = Tools.optString(a, "new_parent");
                     boolean keepOthers = Tools.optBool(a, "keep_other_parents", false);
@@ -219,7 +472,6 @@ public final class CurationTools {
                     return WriteTools.write(ctx, ex, "move_class " + entityRef,
                             mm -> CurationDeprecateMoveTools.applyMoveClass(
                                     mm, entityRef, newParentRef, keepOthers, strict));
-                });
     }
 
     // ------------------------------------------------------------------ Delegating seams

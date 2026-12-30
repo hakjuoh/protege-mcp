@@ -20,6 +20,12 @@ import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.impact.SyntacticImpactService;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -36,7 +42,10 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  */
 public final class ImpactTools {
 
-    private ImpactTools() {
+    private final ToolContext ctx;
+
+    ImpactTools(ToolContext ctx) {
+        this.ctx = ctx;
     }
 
     /** Default cap on samples per category. */
@@ -63,7 +72,69 @@ public final class ImpactTools {
             + "semantic_diff mode=inferred|both.";
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool("analyze_change_impact", (ex, req) -> analyze(ctx, ex, Tools.args(req)));
+        tools.registerAnnotated(new ImpactTools(ctx));
+    }
+
+    record AnalyzeChangeImpactInput(
+            @JsonProperty("change_set_id")
+            @Param(description = "Cached preview to analyze (exactly one input form: this OR right/right_document).")
+            String changeSetId,
+
+            @Param(description = "Loaded ontology IRI/version (default active; pair form only).")
+            String left,
+
+            @Param(description = "Loaded ontology IRI/version to diff against (pair form; exactly one of this and right_document).")
+            String right,
+
+            @JsonProperty("right_document")
+            @Param(description = "Document loaded privately for comparison, never attached to the workspace (pair form).")
+            String rightDocument,
+
+            @JsonProperty("include_imports")
+            @Param(description = "Widen the pair diff and workspace reference scan to the imports closure (default false).")
+            Boolean includeImports,
+
+            @JsonProperty("include_inferred")
+            @Param(description = "When change_set_id is given, run isolated inferred-diff-v1 analysis using the selected reasoner (default false).")
+            Boolean includeInferred,
+
+            @JsonProperty("dependent_modules")
+            @Param(maxItems = 32,
+                    description = "Optional project-confined relative module paths (max 32) to scan for referencing axioms on directly affected IRIs.")
+            @Items(minLength = 1, maxLength = 4096)
+            List<String> dependentModules,
+
+            @JsonProperty("timeout_ms")
+            @Param(description = "Total budget in ms for include_inferred evaluation (default 60000).")
+            Integer timeoutMs,
+
+            @JsonProperty("policy_path")
+            @Param(description = "Project policy file driving module attribution and validation asset reference scans.")
+            String policyPath,
+
+            @Param(min = 0, description = "Maximum samples per category (default 50); exact counts are always reported.")
+            Integer limit,
+
+            @Param(enumValues = {"deny", "allow"},
+                    description = "Optional request-level network control for loading 'right_document'.")
+            String network) {
+    }
+
+    @McpTool(
+            tool = BuiltInTool.ANALYZE_CHANGE_IMPACT,
+            title = "Analyze Change Impact",
+            description = "Read-only impact analysis of a change: analyzes either a cached "
+                    + "change_set_id preview or an asserted diff pair (left against right or "
+                    + "right_document). Reports directly_affected entities, referencing_axioms, "
+                    + "downstream_terms, foreign_reaxiomatization, deprecated_terms_in_use, and "
+                    + "optional policy-driven module attribution, validation_references, "
+                    + "external_mappings, dependent_modules, and inferred_impact.",
+            readOnly = true,
+            destructive = false,
+            idempotent = true,
+            openWorld = false)
+    public CallToolResult analyzeChangeImpact(AnalyzeChangeImpactInput input) {
+        return analyze(ctx, ToolRegistry.currentExchange(), Tools.toArgMap(input));
     }
 
     static CallToolResult analyze(ToolContext ctx, McpSyncServerExchange ex, Map<String, Object> a) {

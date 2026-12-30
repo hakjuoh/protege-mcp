@@ -1,9 +1,19 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import io.github.hakjuoh.protege_mcp.contracts.api.ChangeSetToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ReadToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.WorkspaceEditToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Items;
+import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
+import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
 import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat;
 import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import org.protege.editor.owl.model.OWLModelManager;
@@ -38,9 +48,186 @@ import java.util.function.Function;
  * dialog; {@code applyChanges} may drop/merge changes (ChangeListMinimizer), so each tool
  * re-queries the resulting state to report what actually took effect.
  */
-public final class WriteTools {
+public final class WriteTools implements WorkspaceEditToolApi {
 
-    private WriteTools() {}
+    private final ToolContext ctx;
+
+    WriteTools(ToolContext ctx) {
+        this.ctx = ctx;
+    }
+
+    // ---- Live-Only Records ----
+
+    record CreateEntityInput(
+            @JsonProperty("entity_type")
+            @Param(required = true,
+                    description = "class | object_property | data_property | annotation_property | individual | datatype")
+            String entityType,
+
+            @Param(description = "Short name — the IRI local part when minting, and the default rdfs:label. Optional when a full 'iri' is given.")
+            String name,
+
+            @Param(description = "Full IRI to use (optional; overrides 'namespace').")
+            String iri,
+
+            @Param(description = "Namespace to mint the IRI in: IRI becomes namespace + name (optional).")
+            String namespace,
+
+            @Param(description = "rdfs:label text (default: 'name').")
+            String label,
+
+            @JsonProperty("label_lang")
+            @Param(description = "Language tag for the rdfs:label, e.g. 'en-US' (default: none).")
+            String labelLang,
+
+            @JsonProperty("no_label")
+            @Param(description = "Do not add any rdfs:label (default false).")
+            Boolean noLabel) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CreateEntityOutput(
+            @Param(required = true, description = "Created or resolved OWL entity descriptor.")
+            ReadToolApi.EntityRefOutput created,
+
+            @JsonProperty("already_existed")
+            @Param(description = "True when the entity was already present in the imports closure.")
+            Boolean alreadyExisted) {
+    }
+
+    record ApplyChangesInput(
+            @Param(required = true, description = "Structured axiom add/remove operations to apply as one undoable transaction.")
+            List<ChangeSetToolApi.StructuredAxiomOperationInput> operations,
+
+            @Param(description = "Optional default target ontology IRI/version (must be loaded; defaults to active ontology).")
+            String ontology,
+
+            @Param(description = "If true, fail instead of minting a brand-new entity from an unrecognized reference (default false).")
+            Boolean strict,
+
+            @Param(description = "none (default) | report | rollback. With report or rollback, run the isolated policy/change-set gate before commit.")
+            String verify,
+
+            @JsonProperty("timeout_ms")
+            @Param(description = "Time budget in ms for the isolated preflight gate (1-3600000; default 60000).")
+            Integer timeoutMs) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ApplyChangesOutput(
+            @Param(required = true, description = "Per-operation execution results.")
+            @Items(jsonDepth = 4)
+            List<Map<String, Object>> operations,
+
+            @Param(required = true, jsonDepth = 4, description = "Aggregate batch summary (added, removed, no_ops, errors, single_undo, new_entities).")
+            Map<String, Object> summary,
+
+            @Param(jsonDepth = 4, description = "Isolated preflight verification outcome when verify=report or verify=rollback.")
+            Map<String, Object> verify,
+
+            @Param(description = "Optional advisory note.")
+            String note) {
+    }
+
+    record GatherOntologiesInput(
+            @JsonProperty("gather_dir")
+            @Param(required = true, description = "Directory path to write the gathered ontology copies and catalog-v001.xml into.")
+            String gatherDir,
+
+            @Param(enumValues = {"imports_closure", "loaded"},
+                    description = "Ontology scope to gather: 'imports_closure' (default) or 'loaded'.")
+            String scope,
+
+            @Param(enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo"},
+                    description = "Optional explicit target serialization format for gathered files.")
+            String format,
+
+            @JsonProperty("write_catalog")
+            @Param(description = "Write catalog-v001.xml inside gather_dir (default true).")
+            Boolean writeCatalog,
+
+            @JsonProperty("on_lossy")
+            @Param(enumValues = {"warn", "fail"},
+                    description = "How to handle a target format that cannot represent an ontology without loss (default warn; 'fail' refuses before writing).")
+            String onLossy) {
+    }
+
+    record LossyFormatWarningOutput(
+            @Param(description = "Target serialization format.")
+            String format,
+            @Param(description = "Recommended lossless format.")
+            String recommendation,
+            @Param(description = "Constructs that may lose fidelity in this format.")
+            List<String> reasons) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record OboIssueOutput(
+            @Param(description = "OBO compatibility issue kind.")
+            String kind,
+            @JsonProperty("focus_iri")
+            @Param(description = "Affected entity IRI.")
+            String focusIri,
+            @Param(description = "Human-readable detail.")
+            String detail) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record OboCompatibilityOutput(
+            @Param(description = "True when ontology is OBO-compatible.")
+            Boolean compatible,
+            @Param(description = "Detected OBO compatibility issues.")
+            List<OboIssueOutput> issues,
+            @Param(description = "Issue counts grouped by kind.")
+            Map<String, Integer> counts) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record GatheredOntologyRowOutput(
+            @Param(required = true, description = "Gathered ontology label or IRI.")
+            String ontology,
+            @Param(required = true, description = "Written file path.")
+            String path,
+            @Param(required = true, description = "OWL serialization format used.")
+            String format,
+            @JsonProperty("lossy_format_warning")
+            @Param(description = "Lossy serialization warning if applicable.")
+            LossyFormatWarningOutput lossyFormatWarning,
+            @JsonProperty("obo_compatibility")
+            @Param(description = "OBO compatibility report if applicable.")
+            OboCompatibilityOutput oboCompatibility) {
+    }
+
+    record GatherSkippedImportOutput(
+            @JsonProperty("import")
+            @Param(required = true, description = "Import IRI skipped from catalog generation.")
+            String importIri,
+            @Param(required = true, description = "Reason the import could not be mapped.")
+            String reason) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record GatherOntologiesOutput(
+            @Param(required = true, description = "True when ontologies were gathered successfully.")
+            boolean gathered,
+            @JsonProperty("gather_dir")
+            @Param(required = true, description = "Canonical destination directory path.")
+            String gatherDir,
+            @Param(required = true, description = "Evaluated ontology scope.")
+            String scope,
+            @JsonProperty("ontology_count")
+            @Param(required = true, description = "Number of ontologies saved.")
+            int ontologyCount,
+            @Param(required = true, description = "Details for each gathered ontology copy.")
+            List<GatheredOntologyRowOutput> saved,
+            @Param(description = "Path to generated catalog-v001.xml when write_catalog=true.")
+            String catalog,
+            @JsonProperty("catalog_entry_count")
+            @Param(description = "Number of URI mappings written to catalog-v001.xml.")
+            Integer catalogEntryCount,
+            @Param(description = "Import declarations skipped from catalog generation.")
+            List<GatherSkippedImportOutput> skipped) {
+    }
 
     private static List<Map<String, Object>> newEntitiesJson(
             OWLModelManager mm, Set<OWLEntity> minted) {
@@ -65,125 +252,172 @@ public final class WriteTools {
     }
 
     public static void register(ToolRegistry tools, ToolContext ctx) {
-        tools.tool(
-                "create_entity",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    String type = Tools.reqString(a, "entity_type");
-                    return write(
-                            ctx,
-                            ex,
-                            "create_entity " + type + " " + summaryName(a),
-                            mm -> {
-                                List<OWLOntologyChange> changes = new ArrayList<>();
-                                OWLEntity e = createEntity(mm, type, a, changes);
-                                boolean existed = alreadyInClosure(mm.getActiveOntology(), e);
-                                mm.applyChanges(changes);
-                                return Tools.json()
-                                        .put("created", Tools.entityJson(mm, e))
-                                        .putIfNotNull("already_existed", existed ? Boolean.TRUE : null)
-                                        .result();
-                            });
-                });
-        tools.tool(
-                "apply_changes",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
-                    List<Map<String, Object>> operations = Tools.objList(a, "operations");
-                    if (operations.isEmpty()) {
-                        return Tools.error(
-                                "Provide at least one operation in 'operations' "
-                                        + "(each: axiom_type + operands, optional op=add|remove).");
-                    }
-                    boolean strict = Tools.optBool(a, "strict", false);
-                    String defaultOnt = Tools.optString(a, "ontology");
-                    String verify = ApplyVerify.normalizeMode(Tools.optString(a, "verify"));
-                    String summary =
-                            "apply "
-                                    + operations.size()
-                                    + " change(s)"
-                                    + (ApplyVerify.MODE_NONE.equals(verify)
-                                            ? ""
-                                            : " (verify=" + verify + ")");
-                    if (ApplyVerify.MODE_NONE.equals(verify)) {
-                        return write(ctx, ex, summary,
-                                mm -> BatchWriteService.applyBatch(mm, operations, strict, defaultOnt));
-                    }
-                    Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
-                    int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
-                    DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
-                    return ChangeSetApplyVerify.apply(
-                            ctx, ex, verify, timeout, summary, operations, strict, defaultOnt);
-                });
-        tools.tool(
-                "undo_change",
-                (ex, req) -> {
-                    if (Tools.optBool(Tools.args(req), "peek", false)) {
-                        return ctx.access().compute(WriteTools::peekUndo);
-                    }
-                    return write(
-                            ctx,
-                            ex,
-                            "undo last change",
-                            mm -> {
-                                HistoryManager hm = mm.getHistoryManager();
-                                if (!hm.canUndo()) {
-                                    return Tools.error("Nothing to undo.");
-                                }
-                                long before = totalAxioms(mm);
-                                hm.undo();
-                                long after = totalAxioms(mm);
-                                boolean dirty =
-                                        mm.getDirtyOntologies().contains(mm.getActiveOntology());
-                                return Tools.json()
-                                        .put("undone", true)
-                                        .put("message", "Undid the last change.")
-                                        .put("axioms_before", before)
-                                        .put("axioms_after", after)
-                                        .put("net_axiom_change", after - before)
-                                        .put("undo_depth", hm.getLoggedChanges().size())
-                                        .put("can_undo", hm.canUndo())
-                                        .put("can_redo", hm.canRedo())
-                                        .put("dirty", dirty)
-                                        .put(
-                                                "dirty_note",
-                                                "Protégé keeps the ontology marked dirty after Undo"
-                                                    + " until the next save, even when content"
-                                                    + " returns to its loaded fingerprint.")
-                                        .result();
-                            });
-                });
-        tools.tool(
-                "redo_change",
-                (ex, req) ->
-                        write(
-                                ctx,
-                                ex,
-                                "redo last change",
-                                mm -> {
-                                    HistoryManager hm = mm.getHistoryManager();
-                                    if (!hm.canRedo()) {
-                                        return Tools.error("Nothing to redo.");
-                                    }
-                                    long before = totalAxioms(mm);
-                                    hm.redo();
-                                    long after = totalAxioms(mm);
-                                    return Tools.json()
-                                            .put("redone", true)
-                                            .put("message", "Redid the last undone change.")
-                                            .put("axioms_before", before)
-                                            .put("axioms_after", after)
-                                            .put("net_axiom_change", after - before)
-                                            .put("undo_depth", hm.getLoggedChanges().size())
-                                            .put("can_undo", hm.canUndo())
-                                            .put("can_redo", hm.canRedo())
-                                            .result();
-                                }));
+        tools.registerAnnotated(new WriteTools(ctx));
+    }
 
-        tools.tool(
-                "save_ontology",
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    @McpTool(
+            tool = BuiltInTool.CREATE_ENTITY,
+            title = "Create Entity",
+            description = "Create a named entity of a given type: class, object_property, "
+                    + "data_property, annotation_property, individual or datatype. Give a full "
+                    + "'iri', or a 'namespace' to mint it in (IRI = namespace + name), else the "
+                    + "IRI is minted from 'name'. An rdfs:label ('label' or 'name', tagged with "
+                    + "'label_lang') is added unless 'no_label'.",
+            readOnly = false,
+            destructive = false,
+            idempotent = false,
+            openWorld = false)
+    public CreateEntityOutput createEntity(CreateEntityInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        String type = Tools.reqString(a, "entity_type");
+        CallToolResult result = write(
+                ctx,
+                ex,
+                "create_entity " + type + " " + summaryName(a),
+                mm -> {
+                    List<OWLOntologyChange> changes = new ArrayList<>();
+                    OWLEntity e = createEntity(mm, type, a, changes);
+                    boolean existed = alreadyInClosure(mm.getActiveOntology(), e);
+                    mm.applyChanges(changes);
+                    return Tools.json()
+                            .put("created", Tools.entityJson(mm, e))
+                            .putIfNotNull("already_existed", existed ? Boolean.TRUE : null)
+                            .result();
+                });
+        return Tools.unwrap(result, CreateEntityOutput.class);
+    }
+
+    @McpTool(
+            tool = BuiltInTool.APPLY_CHANGES,
+            title = "Apply Changes",
+            description = "Apply a batch of axiom add/remove operations in ONE direct live call — "
+                    + "the same 'operations' array as preview_change_set (each item: axiom_type + "
+                    + "operands, optional op=add|remove, default add). The whole batch is one "
+                    + "undoable transaction. Normally call preview_change_set, review its gate, "
+                    + "then commit_change_set; use this direct tool only after explicit user "
+                    + "approval of the bypass. verify=report runs the isolated gate but still "
+                    + "commits; verify=rollback prevents a failing batch from reaching the live "
+                    + "ontology (default none has no gate).",
+            readOnly = false,
+            destructive = true,
+            idempotent = false,
+            openWorld = false)
+    public ApplyChangesOutput applyChanges(ApplyChangesInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        Map<String, Object> a = Tools.toArgMap(input);
+        return Tools.unwrap(applyChangesResult(ctx, ex, a), ApplyChangesOutput.class);
+    }
+
+    private static CallToolResult applyChangesResult(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> a) {
+        List<Map<String, Object>> operations = Tools.objList(a, "operations");
+        if (operations.isEmpty()) {
+            return Tools.error(
+                    "Provide at least one operation in 'operations' "
+                            + "(each: axiom_type + operands, optional op=add|remove).");
+        }
+        boolean strict = Tools.optBool(a, "strict", false);
+        String defaultOnt = Tools.optString(a, "ontology");
+        String verify = ApplyVerify.normalizeMode(Tools.optString(a, "verify"));
+        String summary =
+                "apply "
+                        + operations.size()
+                        + " change(s)"
+                        + (ApplyVerify.MODE_NONE.equals(verify)
+                                ? ""
+                                : " (verify=" + verify + ")");
+        if (ApplyVerify.MODE_NONE.equals(verify)) {
+            return write(ctx, ex, summary,
+                    mm -> BatchWriteService.applyBatch(mm, operations, strict, defaultOnt));
+        }
+        Integer requestedTimeout = ChangeSetTools.requestedTimeout(a);
+        int timeout = requestedTimeout == null ? 60_000 : requestedTimeout;
+        DirectAccessPolicy.requireCapability(ex, DirectAccessPolicy.PROJECT_READ);
+        return ChangeSetApplyVerify.apply(
+                ctx, ex, verify, timeout, summary, operations, strict, defaultOnt);
+    }
+
+    @Override
+    public UndoChangeOutput undoChange(UndoChangeInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        CallToolResult result;
+        if (Boolean.TRUE.equals(input.peek())) {
+            result = ctx.access().compute(WriteTools::peekUndo);
+        } else {
+            result = write(
+                    ctx,
+                    ex,
+                    "undo last change",
+                    mm -> {
+                        HistoryManager hm = mm.getHistoryManager();
+                        if (!hm.canUndo()) {
+                            return Tools.error("Nothing to undo.");
+                        }
+                        long before = totalAxioms(mm);
+                        hm.undo();
+                        long after = totalAxioms(mm);
+                        boolean dirty =
+                                mm.getDirtyOntologies().contains(mm.getActiveOntology());
+                        return Tools.json()
+                                .put("undone", true)
+                                .put("message", "Undid the last change.")
+                                .put("axioms_before", before)
+                                .put("axioms_after", after)
+                                .put("net_axiom_change", after - before)
+                                .put("undo_depth", hm.getLoggedChanges().size())
+                                .put("can_undo", hm.canUndo())
+                                .put("can_redo", hm.canRedo())
+                                .put("dirty", dirty)
+                                .put(
+                                        "dirty_note",
+                                        "Protégé keeps the ontology marked dirty after Undo"
+                                            + " until the next save, even when content"
+                                            + " returns to its loaded fingerprint.")
+                                .result();
+                    });
+        }
+        return Tools.unwrap(result, UndoChangeOutput.class);
+    }
+
+    @Override
+    public RedoChangeOutput redoChange(RedoChangeInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        CallToolResult result = write(
+                ctx,
+                ex,
+                "redo last change",
+                mm -> {
+                    HistoryManager hm = mm.getHistoryManager();
+                    if (!hm.canRedo()) {
+                        return Tools.error("Nothing to redo.");
+                    }
+                    long before = totalAxioms(mm);
+                    hm.redo();
+                    long after = totalAxioms(mm);
+                    return Tools.json()
+                            .put("redone", true)
+                            .put("message", "Redid the last undone change.")
+                            .put("axioms_before", before)
+                            .put("axioms_after", after)
+                            .put("net_axiom_change", after - before)
+                            .put("undo_depth", hm.getLoggedChanges().size())
+                            .put("can_undo", hm.canUndo())
+                            .put("can_redo", hm.canRedo())
+                            .result();
+                });
+        return Tools.unwrap(result, RedoChangeOutput.class);
+    }
+
+    @Override
+    public SaveOntologyOutput saveOntology(SaveOntologyInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        return Tools.unwrap(saveOntologyResult(ctx, ex, Tools.toArgMap(input)),
+                SaveOntologyOutput.class);
+    }
+
+    private static CallToolResult saveOntologyResult(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> a) {
                     String configuredPath = Tools.optString(a, "path");
                     boolean all = Tools.optBool(a, "all", false);
                     boolean verifyRoundTrip = Tools.optBool(a, "verify_round_trip", false);
@@ -334,12 +568,27 @@ public final class WriteTools {
                                 return saveOntology(mm, path, lossyMode, bootstrapInfo, finalFormat);
                             },
                             SAVE_TIMEOUT_MS);
-                });
+    }
 
-        tools.tool(
-                BuiltInTool.GATHER_ONTOLOGIES.wireName(),
-                (ex, req) -> {
-                    Map<String, Object> a = Tools.args(req);
+    @McpTool(
+            tool = BuiltInTool.GATHER_ONTOLOGIES,
+            title = "Gather Ontologies",
+            description = "Gather copies of the active ontology's imports closure (or all loaded "
+                    + "ontologies via scope='loaded') into one directory with an offline "
+                    + "catalog-v001.xml (write_catalog=true by default) without rebinding the live "
+                    + "workspace's document IRIs.",
+            readOnly = false,
+            destructive = false,
+            idempotent = true,
+            openWorld = true)
+    public GatherOntologiesOutput gatherOntologies(GatherOntologiesInput input) {
+        McpSyncServerExchange ex = ToolRegistry.currentExchange();
+        return Tools.unwrap(gatherOntologiesResult(ctx, ex, Tools.toArgMap(input)),
+                GatherOntologiesOutput.class);
+    }
+
+    private static CallToolResult gatherOntologiesResult(ToolContext ctx, McpSyncServerExchange ex,
+            Map<String, Object> a) {
                     String gatherDirRaw = Tools.reqString(a, "gather_dir");
                     String scopeRaw = Tools.optString(a, "scope");
                     WorkspaceScope gatherScope;
@@ -377,7 +626,6 @@ public final class WriteTools {
                                     mm, gatherDir, gatherScope, finalFormat,
                                     writeCatalog, onLossy),
                             SAVE_TIMEOUT_MS);
-                });
     }
 
     // ------------------------------------------------------------------ shared helpers

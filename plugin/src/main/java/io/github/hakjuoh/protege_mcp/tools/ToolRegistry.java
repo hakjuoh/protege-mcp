@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -8,7 +10,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import io.github.hakjuoh.protege_mcp.catalog.McpCatalog;
+import io.github.hakjuoh.protege_mcp.contracts.ContractJson;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolScanner;
+import io.github.hakjuoh.protege_mcp.contracts.schema.AnnotatedToolSpec;
+import io.github.hakjuoh.protege_mcp.contracts.schema.SchemaViews;
 import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
@@ -27,15 +36,20 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 
 /**
- * Collects the {@link SyncToolSpecification}s contributed by the {@link ToolProvider}s during catalog
- * assembly. It replaces the per-provider {@code new ArrayList<>()} / {@code add(...)} / {@code return}
- * boilerplate with a single fluent sink: each {@link #tool} call is delegated to {@link ToolSpecs#of},
- * so the (validated) factory remains the single point where a specification is constructed.
+ * Collects the {@link SyncToolSpecification}s contributed by {@code @McpTool}-annotated providers
+ * during catalog assembly. Each {@link #tool} call is delegated to {@link ToolSpecs#of}, so the
+ * (validated) factory remains the single point where a specification is constructed.
  *
- * <p>A registry is single-use per {@link ToolCatalog#buildAll}: the providers register into one shared
- * instance in declaration order and {@link #build()} yields the accumulated list.
+ * <p>A registry is single-use per {@link ToolCatalog#buildAll}: each provider registers into one
+ * shared instance in declaration order and {@link #buildComplete()} verifies parity against
+ * {@link McpCatalog} before yielding the accumulated list.
  */
 public final class ToolRegistry {
+
+    private static final ObjectMapper JSON = ContractJson.mapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+    private static final ThreadLocal<McpSyncServerExchange> CURRENT_EXCHANGE = new ThreadLocal<>();
+    private static final ThreadLocal<Map<String, Object>> CURRENT_ARGUMENTS = new ThreadLocal<>();
 
     private final List<SyncToolSpecification> specs = new ArrayList<>();
     private final Set<String> registeredNames = new LinkedHashSet<>();
@@ -57,8 +71,7 @@ public final class ToolRegistry {
     }
 
     /**
-     * Register a handler by name, resolving its description and input schema from the shared JSON
-     * catalog.
+     * Register a handler by name, resolving its description and schemas from {@link McpCatalog}.
      */
     public ToolRegistry tool(String name,
             BiFunction<McpSyncServerExchange, CallToolRequest, CallToolResult> handler) {
@@ -67,6 +80,117 @@ public final class ToolRegistry {
         return tool(definition.name(), definition.description(), definition.inputSchema(),
                 definition.outputSchema(), definition.errorSchema(), definition.annotations(),
                 required, handler);
+    }
+
+    /**
+     * Register every {@code @McpTool}-annotated method on {@code provider} using the default live
+     * schema view ({@link SchemaViews.DynamicPolicy}).
+     */
+    public ToolRegistry registerAnnotated(Object provider) {
+        return registerAnnotated(provider, SchemaViews.DynamicPolicy.class);
+    }
+
+    /**
+     * Register every {@code @McpTool}-annotated method on {@code provider} using the supplied
+     * Jackson {@code @JsonView} active view (or {@code null} for all fields).
+     */
+    public ToolRegistry registerAnnotated(Object provider, Class<?> activeView) {
+        if (provider == null) {
+            throw new IllegalArgumentException("Annotated tool provider must not be null.");
+        }
+        List<AnnotatedToolSpec> discovered = AnnotatedToolScanner.scan(
+                provider.getClass(), activeView);
+        if (discovered.isEmpty()) {
+            throw new IllegalArgumentException("No @McpTool-annotated methods found on "
+                    + provider.getClass().getName());
+        }
+        for (AnnotatedToolSpec spec : discovered) {
+            Method method = spec.method();
+            if (spec.acceptsExtraContext()) {
+                Class<?> ctxParam = method.getParameterTypes()[1];
+                if (!ctxParam.isAssignableFrom(McpSyncServerExchange.class)) {
+                    throw new IllegalArgumentException("@McpTool method "
+                            + method.getDeclaringClass().getSimpleName() + "#" + method.getName()
+                            + " second parameter must accept McpSyncServerExchange (got "
+                            + ctxParam.getName() + ")");
+                }
+            }
+            method.setAccessible(true);
+            ToolAnnotations annotations = ToolAnnotations.builder()
+                    .title(spec.title())
+                    .readOnlyHint(spec.readOnly())
+                    .destructiveHint(spec.destructive())
+                    .idempotentHint(spec.idempotent())
+                    .openWorldHint(spec.openWorld())
+                    .build();
+            Set<String> required = ToolCapabilityCatalog.required(spec.name());
+            tool(spec.name(), spec.description(), spec.inputSchema(), spec.outputSchema(),
+                    ToolContractSchemas.errorSchema(), annotations, required,
+                    (exchange, request) -> invokeAnnotated(provider, spec, exchange, request));
+        }
+        return this;
+    }
+
+    /** Current {@link McpSyncServerExchange} bound while a registered tool handler executes. */
+    static McpSyncServerExchange currentExchange() {
+        return CURRENT_EXCHANGE.get();
+    }
+
+    /** Raw JSON arguments map bound while a registered tool handler executes (preserves explicit nulls). */
+    static Map<String, Object> currentArguments() {
+        Map<String, Object> args = CURRENT_ARGUMENTS.get();
+        return args == null ? Map.of() : args;
+    }
+
+    private static CallToolResult invokeAnnotated(Object provider, AnnotatedToolSpec spec,
+            McpSyncServerExchange exchange, CallToolRequest request) {
+        Object input = null;
+        if (spec.inputType() != null) {
+            try {
+                input = JSON.convertValue(Tools.args(request), spec.inputType());
+            } catch (IllegalArgumentException invalid) {
+                throw new ToolArgException("invalid_request",
+                        "Tool '" + spec.name() + "' arguments could not be bound: "
+                                + invalid.getMessage(),
+                        Map.of("effects_prevented", true), false);
+            }
+        }
+        Object rawResult;
+        try {
+            Method method = spec.method();
+            if (spec.acceptsExtraContext()) {
+                rawResult = method.invoke(provider, input, exchange);
+            } else if (spec.inputType() != null) {
+                rawResult = method.invoke(provider, input);
+            } else {
+                rawResult = method.invoke(provider);
+            }
+        } catch (InvocationTargetException invoked) {
+            Throwable cause = invoked.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Annotated tool '" + spec.name() + "' threw checked exception",
+                    cause);
+        } catch (IllegalAccessException illegal) {
+            throw new IllegalStateException("Cannot invoke annotated tool '" + spec.name() + "'", illegal);
+        }
+        if (rawResult instanceof CallToolResult result) {
+            return result;
+        }
+        if (rawResult instanceof Map<?, ?> map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = (Map<String, Object>) map;
+            return Tools.ok(body);
+        }
+        if (rawResult == null) {
+            return null;
+        }
+        Map<String, Object> converted = JSON.convertValue(rawResult, MAP_TYPE);
+        return Tools.ok(converted);
     }
 
     /**
@@ -201,6 +325,10 @@ public final class ToolRegistry {
                             throw attribution;
                         }
                         final CallToolResult result;
+                        McpSyncServerExchange previousExchange = CURRENT_EXCHANGE.get();
+                        Map<String, Object> previousArgs = CURRENT_ARGUMENTS.get();
+                        CURRENT_EXCHANGE.set(exchange);
+                        CURRENT_ARGUMENTS.set(arguments);
                         try {
                             result = ToolResults.immutableSnapshot(handler.apply(exchange, request));
                             validateResultContract(name, result, mutation,
@@ -220,6 +348,17 @@ public final class ToolRegistry {
                             throw auditedFailure(ticket, typed, name, mutation);
                         } catch (RuntimeException failure) {
                             throw auditedFailure(ticket, failure, name, mutation);
+                        } finally {
+                            if (previousExchange == null) {
+                                CURRENT_EXCHANGE.remove();
+                            } else {
+                                CURRENT_EXCHANGE.set(previousExchange);
+                            }
+                            if (previousArgs == null) {
+                                CURRENT_ARGUMENTS.remove();
+                            } else {
+                                CURRENT_ARGUMENTS.set(previousArgs);
+                            }
                         }
                         if (audit != null) {
                             try {
