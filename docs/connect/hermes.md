@@ -1,7 +1,7 @@
 ---
 title: Hermes Agent
 parent: Connecting a client
-nav_order: 10
+nav_order: 9
 ---
 
 # Hermes Agent

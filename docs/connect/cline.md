@@ -1,7 +1,7 @@
 ---
 title: Cline
 parent: Connecting a client
-nav_order: 8
+nav_order: 7
 ---
 
 # Cline (IDE Extension & CLI)

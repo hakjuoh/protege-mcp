@@ -34,7 +34,7 @@ Two ways to use it:
 Point [Claude](connect/claude.html) (Code & Desktop), [Codex](connect/codex.html),
 [Antigravity & Gemini CLI](connect/antigravity.html), [Cursor](connect/cursor.html),
 [VS Code & GitHub Copilot](connect/vs-code.html), [OpenCode](connect/opencode.html),
-[Windsurf](connect/windsurf.html), [Cline](connect/cline.html), [OpenClaw](connect/openclaw.html),
+[Cline](connect/cline.html), [OpenClaw](connect/openclaw.html),
 [Hermes Agent](connect/hermes.html), or [Goose](connect/goose.html) at
 `http://127.0.0.1:8123/mcp` and it can read and edit your ontology.
 
@@ -123,7 +123,7 @@ Everything an AI client does flows through Protégé's own model manager, so:
 | Section | What's inside |
 | --- | --- |
 | [Installation](installation.html) | Requirements (Java 17+), manual install, and *Check for plugins*. |
-| [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Codex, Antigravity & Gemini CLI, Cursor, VS Code & Copilot, OpenCode, Windsurf, Cline, OpenClaw, Hermes Agent, and Goose. |
+| [Connecting a client](connect/) | The server model (loopback zero-auth default, Host/Origin protection, optional static bearer token) and recipes for Claude, Codex, Antigravity & Gemini CLI, Cursor, VS Code & Copilot, OpenCode, Cline, OpenClaw, Hermes Agent, and Goose. |
 | [Ontology Assistant](ontology-assistant.html) | The in-Protégé chat: what it is, how it works, attachments, privacy, and settings. |
 | [Workflows](workflows.html) | End-to-end recipes for auditing, grounded definition authoring, reasoner debugging, safe refactoring, policy-gated releases, SWRL/SQWRL rules, and RO-Crate packaging. |
 | [Tools](tools/) | All 118 tools by category. |

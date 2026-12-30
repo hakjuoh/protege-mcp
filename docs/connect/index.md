@@ -151,7 +151,6 @@ directly to `http://127.0.0.1:8123/mcp` with no token or browser login required;
 | **Cursor** | Cursor IDE, Cursor CLI | [Cursor](cursor.html) |
 | **VS Code & GitHub Copilot** | VS Code, GitHub Copilot CLI | [VS Code & GitHub Copilot](vs-code.html) |
 | **OpenCode** | OpenCode CLI & desktop app (`opencode`) | [OpenCode](opencode.html) |
-| **Windsurf** | Windsurf IDE, Devin Desktop & CLI (`devin`) | [Windsurf](windsurf.html) |
 | **Cline** | Cline IDE extension & CLI | [Cline](cline.html) |
 | **OpenClaw** | OpenClaw agent gateway (`openclaw`) | [OpenClaw](openclaw.html) |
 | **Hermes Agent** | Hermes Agent (`hermes`) | [Hermes Agent](hermes.html) |

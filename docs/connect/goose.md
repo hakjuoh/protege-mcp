@@ -1,7 +1,7 @@
 ---
 title: Goose
 parent: Connecting a client
-nav_order: 11
+nav_order: 10
 ---
 
 # Goose
