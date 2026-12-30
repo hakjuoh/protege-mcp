@@ -94,4 +94,50 @@ class ChatRequestTest {
         assertFalse(prompt.contains("Full pasted text:\nBODYTEXT"), "the body must not be inlined on the argv");
         assertEquals(List.of(dir.toFile().getAbsoluteFile()), req.attachmentDirectories());
     }
+
+    @Test
+    void transcriptTextExpandsPastedContentAndKeepsOtherPlaceholders(@TempDir Path dir) throws Exception {
+        Path image = Files.writeString(dir.resolve("diagram.png"), "img");
+        Path doc = Files.writeString(dir.resolve("spec.txt"), "spec");
+        Path largeBuf = Files.writeString(dir.resolve("pasted.txt"), "LARGE_BODY");
+        ChatAttachment inline = ChatAttachment.pastedText(
+                "Pasted content #1: 2,135 chars", "\r\nLine 1\r\nLine 2\r\n");
+        ChatAttachment fileBacked = ChatAttachment.pastedTextFile(
+                "Pasted content #2: 9,000 chars", "LARGE_BODY", largeBuf.toFile());
+        ChatAttachment img = ChatAttachment.image("Image #1", image.toFile(), "image/png");
+        ChatAttachment file = ChatAttachment.file("File #1: spec.txt", doc.toFile(), "text/plain");
+
+        assertEquals("Line 1\nLine 2",
+                ChatRequest.transcriptText("[Pasted content #1: 2,135 chars]", List.of(inline)));
+
+        String mixed = ChatRequest.transcriptText(
+                "Review:\n[Pasted content #1: 2,135 chars]\nAnd:\n[Pasted content #2: 9,000 chars]\n"
+                        + "With [Image #1] and [File #1: spec.txt]",
+                List.of(inline, fileBacked, img, file));
+        assertEquals("Review:\n\nLine 1\nLine 2\n\nAnd:\nLARGE_BODY\nWith [Image #1] and [File #1: spec.txt]",
+                mixed);
+    }
+
+    @Test
+    void transcriptTextDoesNotReExpandPlaceholderAppearingInsidePastedBody() {
+        ChatAttachment first = ChatAttachment.pastedText(
+                "Pasted content #1: 2,100 chars", "literal [Pasted content #2: 2,200 chars] $1 \\n");
+        ChatAttachment second = ChatAttachment.pastedText(
+                "Pasted content #2: 2,200 chars", "SECOND");
+
+        String expanded = ChatRequest.transcriptText(
+                "[Pasted content #1: 2,100 chars]\n---\n[Pasted content #2: 2,200 chars]",
+                List.of(first, second));
+        assertEquals("literal [Pasted content #2: 2,200 chars] $1 \\n\n---\nSECOND", expanded);
+    }
+
+    @Test
+    void transcriptTextHandlesEmptyAndWhitespaceOnlyPastedContent() {
+        assertEquals("", ChatRequest.transcriptText(null, List.of()));
+        assertEquals("plain", ChatRequest.transcriptText("plain", List.of()));
+
+        ChatAttachment blank = ChatAttachment.pastedText("Pasted content #1: 2,000 chars", "   \n  ");
+        assertEquals("[Pasted content #1: 2,000 chars]",
+                ChatRequest.transcriptText("[Pasted content #1: 2,000 chars]", List.of(blank)));
+    }
 }

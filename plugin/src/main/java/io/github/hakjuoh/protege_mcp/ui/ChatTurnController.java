@@ -147,7 +147,8 @@ final class ChatTurnController {
         if (!host.isTranscriptAtLineStart()) {
             host.append(Kind.SYSTEM, "\n");
         }
-        host.append(Kind.USER, "> " + request.prompt() + "\n");
+        String displayedPrompt = ChatRequest.transcriptText(request.prompt(), request.attachments());
+        host.append(Kind.USER, "> " + displayedPrompt + "\n");
         if (request.droppedAttachments() > 0) {
             host.append(
                     Kind.SYSTEM,

@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.hakjuoh.protege_mcp.chat.ChatAttachment;
 import io.github.hakjuoh.protege_mcp.chat.ChatListener;
 import io.github.hakjuoh.protege_mcp.chat.ChatProcess;
+import io.github.hakjuoh.protege_mcp.chat.ChatProvider;
+import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
 import io.github.hakjuoh.protege_mcp.server.LocalTokenStore;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
@@ -223,6 +226,62 @@ class ChatTurnControllerTest {
 
         assertTrue(host.output.stream().noneMatch(e -> e.kind() == Kind.ERROR),
                 () -> "stopped turn must not render a red exit error: " + host.output);
+    }
+
+    @Test
+    void startRendersExpandedPastedContentInUserTranscript() throws Exception {
+        RecordingHost host = new RecordingHost();
+        ChatTurnController controller = new ChatTurnController(host);
+        ChatProvider stubProvider = new ChatProvider() {
+            @Override
+            public String id() {
+                return "stub";
+            }
+
+            @Override
+            public String displayName() {
+                return "Stub";
+            }
+
+            @Override
+            public boolean isAvailable() {
+                return true;
+            }
+
+            @Override
+            public List<String> listModels() {
+                return List.of("");
+            }
+
+            @Override
+            public String defaultModel() {
+                return "";
+            }
+
+            @Override
+            public ChatProcess startTurn(ChatRequest request, ChatListener listener) {
+                throw new IllegalStateException("stop before launching");
+            }
+        };
+        ChatAttachment pasted = ChatAttachment.pastedText(
+                "Pasted content #1: 2,135 chars", "Actual pasted ontology specification\nLine 2");
+        ChatTurnController.StartRequest startRequest = new ChatTurnController.StartRequest(
+                stubProvider,
+                null,
+                "[Pasted content #1: 2,135 chars]",
+                "",
+                "",
+                false,
+                List.of(pasted),
+                0);
+
+        onEdt(() -> {
+            controller.start(startRequest);
+            controller.dispose();
+            return null;
+        });
+
+        assertEquals("> Actual pasted ontology specification\nLine 2\n", host.rendered(Kind.USER));
     }
 
     private static ChatListener listener(ChatTurnController controller, String provider)

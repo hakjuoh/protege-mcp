@@ -9,7 +9,8 @@ import java.util.Set;
  * One user turn to run through a {@link ChatProvider}.
  *
  * @param model     provider model id/alias, or blank to use the CLI's own default model
- * @param prompt    the user's visible message (attachment placeholders, not large pasted bodies)
+ * @param prompt    the user's composer message (keeps attachment placeholders compact; pasted text
+ *                  is expanded for transcript display via {@link #transcriptText})
  * @param sessionId the provider session/thread id to resume, or {@code null} to start a new one
  * @param endpoint  the loopback MCP server the CLI should attach to
  * @param attachments hidden prompt context represented by placeholders in {@code prompt}
@@ -61,7 +62,7 @@ public record ChatRequest(String model, String prompt, String sessionId, McpEndp
     }
 
     /**
-     * The actual prompt passed to the provider CLI. The visible prompt stays compact in the transcript,
+     * The actual prompt passed to the provider CLI. The composer prompt keeps placeholders compact,
      * while large pasted text and attached file paths are appended here so the model can resolve the
      * placeholders it sees in the user's message.
      */
@@ -109,6 +110,61 @@ public record ChatRequest(String model, String prompt, String sessionId, McpEndp
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * Render a user turn for the main chat transcript by expanding
+     * {@link ChatAttachment.Kind#PASTED_TEXT} placeholders inline to their actual text while
+     * leaving image and file placeholders intact.
+     *
+     * <p>Expansion runs in a single left-to-right pass over the original {@code prompt}, so a
+     * pasted body that happens to contain another placeholder's literal text is never re-expanded.
+     */
+    public static String transcriptText(String prompt, List<ChatAttachment> attachments) {
+        String base = prompt == null ? "" : prompt;
+        if (base.isEmpty() || attachments == null || attachments.isEmpty()) {
+            return base;
+        }
+        List<ChatAttachment> pasted = attachments.stream()
+                .filter(a -> a != null && a.kind() == ChatAttachment.Kind.PASTED_TEXT)
+                .toList();
+        if (pasted.isEmpty()) {
+            return base;
+        }
+        StringBuilder sb = new StringBuilder(base.length());
+        int pos = 0;
+        boolean replaced = false;
+        while (pos < base.length()) {
+            int earliest = -1;
+            ChatAttachment match = null;
+            for (ChatAttachment attachment : pasted) {
+                String placeholder = attachment.placeholder();
+                int idx = base.indexOf(placeholder, pos);
+                if (idx >= 0 && (earliest < 0 || idx < earliest
+                        || (idx == earliest
+                                && placeholder.length() > match.placeholder().length()))) {
+                    earliest = idx;
+                    match = attachment;
+                }
+            }
+            if (match == null) {
+                sb.append(base, pos, base.length());
+                break;
+            }
+            sb.append(base, pos, earliest);
+            sb.append(normalizeLineEndings(match.text()));
+            pos = earliest + match.placeholder().length();
+            replaced = true;
+        }
+        if (!replaced) {
+            return base;
+        }
+        String trimmed = sb.toString().trim();
+        return trimmed.isEmpty() ? base : trimmed;
+    }
+
+    private static String normalizeLineEndings(String text) {
+        return text.replace("\r\n", "\n").replace('\r', '\n');
     }
 
     /** Maximum characters of a single pasted attachment retained in cross-provider history. */

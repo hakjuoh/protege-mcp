@@ -179,9 +179,9 @@ prompts on **Stop**, **New chat**, or view close:
 
 The chat input accepts more than plain text:
 
-- **Long pasted text** is compacted in the input as `[Pasted content #N: … chars]`, while the full body
-  still reaches the assistant. Large bodies are buffered to a temp file and referenced by path, so a
-  paste can never overflow the command line.
+- **Long pasted text** is compacted in the input as `[Pasted content #N: … chars]`, expanded to the
+  actual pasted text in the transcript once sent, and delivered in full to the assistant. Large bodies
+  are buffered to a temp file and referenced by path, so a paste can never overflow the command line.
 - **Files and images** — via the **Attach** button, **drag-and-drop**, or **clipboard paste** — become
   placeholders such as `[Image #1]` or `[File #2: name]`. Codex receives images natively (`--image`);
   OpenCode receives files natively (`--file`); Claude and Antigravity receive narrowly scoped read access.
