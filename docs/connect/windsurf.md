@@ -7,16 +7,21 @@ nav_order: 7
 # Windsurf
 {: .no_toc }
 
-Windsurf connects to Streamable HTTP MCP servers through `mcp_config.json`. Open it from the
-Cascade panel (**MCP servers ▸ Configure ▸ View raw config**) or from the Command Palette
+Windsurf (now transitioning to **Devin Desktop** / **Devin CLI** by Cognition) connects to
+Streamable HTTP MCP servers through `mcp_config.json`. Open it from the Cascade panel
+(**MCP servers ▸ Configure ▸ View raw config**) or from the Command Palette
 (**Windsurf: Configure MCP Servers**):
 
-- **macOS / Linux**: `~/.codeium/windsurf/mcp_config.json`
-- **Windows**: `%USERPROFILE%\.codeium\windsurf\mcp_config.json`
+- **Windsurf (macOS / Linux)**: `~/.codeium/windsurf/mcp_config.json`
+- **Windsurf (Windows)**: `%USERPROFILE%\.codeium\windsurf\mcp_config.json`
+- **Devin Desktop / CLI (macOS / Linux)**: `~/.config/devin/mcp_config.json` (also reads the legacy
+  `~/.codeium/windsurf/mcp_config.json` path)
+- **Devin Desktop / CLI (Windows)**: `%APPDATA%\devin\mcp_config.json`
 
 ## Loopback (default)
 
-On a single-user local desktop, add `protege-mcp` without a bearer token header:
+On a single-user local desktop, add `protege-mcp` without a bearer token header (or, with Devin CLI,
+run `devin mcp add --scope user protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"`):
 
 ```json
 {
@@ -31,7 +36,8 @@ On a single-user local desktop, add `protege-mcp` without a bearer token header:
 Save `mcp_config.json`, open the Cascade MCP panel, and click **Refresh**.
 
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
+to switch presets without restarting Protégé. Keeping `?tool_profile=authoring` (87 tools) is
+recommended because Cascade enforces a 100-tool active cap across enabled MCP servers.
 
 ## With bearer token (non-loopback bind)
 

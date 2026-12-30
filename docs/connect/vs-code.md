@@ -30,7 +30,13 @@ the Command Palette:
 
 ### Loopback (default)
 
-On a single-user local desktop, no token is required:
+On a single-user local desktop, no token is required — add via the CLI:
+
+```bash
+code --add-mcp '{"name":"protege-mcp","type":"http","url":"http://127.0.0.1:8123/mcp?tool_profile=authoring"}'
+```
+
+or edit `.vscode/mcp.json` / user `mcp.json`:
 
 ```json
 {
@@ -124,7 +130,9 @@ Or edit `~/.copilot/mcp-config.json` directly with a static bearer token:
 - In **VS Code**, run **MCP: List Servers** from the Command Palette to verify `protege-mcp` is
   running, then open Copilot Chat in **Agent** mode and ask *"Using protege-mcp, what classes are in
   the active ontology?"*
-- In **GitHub Copilot CLI**, run `/mcp` inside a session to confirm `protege-mcp` is connected.
+- In **GitHub Copilot CLI**, run `copilot mcp list` / `copilot mcp get protege-mcp` outside a
+  session, or `/mcp` inside a session, to confirm `protege-mcp` is connected (workspace `.mcp.json`
+  entries are loaded only in trusted folders).
 
 ## Troubleshooting
 

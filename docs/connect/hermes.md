@@ -19,6 +19,9 @@ hermes mcp add protege-mcp \
   --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
 ```
 
+When prompted *"Does this server require authentication? [Y/n]"*, enter **`n`** on a loopback bind,
+then confirm enabling the discovered tools.
+
 Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
 to switch presets without restarting Protégé.
 
@@ -46,6 +49,11 @@ mcp_servers:
 ```
 
 ## Verify
+
+```bash
+hermes mcp list
+hermes mcp test protege-mcp      # probes the live connection and lists tools
+```
 
 In a Hermes session, ask *"Using protege-mcp, what classes are in the active ontology?"* to confirm
 tool calls reach Protégé.

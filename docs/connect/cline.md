@@ -17,6 +17,15 @@ using `streamable-http` falls back to legacy SSE.
 
 ## Loopback (default)
 
+### Via the Cline CLI
+
+```bash
+cline mcp add protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
+  --transport streamableHttp --yes
+```
+
+### Via `cline_mcp_settings.json`
+
 On a single-user local desktop, add `protege-mcp` without a bearer token header (works in both the
 VS Code / IDE extension and Cline CLI):
 

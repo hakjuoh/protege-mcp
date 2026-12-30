@@ -42,13 +42,15 @@ You must explicitly set `"transport": "streamable-http"` (omitting it defaults t
 
 ## With bearer token (non-loopback bind)
 
-If you bound a non-loopback address, pass the static
-bearer token from Protégé's **MCP Server** view in `headers` (`Authorization: Bearer <TOKEN>`).
+If you bound a non-loopback address, pass the static bearer token from Protégé's **MCP Server** view
+via `--header "Authorization=Bearer <TOKEN>"` (`key=value` syntax) or in `headers` inside
+`~/.openclaw/openclaw.json`.
 
 ## Verify
 
 ```bash
 openclaw mcp list
+openclaw mcp probe protege-mcp   # connects and reports tools, resources, and prompts
 ```
 
 Ask your OpenClaw agent *"Using protege-mcp, what classes are in the active ontology?"* to confirm

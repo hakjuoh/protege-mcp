@@ -35,7 +35,8 @@ opencode mcp add protege-mcp \
 
 ### Via `opencode.json` (with environment variable)
 
-Edit `~/.config/opencode/opencode.json` (global) or `opencode.json` (project root):
+Edit `~/.config/opencode/opencode.json` (or `opencode.jsonc`, which `opencode mcp add` writes by
+default) for global setup, or `opencode.json` in your project root:
 
 ```json
 {
