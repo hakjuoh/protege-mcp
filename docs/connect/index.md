@@ -164,7 +164,7 @@ directly to `http://127.0.0.1:8123/mcp` with no token or browser login required;
 | --- | --- | --- |
 | **Claude** | Claude Code (`claude`), Claude Desktop | [Claude](claude.html) |
 | **Codex** | Codex CLI (`codex`), Codex app & IDE extension | [Codex](codex.html) |
-| **Antigravity & Gemini CLI** | Antigravity (app & `agy` CLI), Gemini CLI (`gemini`) | [Antigravity & Gemini CLI](google.html) |
+| **Antigravity & Gemini CLI** | Antigravity (app & `agy` CLI), Gemini CLI (`gemini`) | [Antigravity & Gemini CLI](antigravity.html) |
 | **Cursor** | Cursor IDE, Cursor CLI | [Cursor](cursor.html) |
 | **VS Code & GitHub Copilot** | VS Code, GitHub Copilot CLI | [VS Code & GitHub Copilot](vs-code.html) |
 | **OpenCode** | OpenCode CLI & desktop app (`opencode`) | [OpenCode](opencode.html) |
