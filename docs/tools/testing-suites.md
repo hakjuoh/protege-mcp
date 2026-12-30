@@ -153,7 +153,7 @@ are surfaced, never silent.
 Compute a bounded traceability matrix and logical TBox/RBox axiom coverage audit across the owned TBox signature (classes, object properties, and data properties) and owned logical TBox/RBox axioms versus competency questions, SHACL shapes, positive test suites, and negative conflict suites.
 
 *Read-only. Capability: `ontology:read` + `filesystem:project:read` (SHACL files and suites are read
-project-confined). Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+project-confined).*
 
 **Arguments**
 
@@ -186,7 +186,7 @@ Scaffold a project-confined ABox fixture ontology from typed individual specific
 
 *Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
 server write-confirmation gate, and is refused in read-only mode. Capability: `ontology:read` +
-`filesystem:project:read` + `filesystem:project:write`. Profiles: `authoring`, `full`.*
+`filesystem:project:read` + `filesystem:project:write`.*
 
 **Arguments**
 
@@ -219,7 +219,7 @@ Register a positive `validation.test_suites` entry in `.protege-mcp/project.yaml
 
 *Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
 server write-confirmation gate. Capability: `ontology:admin` + `filesystem:project:read` +
-`filesystem:project:write`. Profiles: `authoring`, `full`.*
+`filesystem:project:write`.*
 
 **Arguments**
 
@@ -248,7 +248,7 @@ Register a negative `validation.conflict_suites` entry in `.protege-mcp/project.
 
 *Dry-run by default (`dry_run=true`); a write requires `dry_run=false`, `confirm=true`, and the
 server write-confirmation gate. Capability: `ontology:admin` + `filesystem:project:read` +
-`filesystem:project:write`. Profiles: `authoring`, `full`.*
+`filesystem:project:write`.*
 
 **Arguments**
 

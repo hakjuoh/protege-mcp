@@ -56,7 +56,6 @@ http://127.0.0.1:8123/mcp
 | **Safety** | **Read-only mode (block all write tools)** | off | Immediately | Reject every mutating tool; only reads and queries succeed. |
 | **Safety** | **Confirm each write with a dialog** | off | Immediately | Pop a confirmation dialog in Protégé before each edit is applied (fails closed). |
 | **Safety** | **Allow unrestricted local-admin paths when no project policy is loaded** | on | Immediately | Compatibility switch for caller-selected local paths and document URLs when no `.protege-mcp/project.yaml` policy is loaded. Turn off to require a project policy (`path_mode=policy_required`) — see [Project policy](../project-policy.html). |
-| **Safety** | **Tool profile** | `full` | Next start | Filter the advertised and callable MCP tool surface to `full`, `authoring`, `qc-only`, or `read-only` — see [Tool profiles](../tools/#tool-profiles). |
 | **Safety** | **Output schema profile** | `full` | Next start | Scale `outputSchema` advertisements in `tools/list` (`full` advertises complete schemas; `compact` caps per-tool `outputSchema` at 4 KiB; `off` omits `outputSchema` from `tools/list`). Server-side output validation always remains active — see [Output schema profiles](../tools/#output-schema-profiles). |
 
 #### Externals tab
@@ -117,22 +116,6 @@ Every request on `/mcp` and `/instances` is still protected by:
   standard CLI/IDE MCP clients (which omit `Origin`) and loopback origins.
 - **Fail-closed `Authorization` handling** — if an `Authorization` header *is* sent with an invalid or
   revoked token, the request is rejected with `401` rather than downgraded.
-
-### Per-session workflow presets (no restart required)
-
-You can narrow a client's active MCP tool surface per session without changing the server-wide
-setting or restarting Protégé (constrained by the **Settings ▸ MCP** server `Tool profile` ceiling):
-
-- **Query parameter**: append `?tool_profile=authoring`, `?tool_profile=qc-only`, or `?tool_profile=read-only` to your MCP endpoint URL (also selectable from the **MCP Server** view's **Preset** dropdown before clicking **Copy URL** / **Copy connect command**, and built into the **Ontology Assistant** toolbar preset which defaults to `authoring`).
-- **HTTP header**: send `X-Protege-Tool-Profile: authoring|qc-only|read-only|full`.
-- **MCP `initialize` metadata** (HTTP and headless `stdio`): set `params._meta.tool_profile` or `params.capabilities.experimental["protege-mcp/tool-profile"]`.
-
-**Copy connect command** quotes endpoint URLs that contain shell-special characters, such as the
-`?tool_profile=` query of a preset, so zsh passes the URL to `claude mcp add` as a single argument.
-
-All supplied channels must agree and remain within the server `Tool profile` ceiling (requests that
-widen, mix incomparable presets like `qc-only` on an `authoring` server, or specify unknown profiles
-fail closed).
 
 ### Non-loopback binds: static bearer token
 

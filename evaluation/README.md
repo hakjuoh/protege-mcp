@@ -13,9 +13,7 @@ All fixtures live under `evaluation/fixtures/` with standalone Apache-2.0 synthe
 ## Conditions Compared
 
 1. **`raw_owl_baseline`**: Syntactic Turtle/OWLAPI scan without a reasoner, entity grounding tool, deprecation guard, or QC gates.
-2. **`mcp_full`**: Structured `protege-mcp-cli serve --transport stdio` negotiated with `_meta.tool_profile = "full"`.
-3. **`mcp_authoring`**: Same stdio endpoint negotiated per-session with `_meta.tool_profile = "authoring"`.
-4. **`mcp_qc_only`**: Same stdio endpoint negotiated per-session with `_meta.tool_profile = "qc-only"`.
+2. **`mcp_full`**: Structured `protege-mcp-cli serve --transport stdio` exposing the full headless MCP tool surface.
 
 ## Running
 

@@ -127,7 +127,7 @@ Validate the active ontology's imports-closure RDF against a **SHACL shapes grap
 
 Parse and verify First-Order Logic (Unicode/ASCII infix FOL or Common Logic CLIF) definitions against OWL axioms. Formulas inside the OWL 2 DL fragment are translated into OWL axioms and verified via isolated reasoner bidirectional entailment checks when a reasoner is configured (or canonical structural comparison otherwise), distinguishing `equivalent`, `fol_stronger`, `owl_stronger`, and `divergent` formulas; formulas requiring higher-arity predicates or non-OWL constructs are explicitly classified as `beyond_owl` with structured reasons.
 
-*Read-only. Capability: `ontology:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+*Read-only. Capability: `ontology:read`.*
 
 **Arguments**
 

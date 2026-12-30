@@ -17,7 +17,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.semanticweb.HermiT.ReasonerFactory;
 
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -44,35 +43,19 @@ class HeadlessAuthoringAndBridgeParityTest {
             "compile_bridge_module");
 
     @Test
-    void allNineToolsAreRegisteredAndFilteredByCapabilitiesAndProfiles(@TempDir Path dir)
+    void allNineToolsAreRegisteredAndFilteredByCapabilities(@TempDir Path dir)
             throws Exception {
         Path policy = writeProject(dir);
         HeadlessToolService service = new HeadlessToolService(
                 policy, new ReasonerFactory(), Clock.systemUTC());
 
-        // Full profile includes all 9 and none appear in unavailableLiveToolNames()
+        // Full headless catalog includes all 9 and none appear in unavailableLiveToolNames()
         Set<String> supported = HeadlessToolCatalog.supportedNames();
         List<String> unavailable = HeadlessToolCatalog.unavailableLiveToolNames();
         for (String name : PARITY_TOOLS) {
             assertTrue(supported.contains(name), "expected headless support for " + name);
             assertFalse(unavailable.contains(name), "must not be listed unavailable: " + name);
         }
-
-        // read-only profile includes read tools and excludes writers
-        var readOnlySpecs = HeadlessToolRegistry.build(
-                service, HeadlessToolService.DEFAULT_CAPABILITIES,
-                ToolProfile.READ_ONLY, 1_048_576, 8_388_608);
-        Set<String> readOnlyNames = readOnlySpecs.stream()
-                .map(s -> s.tool().name()).collect(java.util.stream.Collectors.toSet());
-        assertTrue(readOnlyNames.contains("analyze_cq_coverage"));
-        assertTrue(readOnlyNames.contains("validate_fol_alignment"));
-        assertTrue(readOnlyNames.contains("diagnose_missing_inference"));
-        assertTrue(readOnlyNames.contains("simulate_framework_merge"));
-        assertTrue(readOnlyNames.contains("preview_bridge_module"));
-        assertFalse(readOnlyNames.contains("scaffold_abox_fixture"));
-        assertFalse(readOnlyNames.contains("add_test_suite"));
-        assertFalse(readOnlyNames.contains("add_conflict_suite"));
-        assertFalse(readOnlyNames.contains("compile_bridge_module"));
 
         // Capability check denies writers without filesystem:project:write
         Set<String> readCaps = Set.of(
@@ -81,7 +64,7 @@ class HeadlessAuthoringAndBridgeParityTest {
                 Capability.ONTOLOGY_ADMIN.value(),
                 Capability.FILESYSTEM_PROJECT_READ.value());
         var readCapSpecs = HeadlessToolRegistry.build(
-                service, readCaps, ToolProfile.FULL, 1_048_576, 8_388_608);
+                service, readCaps, 1_048_576, 8_388_608);
         for (String writer : List.of("scaffold_abox_fixture", "add_test_suite",
                 "add_conflict_suite", "compile_bridge_module")) {
             CallToolResult denied = call(readCapSpecs, writer, Map.of());
@@ -98,7 +81,7 @@ class HeadlessAuthoringAndBridgeParityTest {
                 policy, new ReasonerFactory(), Clock.systemUTC());
         var specs = HeadlessToolRegistry.build(
                 service, HeadlessToolService.DEFAULT_CAPABILITIES,
-                ToolProfile.FULL, 1_048_576, 8_388_608);
+                1_048_576, 8_388_608);
 
         // 1. analyze_cq_coverage
         CallToolResult covRes = call(specs, "analyze_cq_coverage", Map.of());
@@ -179,7 +162,7 @@ class HeadlessAuthoringAndBridgeParityTest {
                 policy, new ReasonerFactory(), Clock.systemUTC());
         var specs = HeadlessToolRegistry.build(
                 service, HeadlessToolService.DEFAULT_CAPABILITIES,
-                ToolProfile.FULL, 1_048_576, 8_388_608);
+                1_048_576, 8_388_608);
 
         // 1. validate_fol_alignment
         CallToolResult folRes = call(specs, "validate_fol_alignment", Map.of(

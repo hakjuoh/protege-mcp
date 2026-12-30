@@ -25,8 +25,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.tools.ToolCatalog;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -46,7 +44,7 @@ class CatalogScalingParityTest {
 
     @Test
     void outputSchemaProfilesDramaticallyShrinkLiveWireBytesWhilePreservingInputs() throws Exception {
-        List<Tool> liveTools = ToolCatalog.buildAll(null, ToolProfile.FULL).stream()
+        List<Tool> liveTools = ToolCatalog.buildAll(null).stream()
                 .map(SyncToolSpecification::tool)
                 .toList();
         assertEquals(118, liveTools.size());
@@ -76,13 +74,10 @@ class CatalogScalingParityTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void profileFilteringTransportServesFullFlatProjectedCatalogAndUnknownToolSuggestions() {
-        List<Tool> liveTools = ToolCatalog.buildAll(null, ToolProfile.FULL).stream()
+    void catalogTransportServesFullFlatProjectedCatalogAndUnknownToolSuggestions() {
+        List<Tool> liveTools = ToolCatalog.buildAll(null).stream()
                 .map(SyncToolSpecification::tool)
                 .toList();
-
-        SessionToolProfileRegistry registry = new SessionToolProfileRegistry(
-                ToolProfile.FULL, ToolCapabilityCatalog.names());
 
         AtomicReference<McpStreamableServerSession.Factory> capturedFactory = new AtomicReference<>();
         McpStreamableServerSession delegateSession = new McpStreamableServerSession(
@@ -116,16 +111,13 @@ class CatalogScalingParityTest {
                             default -> null;
                         });
 
-        ProfileFilteringTransportProvider provider = new ProfileFilteringTransportProvider(
-                delegateProvider, registry, OutputSchemaProfile.OFF, liveTools);
+        AuthenticatedPrincipal assistantPrincipal = new AuthenticatedPrincipal(
+                1, "assistant:parity-test", "parity-chat", "Ontology Assistant (parity-test)",
+                java.util.Set.of("ontology:read", "ontology:write"), "grant-parity");
+        CatalogTransportProvider provider = new CatalogTransportProvider(
+                delegateProvider, OutputSchemaProfile.OFF, liveTools, () -> assistantPrincipal);
         provider.setSessionFactory(initReq ->
                 new McpStreamableServerSession.McpStreamableServerSessionInit(delegateSession, null));
-        // Direct factory use has no pending profile, so publish the request principal for the
-        // fallback negotiation (the filter does this in production). An assistant principal keeps
-        // the full catalog, including the assistant-only tool this test counts.
-        registry.setPendingPrincipalForRequest(new AuthenticatedPrincipal(
-                1, "assistant:parity-test", "parity-chat", "Ontology Assistant (parity-test)",
-                java.util.Set.of("ontology:read", "ontology:write"), "grant-parity"));
         McpStreamableServerSession session = capturedFactory.get().startSession(null).session();
 
         // 1. tools/list returns all 123 tools flatly with outputSchema == null and no discover_tools

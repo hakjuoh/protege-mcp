@@ -257,8 +257,33 @@ class ToolCatalogTest {
 
     @Test
     void buildAllSizeIsStableAcrossRepeatedCalls() {
-        assertEquals(ToolCatalog.buildAll(nullCtx()).size(),
+        List<SyncToolSpecification> all = ToolCatalog.buildAll(nullCtx());
+        assertEquals(118, all.size());
+        assertEquals(all.size(),
                 ToolCatalog.buildAll(nullCtx()).size(),
                 "the catalog size must not drift between calls");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void headlessParityToolsMatchLiveCatalogInputSchemas() {
+        io.github.hakjuoh.protege_mcp.catalog.McpCatalog catalog =
+                io.github.hakjuoh.protege_mcp.catalog.McpCatalog.get();
+        for (String name : io.github.hakjuoh.protege_mcp.contracts.HeadlessParityToolSchemas.NAMES) {
+            java.util.Map<String, Object> liveInput = catalog.tool(name).inputSchema();
+            java.util.Map<String, Object> headlessInput =
+                    io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog
+                            .definition(name).inputSchema();
+            java.util.Map<String, Object> liveProps =
+                    (java.util.Map<String, Object>) liveInput.getOrDefault("properties", java.util.Map.of());
+            java.util.Map<String, Object> headlessProps =
+                    (java.util.Map<String, Object>) headlessInput.getOrDefault("properties", java.util.Map.of());
+            assertEquals(liveProps.keySet(), headlessProps.keySet(),
+                    () -> "Input schema property keys drifted for headless parity tool: " + name);
+            List<String> liveReq = (List<String>) liveInput.getOrDefault("required", List.of());
+            List<String> headlessReq = (List<String>) headlessInput.getOrDefault("required", List.of());
+            assertEquals(liveReq, headlessReq,
+                    () -> "Input schema required fields drifted for headless parity tool: " + name);
+        }
     }
 }

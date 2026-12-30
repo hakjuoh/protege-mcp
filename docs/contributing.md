@@ -75,7 +75,7 @@ live in the core module under `core/src/main/java/`:
 
 | Package | Responsibility |
 | --- | --- |
-| `server` | The embedded HTTP MCP server: lifecycle (`McpServerManager`, `McpServerController`), Jetty host (`EmbeddedHttpServer`), auth/Host/Origin and profile filters (`AccessTokenFilter`, `SessionToolProfileFilter`), and `OntologyAccess` (marshals tool work onto the EDT). |
+| `server` | The embedded HTTP MCP server: lifecycle (`McpServerManager`, `McpServerController`), Jetty host (`EmbeddedHttpServer`), auth and Host/Origin filters (`AccessTokenFilter`, `HostAndOriginFilter`), catalog projection (`CatalogTransportProvider`), and `OntologyAccess` (marshals tool work onto the EDT). |
 | `tools` | The tool implementations. Each `*Tools.java` registers its handlers into the shared `ToolRegistry`; `ToolCatalog` aggregates all providers. |
 | `catalog` | `McpCatalog` — loads and fail-fast-validates the `mcp-catalog.json` resource holding every built-in tool/prompt's name, standard annotations, description, input schema, and prompt arguments. |
 | `prompts` | The guided MCP prompts. `Prompts.java` registers the templates; `PromptCatalog` aggregates the providers (mirrors the `tools` registry pattern). |

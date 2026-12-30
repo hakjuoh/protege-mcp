@@ -179,6 +179,10 @@ class McpPreferencesPanelTest {
                     "removed loopback token toggle must not appear in Safety help text");
             assertFalse(allHelp.contains("enable the bearer-token option"),
                     "removed loopback token toggle guidance must not appear in Safety help text");
+            assertFalse(allHelp.contains("tool_profile"),
+                    "removed tool_profile must not appear in Safety help text");
+            assertFalse(allHelp.contains("Tool profile"),
+                    "removed Tool profile control must not appear in Safety help text");
         } finally {
             panel.dispose();
         }

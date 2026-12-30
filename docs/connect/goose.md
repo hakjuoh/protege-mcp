@@ -24,7 +24,7 @@ goose configure
 ```
 
 1. Select **Add Extension** ▸ **Remote Extension (Streamable HTTP)**.
-2. Name it `protege-mcp` and set the URI to `http://127.0.0.1:8123/mcp?tool_profile=authoring`.
+2. Name it `protege-mcp` and set the URI to `http://127.0.0.1:8123/mcp`.
 3. Leave auth headers empty on a single-user local desktop.
 
 ### Via `config.yaml`
@@ -34,13 +34,10 @@ extensions:
   protege-mcp:
     name: "Protégé MCP"
     type: streamable_http
-    uri: "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+    uri: "http://127.0.0.1:8123/mcp"
     enabled: true
     timeout: 300
 ```
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ## With bearer token (non-loopback bind)
 
@@ -49,7 +46,7 @@ extensions:
   protege-mcp:
     name: "Protégé MCP"
     type: streamable_http
-    uri: "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+    uri: "http://127.0.0.1:8123/mcp"
     enabled: true
     timeout: 300
     headers:

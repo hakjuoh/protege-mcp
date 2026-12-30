@@ -78,8 +78,7 @@ for you. It also ships an in-app **Ontology Assistant** chat that drives your ow
   RO-Crate metadata & W3C RDFC-1.0 dataset identity.
 - **Enforced project boundaries & capability gating** — all 118 tools declare capabilities in
   `BuiltInTool`, confine direct paths below the canonical project root, block unapproved remote fetches,
-  resolve local imports via OASIS `catalog-v001.xml`, support dynamic per-session `tool-profile` negotiation
-  (`full`, `authoring`, `qc-only`, `read-only`) and `OutputSchemaProfile` wire scaling (`full`,
+  resolve local imports via OASIS `catalog-v001.xml`, support `OutputSchemaProfile` wire scaling (`full`,
   `compact`, `off`), and record every call to a rotated owner-only audit stream (`export_audit_log`).
 - **One endpoint, any number of windows** — a shared **broker** owns the configured port across every
   Protégé window and instance and routes each MCP session to a live window, so one fixed URL

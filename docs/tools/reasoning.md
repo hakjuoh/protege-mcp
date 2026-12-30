@@ -299,8 +299,7 @@ If no reasoner is selected, or it has not produced results yet, the tool returns
 
 Run isolated what-if abduction and counter-model checks against the configured reasoner when an expected axiom is not entailed.
 
-*Read-only (all probes run on isolated private ontology clones). Capability: `ontology:read`.
-Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+*Read-only (all probes run on isolated private ontology clones). Capability: `ontology:read`.*
 
 **Arguments**
 
@@ -677,7 +676,7 @@ Supports first-class SWRLTab metadata (`name` → `rdfs:label`, `comment` → `r
 
 Atomically updates an existing SWRL rule's atoms (`rule` or `body`/`head`) and/or metadata (`name`, `comment`, `enabled`, `annotations`) in a single undoable transaction. Omit `rule` and `body`/`head` to update metadata only (e.g. toggling `enabled=false` or renaming a rule). Pass `dry_run=true` to validate and preview the isolated inference diff without modifying the ontology.
 
-*Mutating (undoable) when `dry_run=false`; read-only when `dry_run=true`. Capability: `ontology:curate`. Profiles: `authoring`, `full`.*
+*Mutating (undoable) when `dry_run=false`; read-only when `dry_run=true`. Capability: `ontology:curate`.*
 
 **Arguments**
 
@@ -825,7 +824,7 @@ never sufficient.
 
 Executes SWRL rules (including `swrlb:` and extended SWRLAPI built-ins) through an installed rule-engine plugin bridge (such as Protégé's `swrltab-plugin` / Drools) over an isolated ontology snapshot. On live Protégé startup, the bridge asynchronously warms up SWRLAPI/Drools on a low-priority daemon thread, and repeated preview or preview-then-apply runs on unchanged ontology snapshots reuse a revision-keyed execution cache. Defaults to read-only preview (`apply=false`), mirroring SWRLTab's `OWL+SWRL->Drools` + `Run Drools` workflow without modifying the active ontology; pass `draft_rules` to trial-run candidate SWRL rules and inspect the pure inference delta without adding them, or set `apply=true` (without `draft_rules`) to commit newly inferred axioms through Protégé's undoable write path. When `swrltab-plugin` is not installed, returns `bridge_available: false` along with Protégé's configured `plugin_registry_url`, `plugins_directory`, and `user_plugins_directory`.
 
-*Preview is read-only (`ontology:read`); `apply=true` is mutating/undoable and additionally requires `ontology:curate` and the write gates. Profiles: `authoring`, `full`.*
+*Preview is read-only (`ontology:read`); `apply=true` is mutating/undoable and additionally requires `ontology:curate` and the write gates.*
 
 **Arguments**
 
@@ -852,7 +851,7 @@ Executes SWRL rules (including `swrlb:` and extended SWRLAPI built-ins) through 
 
 Lists SWRL and SQWRL built-in predicates registered in the installed rule-engine plugin bridge (`SWRLBuiltInLibraryManager`), including standard `swrlb:`, `temporal:`, `sqwrl:`, `swrlm:`, `swrlx:`, `tbox:`, `abox:`, `rbox:` libraries and any external built-in libraries loaded by SWRLTab. When SWRLTab is not installed, returns `bridge_available: false` with Protégé plugin registry/directory metadata and the standard built-in prefix map.
 
-*Read-only. Capability: `ontology:read`. Profiles: `read-only`, `authoring`, `full`.*
+*Read-only. Capability: `ontology:read`.*
 
 **Arguments**
 
@@ -875,7 +874,7 @@ Lists SWRL and SQWRL built-in predicates registered in the installed rule-engine
 
 Executes a named or ad-hoc SQWRL query through an installed SQWRL-capable plugin bridge (such as Protégé's `swrltab-plugin` / Drools) over an isolated ontology snapshot, returning structured typed columns and rows.
 
-*Read-only. Capability: `ontology:read`. Profiles: `read-only`, `authoring`, `full`.*
+*Read-only. Capability: `ontology:read`.*
 
 **Arguments**
 

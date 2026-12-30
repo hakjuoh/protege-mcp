@@ -28,7 +28,6 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
@@ -245,14 +244,14 @@ class HeadlessDlQueryAndProvenanceTest {
             HeadlessToolService hermitService = new HeadlessToolService(
                     policy, new ReasonerFactory(), Clock.systemUTC());
             Map<String, Object> ok = hermitService.execute("run_project_qc", Map.of(),
-                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 65536, 1048576);
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65536, 1048576);
             assertEquals("pass", ok.get("gate"), ok::toString);
 
             // Running headless QC with StructuralReasonerFactory must fail closed on query_lang="dl".
             HeadlessToolService structuralService = new HeadlessToolService(
                     policy, new StructuralReasonerFactory(), Clock.systemUTC());
             Map<String, Object> refused = structuralService.execute("run_project_qc", Map.of(),
-                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 65536, 1048576);
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65536, 1048576);
             assertEquals("error", refused.get("gate"), refused::toString);
         } finally {
             if (prevHome == null) {
@@ -333,7 +332,7 @@ class HeadlessDlQueryAndProvenanceTest {
             HeadlessToolService service = new HeadlessToolService(
                     policy, new ReasonerFactory(), Clock.systemUTC());
             Map<String, Object> result = service.execute("run_project_qc", Map.of(),
-                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 65536, 1048576);
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 65536, 1048576);
             assertEquals("pass", result.get("gate"), result::toString);
         } finally {
             if (prevHome == null) {

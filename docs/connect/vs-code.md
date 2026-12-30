@@ -33,7 +33,7 @@ the Command Palette:
 On a single-user local desktop, no token is required — add via the CLI:
 
 ```bash
-code --add-mcp '{"name":"protege-mcp","type":"http","url":"http://127.0.0.1:8123/mcp?tool_profile=authoring"}'
+code --add-mcp '{"name":"protege-mcp","type":"http","url":"http://127.0.0.1:8123/mcp"}'
 ```
 
 or edit `.vscode/mcp.json` / user `mcp.json`:
@@ -43,16 +43,13 @@ or edit `.vscode/mcp.json` / user `mcp.json`:
   "servers": {
     "protege-mcp": {
       "type": "http",
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+      "url": "http://127.0.0.1:8123/mcp"
     }
   }
 }
 ```
 
 Start the server from the inline **Start** CodeLens above `protege-mcp` (or **MCP: List Servers**).
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ### With bearer token (non-loopback bind)
 
@@ -67,7 +64,7 @@ Launch VS Code from an environment where `PROTEGE_MCP_TOKEN` is set, then refere
   "servers": {
     "protege-mcp": {
       "type": "http",
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "headers": {
         "Authorization": "Bearer ${env:PROTEGE_MCP_TOKEN}"
       }
@@ -83,7 +80,7 @@ Launch VS Code from an environment where `PROTEGE_MCP_TOKEN` is set, then refere
   "servers": {
     "protege-mcp": {
       "type": "http",
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
       }
@@ -103,7 +100,7 @@ requires `"type": "http"`.
 Add via the CLI:
 
 ```bash
-copilot mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+copilot mcp add --transport http protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 Or edit `~/.copilot/mcp-config.json` directly with a static bearer token:
@@ -113,7 +110,7 @@ Or edit `~/.copilot/mcp-config.json` directly with a static bearer token:
   "mcpServers": {
     "protege-mcp": {
       "type": "http",
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
       },

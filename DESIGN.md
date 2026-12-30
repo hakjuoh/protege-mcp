@@ -423,7 +423,7 @@ The executable CLI supports:
 - Asserted or inferred (`--mode asserted|inferred|both`) ontology or verified release-manifest `diff`.
 - Deterministic `template inspect`, `template compile`, and `template export` (with `--library` support and static ROBOT/stOTTR and ABox ETL boundary diagnostics).
 - General-purpose RO-Crate `crate inspect`, `crate validate`, `crate manage`, and policy-backed `crate generate` (supporting `.zip` and RFC 8493 `bagit-zip` archives, offline SHACL profile checks, and OWL bridging).
-- `serve --transport stdio --project FILE [--tool-profile full|authoring|qc-only|read-only]`.
+- `serve --transport stdio --project FILE [--capabilities CAP,...] [--output-schema full|compact|off]`.
 
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
@@ -432,8 +432,7 @@ The stdio surface contains 57 tools (including full 3-tool template parity and 3
 with the live server — `export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`,
 `inspect_crate`, `manage_crate`, `validate_crate` — plus suite/coverage authoring, FOL alignment,
 missing-inference abduction, cross-framework bridge, project, release, SSSOM triage, CQ CRUD, SPARQL,
-reasoner, validation, `semantic_diff`, session load, and isolated change-set preview tools, dynamically
-narrowable per session within the configured server `tool-profile` ceiling):
+reasoner, validation, `semantic_diff`, session load, and isolated change-set preview tools):
 
 - `get_headless_capabilities`
 - `get_project_policy`

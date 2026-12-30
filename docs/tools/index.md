@@ -42,18 +42,7 @@ input-property description carries its exact workflow, argument mapping, and rec
 
 ---
 
-## Tool profiles
-
-Both the live Protégé MCP server (**Settings ▸ MCP ▸ Tool profile**) and the headless stdio server (`protege-mcp-cli serve --transport stdio --tool-profile <name>`) can filter advertised and callable tools to a named workflow subset. Unknown profile names fail closed on startup:
-
-| Profile | Scope & mutability | Intended use |
-| --- | --- | --- |
-| `full` *(default)* | Complete registered tool surface (118 live tools; 63 headless stdio tools). | General interactive authoring and administration. |
-| `authoring` | Navigation, grounding, safe editing, templates, reasoning, SWRL/SQWRL rules, `list_plugins`, SPARQL, CQ/SHACL/QC, mappings, term reuse, and jobs; omits workspace/import/policy-authoring/RO-Crate/release tools. | Day-to-day ontology curation with smaller schema overhead. |
-| `qc-only` | Strictly non-mutating verification subset: workspace/entity reads, reasoning/validation, `validate_rules`, `list_plugins`, SPARQL QC, governance/CQ/SHACL/policy/release-gate/catalog/mapping checks, diffs, and job polling. | Automated CI and quality-audit agents. |
-| `read-only` | All `qc-only` tools plus `get_ui_context`, `list_rules`, `run_sqwrl_query`, `list_swrl_builtins`, external-term inspection, and `ask_user_choice` (Ontology Assistant sessions only). | Read-only exploration and review sessions. |
-
-### Output schema profiles
+## Output schema profiles
 
 **Settings ▸ MCP ▸ Output schema profile** (`outputSchemaProfile`, applied on next server start) controls how
 much `outputSchema` JSON is advertised in `tools/list` without affecting server-side contract validation:

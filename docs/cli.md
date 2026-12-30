@@ -31,7 +31,7 @@ java -jar protege-mcp-cli-{{ site.version }}-all.jar crate inspect --path DIR_OR
 java -jar protege-mcp-cli-{{ site.version }}-all.jar crate validate --path DIR_OR_ARCHIVE [--version 1.0|1.1|1.2|1.3] [--no-strict-files] [--shacl FILE] [--ontology FILE] [--check-ontology-terms] [--project FILE] [--check-project-profile] [--limit N]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar crate manage --path DIR [--mode upsert|replace] [--version 1.0|1.1|1.2|1.3] [--root-id ID] [--name TEXT] [--description TEXT] [--license VALUE] [--main-entity ID] [--created-at UTC] [--profile URI]... [--context VALUE]... [--attach PATH]... [--attach-recursive DIR]... [--ontology FILE] [--bind-vocab] [--overlay] [--overlay-profile project|release|none] [--root-artifact PATH] [--project FILE] [--write] [--no-preview] [--archive FILE] [--archive-format zip|bagit-zip]
 java -jar protege-mcp-cli-{{ site.version }}-all.jar crate generate --project FILE --ontology FILE [--created-at UTC] [--description TEXT] [--attach FILE]... [--qc skip|run] [--archive FILE] [--archive-format zip|bagit-zip] [--write] [--no-network] [--no-external]
-java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--tool-profile full|authoring|qc-only|read-only]
+java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio --project .protege-mcp/project.yaml [--capabilities CAP,...] [--output-schema full|compact|off]
 ```
 
 `validate-policy` prints the resolved path/root, canonical policy digest, `plugin_version` (the authored plugin version range), and structured validation issues as JSON.
@@ -113,8 +113,7 @@ cross-format conversion `ROBOT <-> stOTTR`, `--split-instances`, `--delimiter`, 
 ## Stdio MCP server
 
 `serve --transport stdio` runs the shaded JAR as a standard newline-delimited MCP child process. It exposes
-only the project-confined headless operations that share completed core services (**63 tools** under the default
-`full` tool profile):
+only the project-confined headless operations that share completed core services (**63 tools**):
 
 - `get_headless_capabilities`
 - `get_project_policy`
@@ -180,7 +179,7 @@ only the project-confined headless operations that share completed core services
 - `preview_bridge_module`
 - `compile_bridge_module`
 
-Call `get_headless_capabilities` to inspect the effective capability profile, active `tool_profile` (negotiated per session via `initialize._meta.tool_profile` or `capabilities.experimental["protege-mcp/tool-profile"]` within `--tool-profile` ceiling), protocol limits,
+Call `get_headless_capabilities` to inspect the effective capability profile, protocol limits,
 the supported set, and the exact live Protégé tool names that are unavailable in headless mode. GUI state, Swing widgets,
 dialogs, live Protégé window switching, and live-only direct editing/admin tools (`create_entity`, `apply_changes`,
 `close_ontology`, etc.) are never simulated headlessly and remain omitted from `tools/list`.
@@ -219,15 +218,12 @@ profile when every inference-relevant setting remains identical.
 Stdio authentication is the operating system's child-process boundary. The default local profile contains
 the exact capabilities needed by the 63 supported tools, including `server:admin` for the fixed
 `export_audit_log` operation, but it has no network or external-filesystem authority. `--capabilities`
-can narrow it further with a comma- or whitespace-separated list of exact public scopes, and `--tool-profile`
-restricts both `tools/list` and `tools/call` to a named workflow subset (`full` [default], `authoring`,
-`qc-only`, or `read-only`; unknown profile identifiers fail closed), for example:
+can narrow it further with a comma- or whitespace-separated list of exact public scopes, for example:
 
 ```bash
 java -jar protege-mcp-cli-{{ site.version }}-all.jar serve --transport stdio \
   --project .protege-mcp/project.yaml \
-  --capabilities ontology:read,filesystem:project:read \
-  --tool-profile qc-only
+  --capabilities ontology:read,filesystem:project:read
 ```
 
 Capabilities never expand the fixed offline/project confinement. A read profile can validate policy, run QC,

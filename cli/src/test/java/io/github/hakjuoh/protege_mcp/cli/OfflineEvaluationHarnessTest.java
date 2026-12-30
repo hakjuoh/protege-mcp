@@ -16,7 +16,7 @@ class OfflineEvaluationHarnessTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void offlineEvaluationIsDeterministicAndQuantifiesMcpAndProfileGains(@TempDir Path temp)
+    void offlineEvaluationIsDeterministicAndQuantifiesMcpGains(@TempDir Path temp)
             throws Exception {
         Path fixtures = Path.of("evaluation", "fixtures").toAbsolutePath().normalize();
         if (!java.nio.file.Files.isDirectory(fixtures)) {
@@ -43,29 +43,18 @@ class OfflineEvaluationHarnessTest {
 
         Map<String, Object> raw = conditions.get("raw_owl_baseline");
         Map<String, Object> full = conditions.get("mcp_full");
-        Map<String, Object> authoring = conditions.get("mcp_authoring");
-        Map<String, Object> qcOnly = conditions.get("mcp_qc_only");
 
         assertTrue(num(full, "accuracy") > num(raw, "accuracy"), report::toString);
         assertTrue(num(full, "f1") > num(raw, "f1"), report::toString);
         assertTrue(num(raw, "eer") > 0.0, report::toString);
         assertTrue(num(raw, "lir") > 0.0, report::toString);
 
-        for (Map<String, Object> mcp : java.util.List.of(full, authoring, qcOnly)) {
-            assertEquals(1.0, num(mcp, "accuracy"), 1e-6, report::toString);
-            assertEquals(1.0, num(mcp, "f1"), 1e-6, report::toString);
-            assertEquals(0.0, num(mcp, "eer"), 1e-6, report::toString);
-            assertEquals(0.0, num(mcp, "lir"), 1e-6, report::toString);
-            assertEquals(1.0, num(mcp, "qc_pass_rate"), 1e-6, report::toString);
-        }
-
-        // Per-session tool-profile negotiation measurably shrinks advertised schema tokens.
-        assertTrue(intVal(qcOnly, "advertised_tools") < intVal(authoring, "advertised_tools"));
-        assertTrue(intVal(authoring, "advertised_tools") < intVal(full, "advertised_tools"));
-        assertTrue(intVal(qcOnly, "schema_token_estimate")
-                < intVal(authoring, "schema_token_estimate"));
-        assertTrue(intVal(authoring, "schema_token_estimate")
-                < intVal(full, "schema_token_estimate"));
+        assertEquals(1.0, num(full, "accuracy"), 1e-6, report::toString);
+        assertEquals(1.0, num(full, "f1"), 1e-6, report::toString);
+        assertEquals(0.0, num(full, "eer"), 1e-6, report::toString);
+        assertEquals(0.0, num(full, "lir"), 1e-6, report::toString);
+        assertEquals(1.0, num(full, "qc_pass_rate"), 1e-6, report::toString);
+        assertTrue(intVal(full, "advertised_tools") > 0, report::toString);
     }
 
     private static double num(Map<String, Object> map, String key) {

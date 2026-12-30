@@ -18,7 +18,6 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
@@ -79,7 +78,7 @@ class EntityContextParityTest {
                 policyPath, new ReasonerFactory(), Clock.systemUTC());
         Map<String, Object> headlessJson = headless.execute(
                 "get_entity_context", args, HeadlessToolService.DEFAULT_CAPABILITIES,
-                ToolProfile.FULL, 1_048_576, 1_048_576);
+                1_048_576, 1_048_576);
 
         assertEquals(liveJson.get("count"), headlessJson.get("count"));
         @SuppressWarnings("unchecked")

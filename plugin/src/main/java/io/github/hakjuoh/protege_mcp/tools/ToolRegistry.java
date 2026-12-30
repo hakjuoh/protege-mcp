@@ -9,11 +9,10 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 import io.github.hakjuoh.protege_mcp.catalog.McpCatalog;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
 import io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.contracts.ToolSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.UntypedOutputTools;
 import io.github.hakjuoh.protege_mcp.contracts.ToolContractSchemas;
@@ -21,7 +20,6 @@ import io.github.hakjuoh.protege_mcp.contracts.ImmutableJson;
 import io.github.hakjuoh.protege_mcp.contracts.ToolError;
 import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.github.hakjuoh.protege_mcp.server.McpAccessException;
-import io.github.hakjuoh.protege_mcp.server.SessionToolProfileRegistry;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
@@ -44,25 +42,18 @@ public final class ToolRegistry {
     private final Map<String, RegisteredDefinition> registeredDefinitions = new LinkedHashMap<>();
     private final WorkspaceAudit audit;
     private final PrincipalExecutionGate executions;
-    private final SessionToolProfileRegistry sessionProfiles;
 
     public ToolRegistry() {
-        this(null, null, null);
+        this(null, null);
     }
 
     ToolRegistry(WorkspaceAudit audit) {
-        this(audit, null, null);
+        this(audit, null);
     }
 
     ToolRegistry(WorkspaceAudit audit, PrincipalExecutionGate executions) {
-        this(audit, executions, null);
-    }
-
-    ToolRegistry(WorkspaceAudit audit, PrincipalExecutionGate executions,
-            SessionToolProfileRegistry sessionProfiles) {
         this.audit = audit;
         this.executions = executions;
-        this.sessionProfiles = sessionProfiles;
     }
 
     /**
@@ -161,8 +152,7 @@ public final class ToolRegistry {
                     boolean mutation = mutationExpected(name, required, arguments, safeInput);
                     PrincipalExecutionGate.Lease lease = null;
                     try {
-                        requireProfileAllowed(sessionProfiles, principal,
-                                exchange == null ? null : exchange.sessionId(), name);
+                        requireSessionSurfaceAllowed(principal, name);
                         requireAuthorized(principal, name, authorizationRequired);
                         if (request != null) {
                             List<String> inputViolations = inputContract.violations(arguments);
@@ -347,10 +337,6 @@ public final class ToolRegistry {
     }
 
     List<SyncToolSpecification> buildComplete() {
-        return buildComplete(ToolProfile.FULL);
-    }
-
-    List<SyncToolSpecification> buildComplete(ToolProfile profile) {
         Set<String> catalog = McpCatalog.get().toolNames();
         if (!ToolCapabilityCatalog.names().equals(catalog)) {
             throw new IllegalStateException("Built-in capability declarations do not match the MCP "
@@ -373,13 +359,7 @@ public final class ToolRegistry {
                         + "' does not match the MCP catalog/capability declaration.");
             }
         }
-        ToolProfile activeProfile = profile == null ? ToolProfile.FULL : profile;
-        if (activeProfile == ToolProfile.FULL) {
-            return specs;
-        }
-        return specs.stream()
-                .filter(spec -> activeProfile.allows(spec.tool().name()))
-                .toList();
+        return specs;
     }
 
     public static Set<String> requiredCapabilities(String toolName) {
@@ -405,44 +385,12 @@ public final class ToolRegistry {
         return message == null || message.isBlank() ? String.valueOf(failure.getMessage()) : message;
     }
 
-    private static void requireProfileAllowed(SessionToolProfileRegistry sessionProfiles,
-            AuthenticatedPrincipal principal, String sessionId, String tool) {
-        if (sessionProfiles != null) {
-            ToolProfileNegotiator.NegotiatedProfile effective =
-                    sessionProfiles.effectiveForCall(sessionId, principal);
-            if (!effective.allows(tool)) {
-                boolean assistantOnlyDenied = ToolProfileNegotiator.isAssistantOnly(tool)
-                        && (principal == null || !principal.isAssistantSession());
-                String message = assistantOnlyDenied
-                        ? "Tool '" + tool + "' is only available in Ontology Assistant sessions."
-                        : "Tool '" + tool + "' is excluded by active tool profile '"
-                                + effective.effectiveId() + "'.";
-                throw new ToolArgException("tool_profile_denied",
-                        message,
-                        Map.of("tool", tool,
-                                "tool_profile", effective.effectiveId(),
-                                "effects_prevented", true), false);
-            }
-            return;
-        }
-        if (principal == null || principal.capabilities().isEmpty()) {
-            return;
-        }
-        Set<ToolProfile> scopeProfiles =
-                ToolProfileNegotiator.parseOAuthProfileScopes(principal.capabilities());
-        if (scopeProfiles.isEmpty()) {
-            return;
-        }
-        ToolProfileNegotiator.NegotiatedProfile effective = ToolProfileNegotiator.negotiate(
-                ToolProfile.FULL, principal.capabilities(), ToolCapabilityCatalog.names(),
-                List.of(), List.of(), ToolProfileNegotiator.InitializeChannels.none());
-        if (!effective.allows(tool)) {
-            throw new ToolArgException("tool_profile_denied",
-                    "Tool '" + tool + "' is excluded by profile scope '"
-                            + effective.effectiveId() + "'.",
-                    Map.of("tool", tool,
-                            "tool_profile", effective.effectiveId(),
-                            "effects_prevented", true), false);
+    private static void requireSessionSurfaceAllowed(AuthenticatedPrincipal principal, String tool) {
+        if (BuiltInTool.isAssistantOnly(tool)
+                && (principal == null || !principal.isAssistantSession())) {
+            throw new ToolArgException("assistant_only_tool",
+                    "Tool '" + tool + "' is only available in Ontology Assistant sessions.",
+                    Map.of("tool", tool, "effects_prevented", true), false);
         }
     }
 

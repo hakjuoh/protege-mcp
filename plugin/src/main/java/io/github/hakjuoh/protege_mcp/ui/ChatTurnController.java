@@ -10,8 +10,6 @@ import io.github.hakjuoh.protege_mcp.chat.ChatRequest;
 import io.github.hakjuoh.protege_mcp.chat.ChatUsage;
 import io.github.hakjuoh.protege_mcp.chat.ToolActivity;
 import io.github.hakjuoh.protege_mcp.chat.McpEndpoint;
-import io.github.hakjuoh.protege_mcp.config.McpConfig;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.server.McpServerController;
 import io.github.hakjuoh.protege_mcp.ui.ChatTranscriptPane.Kind;
 
@@ -71,23 +69,9 @@ final class ChatTurnController {
             String reasoningEffort,
             boolean showReasoning,
             List<ChatAttachment> attachments,
-            int droppedAttachments,
-            ToolProfile toolProfile) {
+            int droppedAttachments) {
         StartRequest {
             attachments = List.copyOf(attachments == null ? List.of() : attachments);
-        }
-
-        StartRequest(
-                ChatProvider provider,
-                McpServerController server,
-                String prompt,
-                String model,
-                String reasoningEffort,
-                boolean showReasoning,
-                List<ChatAttachment> attachments,
-                int droppedAttachments) {
-            this(provider, server, prompt, model, reasoningEffort, showReasoning,
-                    attachments, droppedAttachments, null);
         }
     }
 
@@ -207,24 +191,12 @@ final class ChatTurnController {
         McpServerController.AssistantCredential issued = null;
         try {
             McpBoot.ensureStarted(request.server());
-            ToolProfile requestedProfile = request.toolProfile() != null
-                    ? request.toolProfile()
-                    : McpConfig.defaultAssistantToolProfile(
-                            request.server().isReadOnly(),
-                            request.server().getConfiguredToolProfile());
-            ToolProfile effectiveProfile = McpConfig.clampProfileToCeiling(
-                    requestedProfile, request.server().getConfiguredToolProfile());
-            boolean profileAllowsWrites = effectiveProfile == ToolProfile.FULL
-                    || effectiveProfile == ToolProfile.AUTHORING;
-            boolean effectiveWrites = profileAllowsWrites;
             issued =
                     request.server()
                             .issueAssistantCredential(
-                                    request.provider().id(), identity, effectiveWrites,
-                                    true, effectiveProfile);
+                                    request.provider().id(), identity, true, true);
             McpEndpoint endpoint = new McpEndpoint(
-                    McpConfig.appendToolProfileParam(
-                            request.server().getEndpointUrl(), effectiveProfile),
+                    request.server().getEndpointUrl(),
                     issued.token());
             ChatRequest chatRequest =
                     new ChatRequest(

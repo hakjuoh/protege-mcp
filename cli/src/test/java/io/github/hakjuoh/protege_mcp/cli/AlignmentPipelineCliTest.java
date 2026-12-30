@@ -30,7 +30,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.hakjuoh.protege_mcp.contracts.GateStatus;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.qc.ConflictSuiteService;
 import io.github.hakjuoh.protege_mcp.core.qc.GraphMode;
@@ -89,24 +88,24 @@ class AlignmentPipelineCliTest {
                 "depth", 2,
                 "max_nodes", 64,
                 "max_edges", 128),
-                HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 1_048_576, 1_048_576);
+                HeadlessToolService.DEFAULT_CAPABILITIES, 1_048_576, 1_048_576);
         assertEquals(1, ctx.get("count"));
 
         Map<String, Object> previewBefore = headless.execute("preview_mapping_triage", Map.of(),
-                HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 1_048_576, 1_048_576);
+                HeadlessToolService.DEFAULT_CAPABILITIES, 1_048_576, 1_048_576);
         Map<String, Object> staged = headless.execute("stage_mapping_candidates", Map.of(
                 "expected_candidate_revision", previewBefore.get("candidate_revision"),
                 "mode", "replace",
                 "source", "matcher_candidates.tsv",
                 "confirm", true),
-                HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 1_048_576, 1_048_576);
+                HeadlessToolService.DEFAULT_CAPABILITIES, 1_048_576, 1_048_576);
         Map<String, Object> committed = headless.execute("commit_mapping_triage", Map.of(
                 "expected_mapping_revision", previewBefore.get("mapping_revision"),
                 "expected_candidate_revision", staged.get("candidate_revision"),
                 "accept_mapping_ids", List.of("ex:cand-secondary", "ex:cand-item"),
                 "reject_mapping_ids", List.of("ex:cand-deprecated"),
                 "confirm", true),
-                HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL, 1_048_576, 1_048_576);
+                HeadlessToolService.DEFAULT_CAPABILITIES, 1_048_576, 1_048_576);
         String sssomRevision = String.valueOf(committed.get("mapping_revision"));
 
         // 3. Dual QC (asserted + entailed) + obfuscated outputs

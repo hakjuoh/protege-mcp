@@ -109,9 +109,9 @@ class McpServerViewTest {
     @Test
     void connectCommandIncludesBearerHeaderOnlyWhenRequired() {
         assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp",
-                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", null, false, "secret"));
+                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", false, "secret"));
         assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp"
                         + " --header \"Authorization: Bearer secret\"",
-                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", null, true, "secret"));
+                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", true, "secret"));
     }
 }

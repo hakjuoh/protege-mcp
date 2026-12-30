@@ -42,19 +42,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 
 /**
  * Reproducible offline evaluation harness running over {@code protege-mcp-cli serve --transport stdio}
  * (or equivalent in-process {@link HeadlessStdioServer} pipes). Compares a naive raw-OWL baseline
- * against structured MCP sessions across {@code full}, {@code authoring}, and {@code qc-only} profiles.
+ * against a structured MCP session over the full headless tool surface.
  */
 public final class OfflineEvaluationHarness {
 
     static final List<String> TRACKS = List.of("ontoaxiom", "cq4oe", "obo_uberon");
-    static final List<ToolProfile> EVAL_PROFILES = List.of(
-            ToolProfile.FULL, ToolProfile.AUTHORING, ToolProfile.QC_ONLY);
 
     private static final ObjectMapper JSON = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
@@ -114,18 +111,16 @@ public final class OfflineEvaluationHarness {
         }
         conditions.put("raw_owl_baseline", rawAgg.summaryJson());
 
-        for (ToolProfile profile : EVAL_PROFILES) {
-            ConditionAggregator mcpAgg = new ConditionAggregator(profile.id(), -1);
-            for (String track : TRACKS) {
-                TrackOutcome outcome = evaluateMcpTrack(
-                        rootFixtures.resolve(track), track, profile, cliJar);
-                mcpAgg.add(outcome);
-                @SuppressWarnings("unchecked")
-                Map<String, Object> perTrack = (Map<String, Object>) trackDetails.get(track);
-                perTrack.put(conditionKey(profile), outcome.toJson());
-            }
-            conditions.put(conditionKey(profile), mcpAgg.summaryJson());
+        ConditionAggregator mcpAgg = new ConditionAggregator("full", -1);
+        for (String track : TRACKS) {
+            TrackOutcome outcome = evaluateMcpTrack(
+                    rootFixtures.resolve(track), track, cliJar);
+            mcpAgg.add(outcome);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> perTrack = (Map<String, Object>) trackDetails.get(track);
+            perTrack.put("mcp_full", outcome.toJson());
         }
+        conditions.put("mcp_full", mcpAgg.summaryJson());
 
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("schema_version", Main.VERSION);
@@ -135,10 +130,6 @@ public final class OfflineEvaluationHarness {
         root.put("conditions", conditions);
         root.put("tracks", trackDetails);
         return root;
-    }
-
-    private static String conditionKey(ToolProfile profile) {
-        return "mcp_" + profile.id().replace('-', '_');
     }
 
     static TrackOutcome evaluateRawOwlTrack(Path fixtureDir) throws Exception {
@@ -238,18 +229,11 @@ public final class OfflineEvaluationHarness {
     }
 
     private static TrackOutcome evaluateMcpTrack(Path fixtureDir, String track,
-            ToolProfile profile, Path cliJar) throws Exception {
-        Path tempRoot = Files.createTempDirectory("protege-mcp-eval-" + track + "-" + profile.id() + "-");
+            Path cliJar) throws Exception {
+        Path tempRoot = Files.createTempDirectory("protege-mcp-eval-" + track + "-");
         Path homeDir = Files.createDirectories(tempRoot.resolve("home"));
         Path workspace = tempRoot.resolve("workspace");
         copyTree(fixtureDir, workspace);
-        if ("obo_uberon".equals(track) && profile == ToolProfile.QC_ONLY) {
-            Path matcher = workspace.resolve("matcher_candidates.tsv");
-            Path sidecar = workspace.resolve(".protege-mcp/mapping-candidates.sssom.tsv");
-            if (Files.isRegularFile(matcher) && !Files.exists(sidecar)) {
-                Files.copy(matcher, sidecar);
-            }
-        }
         Path policyFile = workspace.resolve(".protege-mcp/project.yaml");
 
         String oldHome = System.getProperty("user.home");
@@ -257,7 +241,7 @@ public final class OfflineEvaluationHarness {
         try (StdioClient client = cliJar != null
                 ? StdioClient.spawnProcess(cliJar, policyFile, homeDir, workspace)
                 : StdioClient.inProcess(policyFile, workspace)) {
-            JsonNode init = client.initialize(profile);
+            JsonNode init = client.initialize();
             if (init.has("error")) {
                 throw new IllegalStateException("stdio initialize failed: " + init);
             }
@@ -590,7 +574,7 @@ public final class OfflineEvaluationHarness {
             Thread thread = new Thread(() -> {
                 try {
                     HeadlessStdioServer.serve(serverIn, serverOut, service,
-                            HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL);
+                            HeadlessToolService.DEFAULT_CAPABILITIES);
                 } catch (Exception ignored) {
                     // Terminates naturally when client closes pipes.
                 }
@@ -620,12 +604,11 @@ public final class OfflineEvaluationHarness {
                     proc, null, workspace);
         }
 
-        JsonNode initialize(ToolProfile profile) throws IOException {
+        JsonNode initialize() throws IOException {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("protocolVersion", "2025-11-25");
             params.put("capabilities", Map.of());
             params.put("clientInfo", Map.of("name", "offline-eval", "version", Main.VERSION));
-            params.put("_meta", Map.of("tool_profile", profile.id()));
             JsonNode resp = rpc("initialize", params);
             notifyInitialized();
             return resp;

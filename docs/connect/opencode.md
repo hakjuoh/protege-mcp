@@ -15,11 +15,8 @@ servers as `"type": "remote"`.
 On a single-user local desktop, no token is required:
 
 ```bash
-opencode mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+opencode mcp add protege-mcp --url http://127.0.0.1:8123/mcp
 ```
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ## With bearer token (non-loopback bind)
 
@@ -29,7 +26,7 @@ Note that `opencode mcp add --header` uses **`KEY=VALUE`** syntax:
 
 ```bash
 opencode mcp add protege-mcp \
-  --url "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
+  --url http://127.0.0.1:8123/mcp \
   --header "Authorization=Bearer <TOKEN>"
 ```
 
@@ -44,7 +41,7 @@ default) for global setup, or `opencode.json` in your project root:
   "mcp": {
     "protege-mcp": {
       "type": "remote",
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "enabled": true,
       "oauth": false,
       "headers": {

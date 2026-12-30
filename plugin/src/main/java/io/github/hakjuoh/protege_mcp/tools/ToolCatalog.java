@@ -2,8 +2,6 @@ package io.github.hakjuoh.protege_mcp.tools;
 
 import java.util.List;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
-import io.github.hakjuoh.protege_mcp.server.SessionToolProfileRegistry;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 
 /** Aggregates every tool specification the server exposes. */
@@ -58,27 +56,13 @@ public final class ToolCatalog {
             CoverageAuditTools::register,
             TestSuiteAuthoringTools::register);
 
-    /** Build the full tool catalog (delegates to {@link ToolProfile#FULL}). */
+    /** Build the full registered tool catalog. */
     public static List<SyncToolSpecification> buildAll(ToolContext ctx) {
-        return buildAll(ctx, ToolProfile.FULL);
-    }
-
-    /** Build the registered tool specifications filtered by {@code profile}. */
-    public static List<SyncToolSpecification> buildAll(ToolContext ctx, ToolProfile profile) {
-        return buildAll(ctx, profile, null);
-    }
-
-    /**
-     * Build registered tool specifications filtered by server {@code profile} and bound to a
-     * per-session profile registry for runtime enforcement.
-     */
-    public static List<SyncToolSpecification> buildAll(ToolContext ctx, ToolProfile profile,
-            SessionToolProfileRegistry sessionProfiles) {
         ToolRegistry registry = new ToolRegistry(ctx == null ? null : ctx.audit(),
-                ctx == null ? null : ctx.executions(), sessionProfiles);
+                ctx == null ? null : ctx.executions());
         for (ToolProvider provider : PROVIDERS) {
             provider.register(registry, ctx);
         }
-        return registry.buildComplete(profile);
+        return registry.buildComplete();
     }
 }

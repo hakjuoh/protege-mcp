@@ -285,6 +285,12 @@ public enum BuiltInTool {
         return LIVE_WIRE_NAMES;
     }
 
+    public static final Set<String> ASSISTANT_ONLY_TOOLS = Set.of(ASK_USER_CHOICE.wireName());
+
+    public static boolean isAssistantOnly(String toolName) {
+        return toolName != null && ASSISTANT_ONLY_TOOLS.contains(toolName);
+    }
+
     public static String familyIdOf(String toolName) {
         BuiltInTool tool = BY_WIRE_NAME.get(toolName);
         return tool == null ? "extension" : tool.family().id();

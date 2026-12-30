@@ -1,20 +1,19 @@
 package io.github.hakjuoh.protege_mcp.server;
 
 import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
 import io.github.hakjuoh.protege_mcp.contracts.ToolNameSuggester;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolListProfileFilter;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.InitializeChannels;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiatedProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.NegotiationException;
+import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
+import io.github.hakjuoh.protege_mcp.core.auth.ToolListProjector;
 import io.modelcontextprotocol.json.TypeRef;
-import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema.ClientCapabilities;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCMessage;
@@ -30,84 +29,67 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Wraps the SDK's {@link McpStreamableServerTransportProvider} so each initialized session binds to
- * its negotiated {@link NegotiatedProfile} and filters {@code tools/list} responses per session
- * (covering both JSON responses and SSE streams).
+ * Wraps the SDK's {@link McpStreamableServerTransportProvider} so each initialized session:
+ * <ul>
+ *   <li>exposes assistant-only UI tools ({@code ask_user_choice}) exclusively to Ontology Assistant
+ *       sessions while serving the full standard catalog to external MCP clients,</li>
+ *   <li>projects {@code tools/list} responses through the configured {@link OutputSchemaProfile}
+ *       (covering both JSON responses and SSE streams), and</li>
+ *   <li>returns ranked {@link ToolNameSuggester} suggestions when {@code tools/call} names an
+ *       unknown tool.</li>
+ * </ul>
  */
-final class ProfileFilteringTransportProvider implements McpStreamableServerTransportProvider {
+final class CatalogTransportProvider implements McpStreamableServerTransportProvider {
 
     private static final int JSONRPC_INVALID_PARAMS = -32602;
 
     private final McpStreamableServerTransportProvider delegate;
-    private final SessionToolProfileRegistry registry;
     private final OutputSchemaProfile outputSchemaProfile;
     private final List<Tool> registeredTools;
+    private final Set<String> registeredToolNames;
+    private final Supplier<AuthenticatedPrincipal> principalSupplier;
 
-    ProfileFilteringTransportProvider(McpStreamableServerTransportProvider delegate,
-            SessionToolProfileRegistry registry) {
-        this(delegate, registry, OutputSchemaProfile.FULL, List.of());
-    }
-
-    ProfileFilteringTransportProvider(McpStreamableServerTransportProvider delegate,
-            SessionToolProfileRegistry registry,
+    CatalogTransportProvider(McpStreamableServerTransportProvider delegate,
             OutputSchemaProfile outputSchemaProfile,
             List<Tool> registeredTools) {
+        this(delegate, outputSchemaProfile, registeredTools,
+                AccessTokenFilter::currentRequestPrincipal);
+    }
+
+    CatalogTransportProvider(McpStreamableServerTransportProvider delegate,
+            OutputSchemaProfile outputSchemaProfile,
+            List<Tool> registeredTools,
+            Supplier<AuthenticatedPrincipal> principalSupplier) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
-        this.registry = Objects.requireNonNull(registry, "registry");
         this.outputSchemaProfile = outputSchemaProfile == null
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
         this.registeredTools = registeredTools == null ? List.of() : List.copyOf(registeredTools);
+        Set<String> names = new LinkedHashSet<>(this.registeredTools.size());
+        for (Tool tool : this.registeredTools) {
+            names.add(tool.name());
+        }
+        this.registeredToolNames = Set.copyOf(names);
+        this.principalSupplier = principalSupplier == null
+                ? AccessTokenFilter::currentRequestPrincipal : principalSupplier;
     }
 
     @Override
     public void setSessionFactory(McpStreamableServerSession.Factory sessionFactory) {
         delegate.setSessionFactory(initRequest -> {
-            NegotiatedProfile profile = registry.consumePendingForRequest();
-            if (profile == null) {
-                // Fallback re-negotiation must use the same inputs as the primary path: the
-                // request principal's capabilities (including profile:<id> scopes) and the
-                // session-appropriate catalog. Without a principal we cannot know the scope
-                // constraints or assistant-only restriction, so fail closed rather than
-                // negotiate from an empty capability set and the unfiltered catalog.
-                AuthenticatedPrincipal principal = registry.consumePendingPrincipalForRequest();
-                if (principal == null) {
-                    throw McpError.builder(JSONRPC_INVALID_PARAMS)
-                            .message("Session creation failed: request principal unavailable for "
-                                    + "tool-profile negotiation")
-                            .data(Map.of("error", "missing_principal"))
-                            .build();
-                }
-                try {
-                    profile = ToolProfileNegotiator.negotiate(
-                            registry.serverCeiling(),
-                            principal.capabilities(),
-                            registry.catalogFor(principal),
-                            List.of(),
-                            List.of(),
-                            InitializeChannels.fromMaps(
-                                    initRequest == null ? null : initRequest.meta(),
-                                    initRequest != null && initRequest.capabilities() != null
-                                            ? initRequest.capabilities().experimental() : null));
-                } catch (NegotiationException invalid) {
-                    throw McpError.builder(JSONRPC_INVALID_PARAMS)
-                            .message(invalid.getMessage())
-                            .data(Map.of("error", invalid.errorCode()))
-                            .build();
-                }
-            }
-            McpStreamableServerSession.McpStreamableServerSessionInit init =
-                    sessionFactory.startSession(initRequest);
-            McpStreamableServerSession delegateSession = init.session();
-            registry.bind(delegateSession.getId(), profile);
-            NegotiatedProfile resolvedProfile = profile;
+            AuthenticatedPrincipal principal = principalSupplier.get();
+            boolean assistantSession = principal != null && principal.isAssistantSession();
+            Predicate<String> allowTool = toolName ->
+                    assistantSession || !BuiltInTool.isAssistantOnly(toolName);
             List<ToolNameSuggester.Candidate> inScopeCandidates = ToolNameSuggester.fromTools(
                     registeredTools.stream()
-                            .filter(tool -> resolvedProfile.allows(tool.name()))
+                            .filter(tool -> allowTool.test(tool.name()))
                             .toList());
+            McpStreamableServerSession.McpStreamableServerSessionInit init =
+                    sessionFactory.startSession(initRequest);
             return new McpStreamableServerSession.McpStreamableServerSessionInit(
-                    new ProfileFilteringSession(
-                            delegateSession, registry, resolvedProfile, outputSchemaProfile,
-                            inScopeCandidates),
+                    new CatalogSession(
+                            init.session(), allowTool, outputSchemaProfile,
+                            registeredToolNames, inScopeCandidates),
                     init.initResult());
         });
     }
@@ -137,17 +119,18 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
         return delegate.protocolVersions();
     }
 
-    private static final class ProfileFilteringSession extends McpStreamableServerSession {
+    private static final class CatalogSession extends McpStreamableServerSession {
 
         private final McpStreamableServerSession delegate;
-        private final SessionToolProfileRegistry registry;
-        private final NegotiatedProfile profile;
+        private final Predicate<String> allowTool;
         private final OutputSchemaProfile outputSchemaProfile;
+        private final Set<String> registeredToolNames;
         private final List<ToolNameSuggester.Candidate> inScopeCandidates;
 
-        ProfileFilteringSession(McpStreamableServerSession delegate,
-                SessionToolProfileRegistry registry, NegotiatedProfile profile,
+        CatalogSession(McpStreamableServerSession delegate,
+                Predicate<String> allowTool,
                 OutputSchemaProfile outputSchemaProfile,
+                Set<String> registeredToolNames,
                 List<ToolNameSuggester.Candidate> inScopeCandidates) {
             super(delegate.getId(),
                     (ClientCapabilities) null,
@@ -156,9 +139,9 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
                     Map.of(),
                     Map.of());
             this.delegate = delegate;
-            this.registry = registry;
-            this.profile = profile;
+            this.allowTool = allowTool;
             this.outputSchemaProfile = outputSchemaProfile;
+            this.registeredToolNames = registeredToolNames;
             this.inScopeCandidates = inScopeCandidates;
         }
 
@@ -194,7 +177,6 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
 
         @Override
         public Mono<Void> delete() {
-            registry.remove(delegate.getId());
             return delegate.delete();
         }
 
@@ -214,27 +196,26 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
                 McpStreamableServerTransport transport) {
             if (request != null && "tools/list".equals(request.method())) {
                 return delegate.responseStream(
-                        request, new FilteringTransport(transport, profile, outputSchemaProfile));
+                        request, new ProjectingTransport(transport, allowTool, outputSchemaProfile));
             }
             if (request != null && "tools/call".equals(request.method())
                     && request.params() instanceof Map<?, ?> params
-                    && params.get("name") instanceof String toolName) {
-                if (!registry.registeredTools().isEmpty()
-                        && !registry.registeredTools().contains(toolName)) {
-                    List<String> suggestions = ToolNameSuggester.suggest(
-                            toolName, inScopeCandidates,
-                            ToolNameSuggester.DEFAULT_MAX_SUGGESTIONS);
-                    String msg = ToolNameSuggester.formatUnknownToolMessage(
-                            toolName, inScopeCandidates);
-                    return transport.sendMessage(JSONRPCResponse.error(
-                            request.id(),
-                            new JSONRPCResponse.JSONRPCError(
-                                    JSONRPC_INVALID_PARAMS,
-                                    msg,
-                                    Map.of("error", "unknown_tool",
-                                            "tool", toolName,
-                                            "suggestions", suggestions))));
-                }
+                    && params.get("name") instanceof String toolName
+                    && !registeredToolNames.isEmpty()
+                    && !registeredToolNames.contains(toolName)) {
+                List<String> suggestions = ToolNameSuggester.suggest(
+                        toolName, inScopeCandidates,
+                        ToolNameSuggester.DEFAULT_MAX_SUGGESTIONS);
+                String msg = ToolNameSuggester.formatUnknownToolMessage(
+                        toolName, inScopeCandidates);
+                return transport.sendMessage(JSONRPCResponse.error(
+                        request.id(),
+                        new JSONRPCResponse.JSONRPCError(
+                                JSONRPC_INVALID_PARAMS,
+                                msg,
+                                Map.of("error", "unknown_tool",
+                                        "tool", toolName,
+                                        "suggestions", suggestions))));
             }
             return delegate.responseStream(request, transport);
         }
@@ -251,38 +232,36 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
 
         @Override
         public Mono<Void> closeGracefully() {
-            registry.remove(delegate.getId());
             return delegate.closeGracefully();
         }
 
         @Override
         public void close() {
-            registry.remove(delegate.getId());
             delegate.close();
         }
     }
 
-    private static final class FilteringTransport implements McpStreamableServerTransport {
+    private static final class ProjectingTransport implements McpStreamableServerTransport {
 
         private final McpStreamableServerTransport delegate;
-        private final NegotiatedProfile profile;
+        private final Predicate<String> allowTool;
         private final OutputSchemaProfile outputSchemaProfile;
 
-        FilteringTransport(McpStreamableServerTransport delegate, NegotiatedProfile profile,
+        ProjectingTransport(McpStreamableServerTransport delegate, Predicate<String> allowTool,
                 OutputSchemaProfile outputSchemaProfile) {
             this.delegate = delegate;
-            this.profile = profile;
+            this.allowTool = allowTool;
             this.outputSchemaProfile = outputSchemaProfile;
         }
 
         @Override
         public Mono<Void> sendMessage(JSONRPCMessage message) {
-            return delegate.sendMessage(filterMessage(message));
+            return delegate.sendMessage(project(message));
         }
 
         @Override
         public Mono<Void> sendMessage(JSONRPCMessage message, String messageId) {
-            return delegate.sendMessage(filterMessage(message), messageId);
+            return delegate.sendMessage(project(message), messageId);
         }
 
         @Override
@@ -305,8 +284,8 @@ final class ProfileFilteringTransportProvider implements McpStreamableServerTran
             delegate.close();
         }
 
-        private JSONRPCMessage filterMessage(JSONRPCMessage message) {
-            return ToolListProfileFilter.filterMessage(message, profile, outputSchemaProfile);
+        private JSONRPCMessage project(JSONRPCMessage message) {
+            return ToolListProjector.projectMessage(message, allowTool, outputSchemaProfile);
         }
     }
 }

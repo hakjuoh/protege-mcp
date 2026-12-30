@@ -164,7 +164,6 @@ public class ChatView extends AbstractOWLViewComponent {
     private ChatTurnController turnController;
     private JCheckBox confirmEdits;
     private JCheckBox showThinking;
-    private javax.swing.JComboBox<String> profilePresetCombo;
     private JLabel statusLabel;
     private JLabel usageLabel;
     private JLabel workingLabel;
@@ -305,29 +304,7 @@ public class ChatView extends AbstractOWLViewComponent {
             none.setForeground(palette.error);
             optionsBar.add(none);
         }
-        profilePresetCombo = new javax.swing.JComboBox<>(new String[] {
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.AUTHORING.id(),
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.QC_ONLY.id(),
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.READ_ONLY.id(),
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.FULL.id()
-        });
-        profilePresetCombo.setEditable(false);
-        profilePresetCombo.setFocusable(false);
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile savedPreset =
-                resolveSavedOrDefaultPreset();
-        profilePresetCombo.setSelectedItem(savedPreset.id());
-        profilePresetCombo.setToolTipText(
-                "Session MCP tool preset (authoring default; qc-only/read-only/full apply per turn "
-                        + "without restarting the server, bounded by Settings ▸ MCP ceiling)");
-        profilePresetCombo.addActionListener(e -> {
-            Object item = profilePresetCombo.getSelectedItem();
-            if (item != null) {
-                McpConfig.prefs().putString(McpConfig.KEY_CHAT_TOOL_PROFILE, item.toString());
-            }
-        });
-
         optionsBar.add(newChatButton);
-        optionsBar.add(profilePresetCombo);
         optionsBar.add(confirmEdits);
         optionsBar.add(showThinking);
 
@@ -838,8 +815,6 @@ public class ChatView extends AbstractOWLViewComponent {
                 attachmentController.beginTurn(prompt);
         input.setText("");
         boolean reasoningOn = showThinking != null && showThinking.isSelected();
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile selectedPreset =
-                selectedAssistantProfile(controller);
         turnController.start(
                 new ChatTurnController.StartRequest(
                         provider,
@@ -849,8 +824,7 @@ public class ChatView extends AbstractOWLViewComponent {
                         providerControls.selectedReasoningEffort(),
                         reasoningOn,
                         preparedAttachments.attachments(),
-                        preparedAttachments.droppedCount(),
-                        selectedPreset));
+                        preparedAttachments.droppedCount()));
     }
 
     private void stop() {
@@ -915,34 +889,9 @@ public class ChatView extends AbstractOWLViewComponent {
         }
     }
 
-    private io.github.hakjuoh.protege_mcp.core.auth.ToolProfile resolveSavedOrDefaultPreset() {
-        String raw = McpConfig.prefs().getString(McpConfig.KEY_CHAT_TOOL_PROFILE, "");
-        if (raw != null && !raw.isBlank()) {
-            try {
-                return io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.parse(raw);
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        McpConfig cfg = McpConfig.load();
-        return McpConfig.defaultAssistantToolProfile(
-                cfg.isReadOnly(), cfg.getToolProfile());
-    }
-
-    private io.github.hakjuoh.protege_mcp.core.auth.ToolProfile selectedAssistantProfile(
-            McpServerController controller) {
-        Object selected = profilePresetCombo == null ? null : profilePresetCombo.getSelectedItem();
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile requested = selected != null
-                ? io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.fromConfig(selected.toString())
-                : resolveSavedOrDefaultPreset();
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile ceiling = controller != null
-                ? controller.getConfiguredToolProfile() : McpConfig.load().getToolProfile();
-        return McpConfig.clampProfileToCeiling(requested, ceiling);
-    }
-
     /** Enable/disable every control that mutates conversation state (everything but Stop). */
     private void setInputEnabled(boolean enabled) {
-        for (Component comp : new Component[] {sendButton, attachButton, input, newChatButton,
-                profilePresetCombo}) {
+        for (Component comp : new Component[] {sendButton, attachButton, input, newChatButton}) {
             if (comp != null) {
                 comp.setEnabled(enabled);
             }

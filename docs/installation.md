@@ -169,7 +169,7 @@ After restarting **on Java 17+**, you should see:
   the server status, bound URL, and bearer token.
 - A **MCP** settings tab under **Settings ▸ MCP** with **Server** (port/ephemeral port, bind address,
   shared broker and idle linger, autostart, read-only, confirm-writes, no-policy path compatibility,
-  tool profile, output schema profile) and **Externals** (terminology registries and credentials).
+  output schema profile) and **Externals** (terminology registries and credentials).
 - An **Ontology Assistant** top-level tab, and an **Ontology Assistant** settings tab under
   **Settings ▸ Ontology Assistant**.
 

@@ -5,9 +5,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-import io.github.hakjuoh.protege_mcp.config.McpConfig;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
-
 /**
  * Pure text/format helpers for {@link McpServerView}, split out of the Swing component so they can be
  * unit-tested headless (referencing the view class itself would drag in AWT). Behavior is identical to
@@ -37,25 +34,11 @@ final class ServerViewText {
     /**
      * The ready-to-paste {@code claude mcp add} command for a running server at {@code endpointUrl}.
      * A URL containing a shell glob or metacharacter is quoted: zsh (the macOS default shell) treats
-     * {@code [::1]} as a character class and the {@code ?} of {@code ?tool_profile=...} as a wildcard, and
-     * with its default NOMATCH option kills the whole command with "no matches found" when left bare.
+     * {@code [::1]} as a character class, and with its default NOMATCH option kills the whole command
+     * with "no matches found" when left bare.
      */
     static String connectCommand(String endpointUrl) {
-        return connectCommand(endpointUrl, null);
-    }
-
-    /** Format {@code endpointUrl} scoped to a session workflow preset when non-null and not FULL. */
-    static String endpointUrlWithProfile(String endpointUrl, ToolProfile preset) {
-        if (endpointUrl == null || endpointUrl.isEmpty()
-                || preset == null || preset == ToolProfile.FULL) {
-            return endpointUrl;
-        }
-        return McpConfig.appendToolProfileParam(endpointUrl, preset);
-    }
-
-    /** Ready-to-paste {@code claude mcp add} command for an optional session preset. */
-    static String connectCommand(String endpointUrl, ToolProfile preset) {
-        return connectCommand(endpointUrl, preset, false, null);
+        return connectCommand(endpointUrl, false, null);
     }
 
     /** True when the URL holds a character a POSIX shell (notably zsh) would glob or interpret. */
@@ -72,13 +55,11 @@ final class ServerViewText {
     }
 
     /**
-     * Ready-to-paste {@code claude mcp add} command for an optional session preset, adding the
-     * {@code Authorization: Bearer} header when bearer token authentication is required.
+     * Ready-to-paste {@code claude mcp add} command, adding the {@code Authorization: Bearer} header
+     * when bearer token authentication is required.
      */
-    static String connectCommand(String endpointUrl, ToolProfile preset,
-            boolean requireBearerToken, String token) {
-        String resolved = endpointUrlWithProfile(endpointUrl, preset);
-        String url = needsShellQuoting(resolved) ? "\"" + resolved + "\"" : resolved;
+    static String connectCommand(String endpointUrl, boolean requireBearerToken, String token) {
+        String url = needsShellQuoting(endpointUrl) ? "\"" + endpointUrl + "\"" : endpointUrl;
         String base = "claude mcp add --transport http protege " + url;
         if (requireBearerToken && token != null && !token.isEmpty()) {
             return base + " --header \"Authorization: Bearer " + token + "\"";

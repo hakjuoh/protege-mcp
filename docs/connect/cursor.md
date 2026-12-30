@@ -23,16 +23,13 @@ On a single-user local desktop, point Cursor directly at the local endpoint with
 {
   "mcpServers": {
     "protege-mcp": {
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+      "url": "http://127.0.0.1:8123/mcp"
     }
   }
 }
 ```
 
 Save the file and enable `protege-mcp` under **Settings ▸ Tools & MCP**.
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ## With bearer token (non-loopback bind)
 
@@ -44,7 +41,7 @@ Read the token from Protégé's **MCP Server** view and pass it in `headers`:
 {
   "mcpServers": {
     "protege-mcp": {
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "headers": {
         "Authorization": "Bearer ${env:PROTEGE_MCP_TOKEN}"
       }
@@ -59,7 +56,7 @@ Read the token from Protégé's **MCP Server** view and pass it in `headers`:
 {
   "mcpServers": {
     "protege-mcp": {
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
       }

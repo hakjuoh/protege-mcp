@@ -116,9 +116,7 @@ would invalidate a project-scoped credential.
 1. Open the **Ontology Assistant** tab (a top-level tab), or add the **Ontology Assistant** view to any
    tab via **Window ▸ Views**.
 2. **Pick a provider** (only installed CLIs appear) — and optionally a
-   **model**, a **reasoning effort**, and a **tool preset** (`authoring` [default], `qc-only`,
-   `read-only`, or `full`, scoped per turn within the **Settings ▸ MCP** server ceiling without
-   restarting). `(default)` in the model or effort picker sends no flag, so the CLI's own configured
+   **model** and a **reasoning effort**. `(default)` in the model or effort picker sends no flag, so the CLI's own configured
    default decides. The model list comes from **Settings ▸ Ontology Assistant ▸ Available models**;
    the effort list shows that CLI's accepted levels, narrowed for Codex when your local Codex
    metadata describes the selected model (or the top-level `model` in `config.toml` when set to
@@ -128,7 +126,7 @@ would invalidate a project-scoped credential.
    continuous conversation across providers: each provider keeps its own native CLI session ID, and
    switching providers hands off any completed turns that session missed (stopped turns or failed
    turns with no answer are omitted so your question is replayed on the next message, while turns
-   that recovered and answered do count). Changing the model, effort, or tool preset keeps the
+   that recovered and answered do count). Changing the model or effort keeps the
    current session.
 3. Type a request and press **Enter** (**Shift+Enter** inserts a newline). Start with a read, then an
    edit:
@@ -215,9 +213,8 @@ server and may then be included in the model conversation.
 - **Edits obey the MCP preferences** (read-only, confirm-each-write). A **Confirm each edit** checkbox
   in the panel toggles confirmation live.
 - Assistant credentials never carry server-admin, external-filesystem, general `network:access`, or
-  unrestricted local-admin authority. Per-turn tool access is scoped by the chat toolbar's tool
-  preset picker (`authoring` [default], `qc-only`, `read-only`, `full`), bounded by **Settings ▸
-  MCP** read-only, confirm-writes, and server tool-profile limits. When a valid project policy
+  unrestricted local-admin authority. Per-turn tool access obeys **Settings ▸ MCP** read-only and
+  confirm-writes limits. When a valid project policy
   enables terminology providers bound to exact owner-local HTTPS origins, turns receive only the
   narrow `external-terms:read` permission (never general network access), so read-only chat and
   policy-approved terminology lookup work without widening network scope.
@@ -245,14 +242,13 @@ server and may then be included in the model conversation.
   `--model` / `-m` so the CLI's own configuration chooses). OpenCode model variants are configured
   in OpenCode itself.
 - **General ▸ Assistant access** — summarizes the per-turn credential boundary (no server-admin,
-  external-file, general network, or unrestricted local-admin authority) and how the toolbar preset
-  picker (`authoring` [default], `qc-only`, `read-only`, `full`) scopes tools per turn under
-  **Settings ▸ MCP** hard limits. Terminology lookup uses `external-terms:read` only when the active
+  external-file, general network, or unrestricted local-admin authority) under **Settings ▸ MCP**
+  read-only and write-confirmation limits. Terminology lookup uses `external-terms:read` only when the active
   project policy enables a provider whose exact HTTPS origin and credentials match **Settings ▸
   MCP ▸ Externals** (no duplicate `network.allowed_hosts` entry is required).
 - **General ▸ Privacy** — a non-blocking summary of what is sent to the selected model provider.
 
-(The **Show reasoning**, **Confirm each edit**, and **tool preset** controls live in the chat panel
+(The **Show reasoning** and **Confirm each edit** controls live in the chat panel
 itself — not in this settings page.)
 
 ## Troubleshooting
@@ -282,8 +278,7 @@ itself — not in this settings page.)
   `~/.zshrc` are not sourced so shell banners cannot corrupt the CLI stream — put API keys and
   version-manager `PATH` exports (such as `nvm`) in `~/.zprofile`/`~/.zshenv` (or `~/.bash_profile`
   for bash) when launching Protégé from the Dock/Finder.
-- **Edits don't apply** — check the chat toolbar's tool preset picker (e.g. switch from `read-only`
-  or `qc-only` to `authoring` or `full`), MCP **read-only** mode, and any pending
+- **Edits don't apply** — check MCP **read-only** mode and any pending
   **confirm-each-write** dialog (Settings ▸ MCP), plus the **Confirm each edit** checkbox in the panel.
 - **The chat says the server is stopped** — you stopped it explicitly (**Stop** in the **MCP Server**
   view), which blocks every automatic start, the chat's included. Press **Start** in the view to bring

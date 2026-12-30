@@ -444,7 +444,7 @@ Atomically promote `accept_mapping_ids` into the canonical SSSOM store and disca
 Simulate importing one or more external or workspace ontologies together with the active ontology in an isolated sandbox before mutating the workspace.
 
 *Read-only (no workspace mutation; all probes run on isolated copies). Capability: `ontology:read` +
-`filesystem:project:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+`filesystem:project:read`.*
 
 **Arguments**
 
@@ -493,7 +493,7 @@ Dry-run compilation of 1:1 SSSOM mappings and complex Manchester pattern-to-patt
 | `policy_path` | string | no | discovered | Optional project policy path. |
 
 *Read-only: never writes files or mutates source ontologies. Capability: `ontology:read` +
-`filesystem:project:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+`filesystem:project:read`.*
 
 **Returns**
 

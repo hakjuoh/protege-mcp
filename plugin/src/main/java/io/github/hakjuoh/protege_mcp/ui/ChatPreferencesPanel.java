@@ -80,9 +80,7 @@ public class ChatPreferencesPanel extends PreferencesPanel {
                     + " project policy's enabled providers and each provider's exact owner-bound"
                     + " HTTPS origin; it does not grant general network, server-admin,"
                     + " external-file, or unrestricted local-admin authority."
-                    + " Use the toolbar preset picker (`authoring` [default], `qc-only`, `read-only`,"
-                    + " `full`) to scope tools per turn without restarting Protégé; MCP"
-                    + " read-only, confirm-write, and Settings ▸ MCP server ceilings remain hard"
+                    + " MCP read-only and confirm-write settings (Settings ▸ MCP) remain hard"
                     + " limits.");
 
         panel.addGroup("Privacy");

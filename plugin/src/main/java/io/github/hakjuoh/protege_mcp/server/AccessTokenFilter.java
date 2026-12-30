@@ -36,6 +36,12 @@ public final class AccessTokenFilter implements Filter {
 
     /** Must match {@code McpProxyServlet.BROKER_SECRET_HEADER} (kept literal — no broker import). */
     private static final String BROKER_SECRET_HEADER = "X-Protege-Mcp-Broker";
+    private static final ThreadLocal<AuthenticatedPrincipal> CURRENT_PRINCIPAL = new ThreadLocal<>();
+
+    /** Principal authenticated for the HTTP request currently executing on this thread, or null. */
+    static AuthenticatedPrincipal currentRequestPrincipal() {
+        return CURRENT_PRINCIPAL.get();
+    }
 
     private final LocalTokenStore store;
     private final Supplier<String> brokerSecret;
@@ -100,7 +106,17 @@ public final class AccessTokenFilter implements Filter {
 
         if (principal != null) {
             httpRequest.setAttribute(AuthenticatedPrincipal.REQUEST_ATTRIBUTE, principal);
-            chain.doFilter(request, response);
+            AuthenticatedPrincipal previous = CURRENT_PRINCIPAL.get();
+            CURRENT_PRINCIPAL.set(principal);
+            try {
+                chain.doFilter(request, response);
+            } finally {
+                if (previous == null) {
+                    CURRENT_PRINCIPAL.remove();
+                } else {
+                    CURRENT_PRINCIPAL.set(previous);
+                }
+            }
             return;
         }
 

@@ -20,7 +20,7 @@ using `streamable-http` falls back to legacy SSE.
 ### Via the Cline CLI
 
 ```bash
-cline mcp add protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
+cline mcp add protege-mcp http://127.0.0.1:8123/mcp \
   --transport streamableHttp --yes
 ```
 
@@ -33,7 +33,7 @@ VS Code / IDE extension and Cline CLI):
 {
   "mcpServers": {
     "protege-mcp": {
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "type": "streamableHttp",
       "disabled": false,
       "autoApprove": []
@@ -50,7 +50,7 @@ Read the token from Protégé's **MCP Server** view and add it under `headers`:
 {
   "mcpServers": {
     "protege-mcp": {
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "type": "streamableHttp",
       "disabled": false,
       "headers": {
@@ -61,9 +61,6 @@ Read the token from Protégé's **MCP Server** view and add it under `headers`:
   }
 }
 ```
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ## Verify
 

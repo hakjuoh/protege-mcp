@@ -7,7 +7,6 @@ import org.protege.editor.core.prefs.Preferences;
 import org.protege.editor.core.prefs.PreferencesManager;
 
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 
 /**
  * Immutable snapshot of the plugin's settings, read from (and persisted to) the Protégé
@@ -41,8 +40,6 @@ public final class McpConfig {
     public static final String KEY_BROKER_LINGER_SECONDS = "brokerLingerSeconds";
     public static final String KEY_READ_ONLY = "readOnly";
     public static final String KEY_CONFIRM_WRITES = "confirmWrites";
-    /** Selectable advertised MCP tool profile ({@code full}, {@code authoring}, {@code qc-only}, {@code read-only}). */
-    public static final String KEY_TOOL_PROFILE = "toolProfile";
     /** Advertised MCP output-schema profile ({@code full}, {@code compact}, or {@code off}). */
     public static final String KEY_OUTPUT_SCHEMA_PROFILE = "outputSchemaProfile";
     /** Keep the pre-policy direct-path behavior for local-admin sessions (default true). */
@@ -75,8 +72,6 @@ public final class McpConfig {
     public static final String KEY_CHAT_REASONING_EFFORT_CLAUDE = "chatReasoningEffortClaude";
     /** Selected Codex reasoning effort; blank delegates to Codex's configured default. */
     public static final String KEY_CHAT_REASONING_EFFORT_CODEX = "chatReasoningEffortCodex";
-    /** Preferred per-turn MCP tool profile preset for the Ontology Assistant. */
-    public static final String KEY_CHAT_TOOL_PROFILE = "chatToolProfile";
 
     /** Default listen port. A configured port of {@code 0} means "pick an ephemeral port". */
     public static final int DEFAULT_PORT = 8123;
@@ -97,13 +92,11 @@ public final class McpConfig {
     private final int brokerLingerSeconds;
     private final boolean readOnly;
     private final boolean confirmWrites;
-    private final ToolProfile toolProfile;
     private final OutputSchemaProfile outputSchemaProfile;
     private final String token;
 
     private McpConfig(int port, String bindAddress, boolean autoStart, boolean sharedBroker,
             int brokerLingerSeconds, boolean readOnly, boolean confirmWrites,
-            ToolProfile toolProfile,
             OutputSchemaProfile outputSchemaProfile, String token) {
         this.port = port;
         this.bindAddress = bindAddress;
@@ -112,7 +105,6 @@ public final class McpConfig {
         this.brokerLingerSeconds = brokerLingerSeconds;
         this.readOnly = readOnly;
         this.confirmWrites = confirmWrites;
-        this.toolProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
         this.outputSchemaProfile = outputSchemaProfile == null
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
         this.token = token;
@@ -145,7 +137,6 @@ public final class McpConfig {
                 p.getInt(KEY_BROKER_LINGER_SECONDS, DEFAULT_BROKER_LINGER_SECONDS));
         boolean readOnly = p.getBoolean(KEY_READ_ONLY, false);
         boolean confirmWrites = p.getBoolean(KEY_CONFIRM_WRITES, false);
-        ToolProfile toolProfile = ToolProfile.fromConfig(p.getString(KEY_TOOL_PROFILE, ""));
         OutputSchemaProfile outputSchemaProfile = OutputSchemaProfile.fromConfig(
                 p.getString(KEY_OUTPUT_SCHEMA_PROFILE, ""));
         String token = p.getString(KEY_TOKEN, "");
@@ -154,8 +145,7 @@ public final class McpConfig {
             p.putString(KEY_TOKEN, token);
         }
         return new McpConfig(port, bindAddress, autoStart, sharedBroker, brokerLingerSeconds,
-                readOnly, confirmWrites, toolProfile,
-                outputSchemaProfile, token);
+                readOnly, confirmWrites, outputSchemaProfile, token);
     }
 
     /** Clamp a stored/typed linger into {@code 0..}{@value #MAX_BROKER_LINGER_SECONDS} seconds. */
@@ -241,54 +231,9 @@ public final class McpConfig {
         return !io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer.isLoopback(bindAddress);
     }
 
-    /** Selected MCP tool profile ceiling filtering exposed tools at server start. */
-    public ToolProfile getToolProfile() {
-        return toolProfile;
-    }
-
     /** Advertised MCP output-schema profile ({@code full}, {@code compact}, or {@code off}). */
     public OutputSchemaProfile getOutputSchemaProfile() {
         return outputSchemaProfile;
-    }
-
-    /** Clamp {@code requested} so it never exceeds {@code ceiling} under set-inclusion semantics. */
-    public static ToolProfile clampProfileToCeiling(ToolProfile requested, ToolProfile ceiling) {
-        ToolProfile effectiveCeiling = ceiling == null ? ToolProfile.FULL : ceiling;
-        ToolProfile target = requested == null ? effectiveCeiling : requested;
-        if (effectiveCeiling == ToolProfile.FULL || target == effectiveCeiling) {
-            return target;
-        }
-        java.util.Set<String> allTools = io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names();
-        java.util.Set<String> ceilingTools = io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                .allowedToolsFor(effectiveCeiling, allTools);
-        java.util.Set<String> targetTools = io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                .allowedToolsFor(target, allTools);
-        return ceilingTools.containsAll(targetTools) ? target : effectiveCeiling;
-    }
-
-    /**
-     * Recommended default workflow preset for the Ontology Assistant when no explicit preset is
-     * stored, preferring {@link ToolProfile#AUTHORING} unless the server is read-only rather than exposing
-     * the full 110-tool catalog.
-     */
-    public static ToolProfile defaultAssistantToolProfile(boolean serverReadOnly,
-            ToolProfile serverCeiling) {
-        ToolProfile preferred = !serverReadOnly
-                ? ToolProfile.AUTHORING : ToolProfile.READ_ONLY;
-        return clampProfileToCeiling(preferred, serverCeiling);
-    }
-
-    /** Append {@code ?tool_profile=<id>} to an MCP endpoint URL when {@code profile} is supplied. */
-    public static String appendToolProfileParam(String endpointUrl, ToolProfile profile) {
-        if (endpointUrl == null || endpointUrl.isBlank() || profile == null) {
-            return endpointUrl;
-        }
-        if (endpointUrl.contains("tool_profile=")) {
-            return endpointUrl;
-        }
-        return endpointUrl + (endpointUrl.contains("?") ? "&" : "?")
-                + io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator.QUERY_PARAM
-                + "=" + profile.id();
     }
 
     public String getToken() {

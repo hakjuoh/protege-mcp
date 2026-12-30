@@ -16,12 +16,9 @@ nav_order: 9
 
 ```bash
 openclaw mcp add protege-mcp \
-  --url "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
+  --url http://127.0.0.1:8123/mcp \
   --transport streamable-http
 ```
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ### Via `~/.openclaw/openclaw.json`
 
@@ -32,7 +29,7 @@ You must explicitly set `"transport": "streamable-http"` (omitting it defaults t
   "mcp": {
     "servers": {
       "protege-mcp": {
-        "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+        "url": "http://127.0.0.1:8123/mcp",
         "transport": "streamable-http"
       }
     }

@@ -5,7 +5,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,8 +14,6 @@ import org.slf4j.LoggerFactory;
 
 import io.github.hakjuoh.protege_mcp.core.auth.Capability;
 import io.github.hakjuoh.protege_mcp.core.auth.CapabilityAuthorizer;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessExecutionException;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
@@ -39,70 +36,16 @@ final class HeadlessToolRegistry {
 
     static List<SyncToolSpecification> build(HeadlessToolService service,
             Set<String> grantedCapabilities, int maxInboundBytes, int maxOutboundBytes) {
-        return build(service, grantedCapabilities, ToolProfile.FULL, maxInboundBytes,
-                maxOutboundBytes);
-    }
-
-    static List<SyncToolSpecification> build(HeadlessToolService service,
-            Set<String> grantedCapabilities, ToolProfile toolProfile,
-            int maxInboundBytes, int maxOutboundBytes) {
-        ToolProfile effectiveProfile = toolProfile == null ? ToolProfile.FULL : toolProfile;
-        return build(service, grantedCapabilities, effectiveProfile, () -> effectiveProfile,
-                maxInboundBytes, maxOutboundBytes);
-    }
-
-    static List<SyncToolSpecification> build(HeadlessToolService service,
-            Set<String> grantedCapabilities, ToolProfile ceilingProfile,
-            Supplier<ToolProfile> activeSessionProfile,
-            int maxInboundBytes, int maxOutboundBytes) {
-        ToolProfile effectiveProfile = ceilingProfile == null ? ToolProfile.FULL : ceilingProfile;
-        Supplier<ToolProfile> profileSupplier = activeSessionProfile == null
-                ? () -> effectiveProfile : activeSessionProfile;
-        Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
-        Supplier<ToolProfileNegotiator.NegotiatedProfile> negotiatedSupplier = () -> {
-            ToolProfile active = profileSupplier.get();
-            ToolProfile resolved = active == null ? effectiveProfile : active;
-            return new ToolProfileNegotiator.NegotiatedProfile(
-                    effectiveProfile,
-                    resolved,
-                    Set.of(),
-                    ToolProfileNegotiator.allowedToolsFor(resolved, catalogTools),
-                    resolved.id());
-        };
-        return buildWithNegotiatedProfile(service, grantedCapabilities, effectiveProfile,
-                negotiatedSupplier, maxInboundBytes, maxOutboundBytes);
-    }
-
-    static List<SyncToolSpecification> buildWithNegotiatedProfile(HeadlessToolService service,
-            Set<String> grantedCapabilities, ToolProfile ceilingProfile,
-            Supplier<ToolProfileNegotiator.NegotiatedProfile> activeNegotiatedProfile,
-            int maxInboundBytes, int maxOutboundBytes) {
         if (service == null || grantedCapabilities == null || grantedCapabilities.isEmpty()) {
             throw new IllegalArgumentException("headless service and capabilities are required");
         }
-        ToolProfile effectiveProfile = ceilingProfile == null ? ToolProfile.FULL : ceilingProfile;
-        Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
-        ToolProfileNegotiator.NegotiatedProfile defaultNegotiated = ToolProfileNegotiator.negotiate(
-                effectiveProfile, grantedCapabilities, catalogTools,
-                List.of(), List.of(), ToolProfileNegotiator.InitializeChannels.none());
-        Supplier<ToolProfileNegotiator.NegotiatedProfile> negotiatedSupplier =
-                activeNegotiatedProfile == null ? () -> defaultNegotiated : activeNegotiatedProfile;
-
         Set<String> capabilityTokens = new LinkedHashSet<>();
         for (String token : grantedCapabilities) {
-            if (ToolProfileNegotiator.parseProfileScopeToken(token).isEmpty()) {
-                capabilityTokens.add(Capability.fromValue(token).value());
-            }
-        }
-        if (capabilityTokens.isEmpty()) {
-            throw new IllegalArgumentException("at least one non-profile capability is required");
+            capabilityTokens.add(Capability.fromValue(token).value());
         }
         Set<String> granted = Set.copyOf(capabilityTokens);
         List<SyncToolSpecification> specifications = new ArrayList<>();
         for (HeadlessToolCatalog.Definition definition : HeadlessToolCatalog.definitions()) {
-            if (!effectiveProfile.allows(definition.name())) {
-                continue;
-            }
             ToolSchemaValidator.Compiled outputContract =
                     ToolSchemaValidator.compile(definition.outputSchema());
             Tool tool = Tool.builder(definition.name(), definition.inputSchema())
@@ -115,23 +58,6 @@ final class HeadlessToolRegistry {
                     .build();
             specifications.add(SyncToolSpecification.builder().tool(tool)
                     .callHandler((exchange, request) -> {
-                        ToolProfileNegotiator.NegotiatedProfile negotiated = negotiatedSupplier.get();
-                        if (negotiated == null) {
-                            return error("session_not_initialized",
-                                    "Headless stdio session must complete initialize before calling '"
-                                            + definition.name() + "'.",
-                                    false, Map.of("tool", definition.name(),
-                                            "effects_prevented", true));
-                        }
-                        if (!negotiated.allows(definition.name())) {
-                            return error("tool_profile_denied",
-                                    "Tool '" + definition.name()
-                                            + "' is excluded by active tool profile '"
-                                            + negotiated.effectiveId() + "'.",
-                                    false, Map.of("tool", definition.name(),
-                                            "tool_profile", negotiated.effectiveId(),
-                                            "effects_prevented", true));
-                        }
                         List<String> missing = CapabilityAuthorizer.missing(
                                 granted, definition.requiredCapabilities());
                         if (!missing.isEmpty()) {
@@ -152,11 +78,9 @@ final class HeadlessToolRegistry {
                                     false);
                         }
                         try {
-                            ToolProfile currentProfile = resolveToolProfileForService(
-                                    negotiated, effectiveProfile);
                             Map<String, Object> result = service.execute(definition.name(),
                                     request == null ? Map.of() : request.arguments(), granted,
-                                    currentProfile, maxInboundBytes, maxOutboundBytes);
+                                    maxInboundBytes, maxOutboundBytes);
                             validateResultContract(definition.name(), outputContract, result,
                                     definition.requiredCapabilities().stream().anyMatch(capability ->
                                             capability.equals(Capability.ONTOLOGY_CURATE.value())
@@ -170,18 +94,6 @@ final class HeadlessToolRegistry {
                     }).build());
         }
         return List.copyOf(specifications);
-    }
-
-    private static ToolProfile resolveToolProfileForService(
-            ToolProfileNegotiator.NegotiatedProfile negotiated, ToolProfile fallback) {
-        if (negotiated.requestedProfile() != null) {
-            return negotiated.requestedProfile();
-        }
-        try {
-            return ToolProfile.parse(negotiated.effectiveId());
-        } catch (IllegalArgumentException combined) {
-            return fallback;
-        }
     }
 
     static void validateResultContract(String name, ToolSchemaValidator.Compiled contract,

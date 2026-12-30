@@ -24,7 +24,6 @@ import org.protege.editor.core.ui.preferences.PreferencesPanel;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.server.EmbeddedHttpServer;
 import io.github.hakjuoh.protege_mcp.external.ProviderFailure;
 
@@ -54,7 +53,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
     private JCheckBox readOnlyCheck;
     private JCheckBox confirmWritesCheck;
     private JCheckBox unrestrictedNoPolicyPathsCheck;
-    private JComboBox<String> toolProfileCombo;
     private JComboBox<String> outputSchemaProfileCombo;
 
     private TerminologyRegistriesPanel terminologyRegistriesPanel;
@@ -168,15 +166,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
         unrestrictedNoPolicyPathsCheck = new JCheckBox(
                 "Allow unrestricted local-admin paths when no project policy is loaded",
                 p.getBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true));
-        toolProfileCombo = new JComboBox<>(new String[] {
-                ToolProfile.FULL.id(),
-                ToolProfile.AUTHORING.id(),
-                ToolProfile.QC_ONLY.id(),
-                ToolProfile.READ_ONLY.id()
-        });
-        toolProfileCombo.setEditable(false);
-        toolProfileCombo.setSelectedItem(
-                ToolProfile.fromConfig(p.getString(McpConfig.KEY_TOOL_PROFILE, "")).id());
         outputSchemaProfileCombo = new JComboBox<>(new String[] {
                 OutputSchemaProfile.FULL.id(),
                 OutputSchemaProfile.COMPACT.id(),
@@ -228,7 +217,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
         panel.addGroupComponent(readOnlyCheck);
         panel.addGroupComponent(confirmWritesCheck);
         panel.addGroupComponent(unrestrictedNoPolicyPathsCheck);
-        panel.addGroupComponent(PreferencesRows.labelled("Tool profile:", toolProfileCombo));
         panel.addGroupComponent(PreferencesRows.labelled(
                 "Output schema profile:", outputSchemaProfileCombo));
         panel.addHelpText(
@@ -240,10 +228,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
                         + "binds always require the static bearer token. "
                         + "Disable the compatibility switch to require a project policy before any "
                         + "caller-selected local path or document URL. "
-                        + "Tool profile (full [default], authoring, qc-only, read-only) sets the "
-                        + "server-wide ceiling on the next server start; individual sessions may "
-                        + "narrow within that ceiling via ?tool_profile=, X-Protege-Tool-Profile, "
-                        + "or MCP initialize metadata without restarting. "
                         + "Output schema profile (full [default], compact, off) controls how much "
                         + "outputSchema metadata is advertised in tools/list on the next server "
                         + "start (compact caps per-tool outputSchema at 4 KiB and off omits it to "
@@ -328,8 +312,6 @@ public class McpPreferencesPanel extends PreferencesPanel {
         p.putBoolean(McpConfig.KEY_CONFIRM_WRITES, confirmWritesCheck.isSelected());
         p.putBoolean(McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS,
                 unrestrictedNoPolicyPathsCheck.isSelected());
-        String selectedProfile = String.valueOf(toolProfileCombo.getSelectedItem());
-        p.putString(McpConfig.KEY_TOOL_PROFILE, ToolProfile.parse(selectedProfile).id());
         String selectedOutputProfile = String.valueOf(outputSchemaProfileCombo.getSelectedItem());
         p.putString(McpConfig.KEY_OUTPUT_SCHEMA_PROFILE,
                 OutputSchemaProfile.parse(selectedOutputProfile).id());

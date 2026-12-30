@@ -27,12 +27,7 @@ with no token required on loopback.
 ### Loopback (default)
 
 ```bash
-# Task-focused authoring preset (recommended for ontology editing, lower schema token overhead)
-claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
-
-# Or QC-only / read-only / full presets without restarting Protégé:
-# claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=qc-only"
-# claude mcp add --transport http protege-mcp http://127.0.0.1:8123/mcp
+claude mcp add --transport http protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 Pass `-s user` to register the server across all projects, or `-s project` to write a shared
@@ -43,7 +38,7 @@ Pass `-s user` to register the server across all projects, or `-s project` to wr
 If you bound a non-loopback address, read the token from Protégé's **MCP Server** view and pass it via `--header`:
 
 ```bash
-claude mcp add --transport http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
+claude mcp add --transport http protege-mcp http://127.0.0.1:8123/mcp \
   --header "Authorization: Bearer <TOKEN>"
 ```
 
@@ -82,7 +77,7 @@ Omit `--header` on a single-user local desktop:
       "args": [
         "-y",
         "mcp-remote",
-        "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+        "http://127.0.0.1:8123/mcp"
       ]
     }
   }
@@ -105,7 +100,7 @@ the token out of `args`):
       "args": [
         "-y",
         "mcp-remote",
-        "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+        "http://127.0.0.1:8123/mcp",
         "--header",
         "Authorization:Bearer ${PROTEGE_MCP_TOKEN}"
       ],

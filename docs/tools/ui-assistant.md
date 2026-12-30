@@ -24,7 +24,7 @@ available exclusively inside Ontology Assistant sessions.
 
 Read the current Protégé Desktop UI workspace and panel context, including active/open tabs, visible panels (`showing`, `view_mode` Asserted/Inferred, `pinned`, `synchronizing`), current entity/axiom/object selections, per-entity-type last selections, recent selection history, breadcrumb trail, active entity renderer, hidden annotation IRIs, and workspace/reasoner summary.
 
-*Read-only (no ontology or GUI mutation; exposed to both Ontology Assistant and external MCP clients when connected to Protégé Desktop). Capability: `ontology:read`. Profiles: `read-only`, `authoring`, `full` (not `qc-only`).*
+*Read-only (no ontology or GUI mutation; exposed to both Ontology Assistant and external MCP clients when connected to Protégé Desktop). Capability: `ontology:read`.*
 
 **Arguments**
 
@@ -83,7 +83,7 @@ Present a structured multi-option question to the user in the Ontology Assistant
 
 Discover Protégé plugins and OSGi bundles installed in the running framework together with probe status for every registered external plugin bridge (such as the SWRLTab bridge).
 
-*Read-only. Capability: `ontology:read`. Profiles: `qc-only`, `read-only`, `authoring`, `full`.*
+*Read-only. Capability: `ontology:read`.*
 
 **Arguments**
 

@@ -30,7 +30,7 @@ On a single-user local desktop, add the server without a bearer token header —
 `agy mcp add` (flags must appear **before** the server name):
 
 ```bash
-agy mcp add --type http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+agy mcp add --type http protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 or directly in `~/.gemini/config/mcp_config.json`:
@@ -40,14 +40,11 @@ or directly in `~/.gemini/config/mcp_config.json`:
   "mcpServers": {
     "protege-mcp": {
       "disabled": false,
-      "serverUrl": "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+      "serverUrl": "http://127.0.0.1:8123/mcp"
     }
   }
 }
 ```
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ### With bearer token (non-loopback bind)
 
@@ -57,7 +54,7 @@ from Protégé's **MCP Server** view:
 ```bash
 agy mcp add --type http \
   --header "Authorization: Bearer <TOKEN>" \
-  protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+  protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 ### Verify
@@ -81,7 +78,7 @@ project).
 
 ```bash
 # User-wide (-s user) or project-local (-s project, default)
-gemini mcp add -s user -t http protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+gemini mcp add -s user -t http protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 ### With bearer token (non-loopback bind)
@@ -89,7 +86,7 @@ gemini mcp add -s user -t http protege-mcp "http://127.0.0.1:8123/mcp?tool_profi
 ```bash
 gemini mcp add -s user -t http \
   -H "Authorization: Bearer <TOKEN>" \
-  protege-mcp "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+  protege-mcp http://127.0.0.1:8123/mcp
 ```
 
 This writes the following entry to `~/.gemini/settings.json`:
@@ -98,7 +95,7 @@ This writes the following entry to `~/.gemini/settings.json`:
 {
   "mcpServers": {
     "protege-mcp": {
-      "url": "http://127.0.0.1:8123/mcp?tool_profile=authoring",
+      "url": "http://127.0.0.1:8123/mcp",
       "type": "http",
       "headers": {
         "Authorization": "Bearer <TOKEN>"

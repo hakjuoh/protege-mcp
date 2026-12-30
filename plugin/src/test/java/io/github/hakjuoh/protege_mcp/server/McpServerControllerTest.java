@@ -678,24 +678,6 @@ class McpServerControllerTest {
     }
 
     @Test
-    void configuredToolProfileIsTheRunningServersCeilingNotTheLivePreference() {
-        McpServerController c = newController();
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile live = McpConfig.load().getToolProfile();
-        assertEquals(live, c.getConfiguredToolProfile(), "stopped: the live preference");
-
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile other = live
-                == io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.READ_ONLY
-                ? io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.FULL
-                : io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.READ_ONLY;
-        c.recordEnforcedToolProfile(other);
-        assertEquals(other, c.getConfiguredToolProfile(),
-                "running: the ceiling the server was started with, even if the preference differs");
-
-        c.stop();
-        assertEquals(live, c.getConfiguredToolProfile(), "after stop: back to the live preference");
-    }
-
-    @Test
     void disposedControllerRefusesStartAndReportsStandaloneStateSynchronouslyOnStop() throws Exception {
         McpServerController disposed = newController();
         assertFalse(disposed.isDisposed());

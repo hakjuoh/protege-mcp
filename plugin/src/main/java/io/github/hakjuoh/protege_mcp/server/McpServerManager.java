@@ -9,7 +9,6 @@ import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
 import io.github.hakjuoh.protege_mcp.contracts.OutputSchemaProfile;
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.prompts.PromptCatalog;
 import io.github.hakjuoh.protege_mcp.resources.GuideResourceCatalog;
 
@@ -68,16 +67,10 @@ public final class McpServerManager {
 
     /** Build the transport + sync server and register all tool specifications. */
     public void build(List<SyncToolSpecification> tools) {
-        build(tools, null);
+        build(tools, OutputSchemaProfile.FULL);
     }
 
     public void build(List<SyncToolSpecification> tools,
-            SessionToolProfileRegistry sessionProfiles) {
-        build(tools, sessionProfiles, OutputSchemaProfile.FULL);
-    }
-
-    public void build(List<SyncToolSpecification> tools,
-            SessionToolProfileRegistry sessionProfiles,
             OutputSchemaProfile outputSchemaProfile) {
         // Construct the JSON mapper AND the JSON-schema validator explicitly. The SDK otherwise
         // resolves both via java.util.ServiceLoader (McpJsonDefaults), which fails under Protégé's
@@ -102,21 +95,11 @@ public final class McpServerManager {
 
         OutputSchemaProfile effectiveOutputProfile = outputSchemaProfile == null
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
-        SessionToolProfileRegistry effectiveRegistry = sessionProfiles;
-        if (effectiveRegistry == null && effectiveOutputProfile != OutputSchemaProfile.FULL) {
-            java.util.Set<String> toolNames = tools.stream()
-                    .map(s -> s.tool().name())
-                    .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
-            effectiveRegistry = new SessionToolProfileRegistry(ToolProfile.FULL, toolNames);
-        }
         List<io.modelcontextprotocol.spec.McpSchema.Tool> registeredTools = tools.stream()
                 .map(SyncToolSpecification::tool)
                 .toList();
         io.modelcontextprotocol.spec.McpStreamableServerTransportProvider serverTransport =
-                effectiveRegistry == null ? this.transport
-                        : new ProfileFilteringTransportProvider(
-                                this.transport, effectiveRegistry,
-                                effectiveOutputProfile, registeredTools);
+                new CatalogTransportProvider(this.transport, effectiveOutputProfile, registeredTools);
         this.server = McpServer.sync(serverTransport)
                 .serverInfo(SERVER_NAME, SERVER_VERSION)
                 .capabilities(ServerCapabilities.builder()

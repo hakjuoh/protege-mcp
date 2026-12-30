@@ -28,7 +28,6 @@ import org.semanticweb.HermiT.ReasonerFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
@@ -98,7 +97,7 @@ class HeadlessParityStdioTest {
             Thread server = new Thread(() -> {
                 try {
                     exit.set(HeadlessStdioServer.serve(serverInput, serverOutput, service,
-                            HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL));
+                            HeadlessToolService.DEFAULT_CAPABILITIES));
                 } catch (Throwable t) {
                     failure.set(t);
                 }

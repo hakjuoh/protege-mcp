@@ -26,10 +26,7 @@ connects natively over Streamable HTTP.
 ### Loopback (default)
 
 ```bash
-# Task-focused authoring preset (recommended for lower tool-schema overhead)
-codex mcp add protege-mcp --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
-
-# Use ?tool_profile=qc-only or ?tool_profile=read-only (or omit for full) without restarting Protégé.
+codex mcp add protege-mcp --url http://127.0.0.1:8123/mcp
 ```
 
 ### With bearer token (non-loopback bind)
@@ -40,7 +37,7 @@ the server referencing that variable:
 ```bash
 export PROTEGE_MCP_TOKEN="<TOKEN>"
 codex mcp add protege-mcp \
-  --url "http://127.0.0.1:8123/mcp?tool_profile=authoring" \
+  --url http://127.0.0.1:8123/mcp \
   --bearer-token-env-var PROTEGE_MCP_TOKEN
 ```
 
@@ -58,14 +55,14 @@ edit `~/.codex/config.toml` directly) and add:
 
 ```toml
 [mcp_servers.protege-mcp]
-url = "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+url = "http://127.0.0.1:8123/mcp"
 ```
 
 ### With bearer token (non-loopback bind)
 
 ```toml
 [mcp_servers.protege-mcp]
-url = "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+url = "http://127.0.0.1:8123/mcp"
 bearer_token_env_var = "PROTEGE_MCP_TOKEN"
 ```
 

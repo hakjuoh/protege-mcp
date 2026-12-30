@@ -26,7 +26,6 @@ import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 import io.github.hakjuoh.protege_mcp.core.prompts.PromptDefinitions;
@@ -49,7 +48,7 @@ class HeadlessPromptsAndResourcesTest {
         Thread server = new Thread(() -> {
             try {
                 exit.set(HeadlessStdioServer.serve(serverInput, serverOutput, service,
-                        HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.FULL));
+                        HeadlessToolService.DEFAULT_CAPABILITIES));
             } catch (Throwable error) {
                 failure.set(error);
             } finally {

@@ -18,7 +18,6 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.semanticweb.HermiT.ReasonerFactory;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.workspace.FilesystemProjectWorkspace;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
@@ -414,7 +413,7 @@ class HeadlessParityToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void toolProfilesFilterParityExecutionAndCapabilitiesSurface(@TempDir Path temp)
+    void offlineRemoteImportAndSemanticDiffParityWorkEndToEnd(@TempDir Path temp)
             throws Exception {
         withHome(temp.resolve("home"), () -> {
             Path project = createSampleProject(temp.resolve("project"));
@@ -422,18 +421,12 @@ class HeadlessParityToolsTest {
                     project.resolve("project.yaml"), new ReasonerFactory(), Clock.systemUTC());
 
             Map<String, Object> cap = service.execute(HeadlessToolCatalog.SURFACE_TOOL, Map.of(),
-                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.READ_ONLY, 4096, 65536);
+                    HeadlessToolService.DEFAULT_CAPABILITIES, 4096, 65536);
             List<Map<String, Object>> supported = (List<Map<String, Object>>) cap.get("supported_tools");
             List<String> names = supported.stream().map(m -> String.valueOf(m.get("name"))).toList();
             assertTrue(names.contains("summarize_ontology"));
-            assertFalse(names.contains("preview_change_set"));
-            assertFalse(names.contains("load_ontology"));
-
-            HeadlessExecutionException denied = assertThrows(HeadlessExecutionException.class,
-                    () -> service.execute("preview_change_set", Map.of("operations", List.of()),
-                            HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.READ_ONLY,
-                            4096, 65536));
-            assertEquals("unknown_tool", denied.code());
+            assertTrue(names.contains("preview_change_set"));
+            assertTrue(names.contains("load_ontology"));
 
             // 13. Offline remote-import edge cases: missing_imports=error returns catalog_stub,
             // missing_imports=silent still reports network_denied details, and gates=[cqs] fails closed.
@@ -474,7 +467,7 @@ class HeadlessParityToolsTest {
                             "gates", List.of("cqs"))));
             assertEquals("invalid_request", cqsGateErr.code());
 
-            // 14. semantic_diff parity in inferred/both/asserted + qc-only access + offline fail-closed
+            // 14. semantic_diff parity in inferred/both/asserted + offline fail-closed
             Files.writeString(project.resolve("right.ttl"), """
                     @prefix : <https://example.org/ontology#> .
                     @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -508,7 +501,7 @@ class HeadlessParityToolsTest {
                     "right_document", "right.ttl",
                     "mode", "both",
                     "policy_path", "project.yaml"),
-                    HeadlessToolService.DEFAULT_CAPABILITIES, ToolProfile.QC_ONLY,
+                    HeadlessToolService.DEFAULT_CAPABILITIES,
                     65_536, 1_048_576);
             assertEquals("both", semDiff.get("mode"));
             assertNotNull(semDiff.get("inferred"));
@@ -533,7 +526,7 @@ class HeadlessParityToolsTest {
     private static Map<String, Object> exec(HeadlessToolService service, String tool,
             Map<String, Object> args) throws Exception {
         return service.execute(tool, args, HeadlessToolService.DEFAULT_CAPABILITIES,
-                ToolProfile.FULL, 65_536, 1_048_576);
+                65_536, 1_048_576);
     }
 
     private static Path createSampleProject(Path root) throws Exception {

@@ -42,7 +42,6 @@ public class McpServerView extends AbstractOWLViewComponent {
     private JLabel readOnlyLabel;
     private JButton startButton;
     private JButton stopButton;
-    private javax.swing.JComboBox<String> connectPresetCombo;
 
     private Timer refreshTimer;
 
@@ -95,25 +94,11 @@ public class McpServerView extends AbstractOWLViewComponent {
                 refresh();
             }
         });
-        connectPresetCombo = new javax.swing.JComboBox<>(new String[] {
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.FULL.id(),
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.AUTHORING.id(),
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.QC_ONLY.id(),
-                io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.READ_ONLY.id()
-        });
-        connectPresetCombo.setEditable(false);
-        connectPresetCombo.setSelectedItem(
-                io.github.hakjuoh.protege_mcp.config.McpConfig.load().getToolProfile().id());
-        connectPresetCombo.setToolTipText(
-                "Preset appended to copied URL / connect command (?tool_profile=<preset> for non-full)");
-        copyUrl.addActionListener(e -> copy(ServerViewText.endpointUrlWithProfile(
-                urlField.getText(), selectedConnectPreset())));
+        copyUrl.addActionListener(e -> copy(urlField.getText()));
         copyCmd.addActionListener(e -> copy(connectCommand()));
         buttons.add(startButton);
         buttons.add(stopButton);
         buttons.add(regenerate);
-        buttons.add(new JLabel("Preset:"));
-        buttons.add(connectPresetCombo);
         buttons.add(copyUrl);
         buttons.add(copyCmd);
 
@@ -265,16 +250,8 @@ public class McpServerView extends AbstractOWLViewComponent {
         boolean requireToken = c.isBearerTokenEffectivelyRequired();
         return ServerViewText.connectCommand(
                 clientFacingUrl(c, io.github.hakjuoh.protege_mcp.broker.BrokerLink.get().brokerMcpUrl()),
-                selectedConnectPreset(),
                 requireToken,
                 requireToken ? c.getToken() : null);
-    }
-
-    private io.github.hakjuoh.protege_mcp.core.auth.ToolProfile selectedConnectPreset() {
-        Object selected = connectPresetCombo == null ? null : connectPresetCombo.getSelectedItem();
-        return selected == null
-                ? io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.FULL
-                : io.github.hakjuoh.protege_mcp.core.auth.ToolProfile.fromConfig(selected.toString());
     }
 
     /** What external clients should connect to: the shared broker when attached, else this window. */

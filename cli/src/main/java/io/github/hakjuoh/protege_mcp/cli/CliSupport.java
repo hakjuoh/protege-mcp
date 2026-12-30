@@ -111,11 +111,11 @@ final class CliSupport {
                 "  protege-mcp-cli template compile --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--output FILE] [--limit N] [--dry-run] [--no-network]",
                 "  protege-mcp-cli template apply --source FILE --project FILE [--format auto|robot|ottr] [--library FILE] [--gates LIST] [--strict] [--timeout-ms MS] [--output FILE] [--ontology-format FMT] [--backup] [--dry-run] [--no-network]",
                 "  protege-mcp-cli template export --source FILE --format ottr|robot --project FILE [--from-format auto] [--library FILE] [--root-class IRI] [--entities LIST] [--include-imports] [--verify] [--split-instances] [--delimiter tsv|csv] [--ottr-library-mode MODE] [--output FILE] [--instances-output FILE] [--overwrite] [--no-network]",
-                "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE] [--output-schema full|compact|off]",
+                "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--output-schema full|compact|off]",
                 "      LEFT/RIGHT is an ontology document or a release manifest.json (resolved to its",
                 "      primary ontology artifact after sha256 + containment verification).",
                 "      stdio is always offline and project-confined; CAP values are exact public",
-                "      capabilities, and PROFILE is full (default), authoring, qc-only, or read-only.",
+                "      capabilities.",
                 "",
                 "Exit codes: 0 passed; 1 validation/gate failed; 2 configuration/usage error; "
                         + "3 execution/infrastructure error.");
@@ -125,7 +125,7 @@ final class CliSupport {
         return switch (command) {
             case "serve" -> String.join("\n",
                     "Usage:",
-                    "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE] [--output-schema full|compact|off]",
+                    "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--output-schema full|compact|off]",
                     "",
                     "Options:",
                     "  --transport stdio           Required transport (always offline and project-confined).",
@@ -133,7 +133,6 @@ final class CliSupport {
                     "  --capabilities CAP,...      Comma-separated public capability scopes:",
                     "                              " + String.join(", ",
                             io.github.hakjuoh.protege_mcp.core.auth.Capability.valuesSet()),
-                    "  --tool-profile PROFILE      full (default), authoring, qc-only, or read-only.",
                     "  --output-schema MODE        full (default), compact, or off.");
             default -> usage();
         };

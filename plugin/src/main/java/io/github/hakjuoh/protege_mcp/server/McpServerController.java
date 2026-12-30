@@ -42,8 +42,6 @@ public final class McpServerController implements ManagedServer {
     private final String assistantWindowId = UUID.randomUUID().toString();
 
     private volatile boolean running;
-    /** The ceiling the RUNNING server enforces (fixed at start); null while stopped. */
-    private volatile io.github.hakjuoh.protege_mcp.core.auth.ToolProfile enforcedToolProfile;
     private volatile int boundPort;
     private volatile int configuredPort;
     /** Last startup error if start() failed. */
@@ -147,16 +145,10 @@ public final class McpServerController implements ManagedServer {
                 context.registerInteractivePromptGateway(gateway);
             }
             this.toolContext = context;
-            io.github.hakjuoh.protege_mcp.core.auth.ToolProfile ceiling = config.getToolProfile();
-            recordEnforcedToolProfile(ceiling);
-            SessionToolProfileRegistry sessionProfiles = new SessionToolProfileRegistry(
-                    ceiling,
-                    io.github.hakjuoh.protege_mcp.core.auth.ToolCapabilityCatalog.names());
-            List<SyncToolSpecification> tools = ToolCatalog.buildAll(
-                    context, ceiling, sessionProfiles);
+            List<SyncToolSpecification> tools = ToolCatalog.buildAll(context);
 
             serverManager = new McpServerManager();
-            serverManager.build(tools, sessionProfiles, config.getOutputSchemaProfile());
+            serverManager.build(tools, config.getOutputSchemaProfile());
 
             this.tokenStore = new LocalTokenStore(this::getToken);
             final boolean nonLoopbackBind = !EmbeddedHttpServer.isLoopback(bindAddress);
@@ -169,7 +161,6 @@ public final class McpServerController implements ManagedServer {
             httpServer.addFilter(new HostAndOriginFilter(bindAddress), "/mcp/*");
             httpServer.addFilter(new AccessTokenFilter(tokenStore, this::getBrokerSecret,
                     () -> nonLoopbackBind), "/mcp/*");
-            httpServer.addFilter(new SessionToolProfileFilter(sessionProfiles), "/mcp/*");
             httpServer.addFilter(new SseHeaderFlushFilter(), "/mcp/*");
             httpServer.addServlet(serverManager.getTransportServlet(), "/mcp/*", true);
             if (disposed) {
@@ -205,7 +196,6 @@ public final class McpServerController implements ManagedServer {
     public synchronized void stop() {
         safeStopInternals();
         running = false;
-        enforcedToolProfile = null;
         boundPort = 0;
         brokerManaged = false;
         brokerSecret = null;
@@ -359,14 +349,6 @@ public final class McpServerController implements ManagedServer {
      */
     public AssistantCredential issueAssistantCredential(String provider, String chatIdentity,
             boolean allowWrites, boolean allowExternalTerms) {
-        return issueAssistantCredential(provider, chatIdentity, allowWrites, allowExternalTerms,
-                null);
-    }
-
-    /** Mint one non-persisted, non-refreshable credential bounded to an optional session tool profile. */
-    public AssistantCredential issueAssistantCredential(String provider, String chatIdentity,
-            boolean allowWrites, boolean allowExternalTerms,
-            io.github.hakjuoh.protege_mcp.core.auth.ToolProfile profile) {
         LocalTokenStore store = tokenStore;
         if (!running || store == null) {
             throw new IllegalStateException("MCP server is not running");
@@ -380,10 +362,6 @@ public final class McpServerController implements ManagedServer {
         String clientId = assistantClientId(chatIdentity);
         Set<String> capabilities = new LinkedHashSet<>(assistantCapabilities(
                 allowWrites && !isReadOnly(), allowExternalTerms));
-        if (profile != null) {
-            capabilities.add(io.github.hakjuoh.protege_mcp.core.auth.ToolProfileNegotiator
-                    .PROFILE_SCOPE_PREFIX + profile.id());
-        }
         AuthenticatedPrincipal principal = new AuthenticatedPrincipal(1, "assistant:" + provider,
                 clientId, "Ontology Assistant (" + provider + ")",
                 Collections.unmodifiableSet(capabilities),
@@ -470,21 +448,6 @@ public final class McpServerController implements ManagedServer {
     public boolean isUnrestrictedNoPolicyPathsAllowed() {
         return McpConfig.prefs().getBoolean(
                 McpConfig.KEY_ALLOW_UNRESTRICTED_NO_POLICY_PATHS, true);
-    }
-
-    /**
-     * The tool-profile ceiling Assistant/preset profiles must be clamped against: the one the running
-     * server enforces (fixed at start, so widening the preference needs a restart), else the live
-     * preference when no server is running yet. Clamping against the live preference made every
-     * Assistant turn request a profile the running server refused with tool_profile_exceeds_ceiling.
-     */
-    public io.github.hakjuoh.protege_mcp.core.auth.ToolProfile getConfiguredToolProfile() {
-        io.github.hakjuoh.protege_mcp.core.auth.ToolProfile enforced = enforcedToolProfile;
-        return enforced != null ? enforced : McpConfig.load().getToolProfile();
-    }
-
-    void recordEnforcedToolProfile(io.github.hakjuoh.protege_mcp.core.auth.ToolProfile ceiling) {
-        this.enforcedToolProfile = ceiling;
     }
 
     /** Record an actionable startup failure when startup fails outside {@code startInternal}. */

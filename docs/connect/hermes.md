@@ -16,21 +16,18 @@ MCP servers.
 
 ```bash
 hermes mcp add protege-mcp \
-  --url "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+  --url http://127.0.0.1:8123/mcp
 ```
 
 When prompted *"Does this server require authentication? [Y/n]"*, enter **`n`** on a loopback bind,
 then confirm enabling the discovered tools.
-
-Append `?tool_profile=qc-only` or `?tool_profile=read-only` (or omit the query parameter for `full`)
-to switch presets without restarting Protégé.
 
 ### Via `~/.hermes/config.yaml`
 
 ```yaml
 mcp_servers:
   protege-mcp:
-    url: "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+    url: "http://127.0.0.1:8123/mcp"
 ```
 
 After editing `~/.hermes/config.yaml`, run `/reload mcp` inside an active Hermes session.
@@ -43,7 +40,7 @@ If you bound a non-loopback address, export
 ```yaml
 mcp_servers:
   protege-mcp:
-    url: "http://127.0.0.1:8123/mcp?tool_profile=authoring"
+    url: "http://127.0.0.1:8123/mcp"
     headers:
       Authorization: "Bearer ${PROTEGE_MCP_TOKEN}"
 ```

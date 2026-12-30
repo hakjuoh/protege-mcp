@@ -31,7 +31,6 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.reasoner.InferenceType;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessExecutionException;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
 
@@ -236,7 +235,7 @@ class MenuParityEnumsAndHeadlessTest {
             throws Exception {
         return service.execute(
                 tool, args, HeadlessToolService.DEFAULT_CAPABILITIES,
-                ToolProfile.FULL, 4096, 65536);
+                4096, 65536);
     }
 
     @Test

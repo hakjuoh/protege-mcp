@@ -8,8 +8,6 @@ import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.hakjuoh.protege_mcp.core.auth.ToolProfile;
-
 /**
  * Headless unit tests for the pure text/format helpers in {@link ServerViewText}. This test lives in
  * the same package to reach the package-private class and its static members.
@@ -250,19 +248,15 @@ class ServerViewTextTest {
     }
 
     @Test
-    void presetHelpersAppendNonFullQueryParamAndQuoteIpv6Commands() {
-        assertEquals("http://127.0.0.1:8123/mcp",
-                ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.FULL));
-        assertEquals("http://127.0.0.1:8123/mcp?tool_profile=qc-only",
-                ServerViewText.endpointUrlWithProfile("http://127.0.0.1:8123/mcp", ToolProfile.QC_ONLY));
-        // '?' is a zsh glob character: an unquoted URL aborts with "no matches found".
-        assertEquals("claude mcp add --transport http protege \"http://127.0.0.1:8123/mcp?tool_profile=authoring\"",
-                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", ToolProfile.AUTHORING));
-        // The default (full) preset has no query string and stays unquoted.
+    void connectCommandAppendsBearerHeaderWhenRequired() {
         assertEquals("claude mcp add --transport http protege http://127.0.0.1:8123/mcp",
-                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", ToolProfile.FULL));
-        assertEquals("claude mcp add --transport http protege \"http://[::1]:8123/mcp?tool_profile=read-only\"",
-                ServerViewText.connectCommand("http://[::1]:8123/mcp", ToolProfile.READ_ONLY));
+                ServerViewText.connectCommand("http://127.0.0.1:8123/mcp", false, "secret"));
+        assertEquals(
+                "claude mcp add --transport http protege http://0.0.0.0:8123/mcp --header \"Authorization: Bearer secret\"",
+                ServerViewText.connectCommand("http://0.0.0.0:8123/mcp", true, "secret"));
+        assertEquals(
+                "claude mcp add --transport http protege \"http://[::1]:8123/mcp\" --header \"Authorization: Bearer secret\"",
+                ServerViewText.connectCommand("http://[::1]:8123/mcp", true, "secret"));
     }
 
     @Test
