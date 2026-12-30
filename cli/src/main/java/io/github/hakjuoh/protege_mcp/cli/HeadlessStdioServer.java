@@ -1,9 +1,13 @@
 package io.github.hakjuoh.protege_mcp.cli;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.SequenceInputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
@@ -28,15 +33,23 @@ import io.github.hakjuoh.protege_mcp.core.guides.GuideResources;
 import io.github.hakjuoh.protege_mcp.core.guides.ServerInstructions;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolCatalog;
 import io.github.hakjuoh.protege_mcp.core.headless.HeadlessToolService;
+import io.github.hakjuoh.protege_mcp.core.mcp.McpProtocolRouting;
+import io.github.hakjuoh.protege_mcp.core.mcp.StatelessMcpServerFactory;
 import io.github.hakjuoh.protege_mcp.core.prompts.PromptDefinitions;
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
+import io.modelcontextprotocol.modern.JsonRpc;
+import io.modelcontextprotocol.modern.McpStdio;
+import io.modelcontextprotocol.modern.server.McpHeaders;
+import io.modelcontextprotocol.modern.server.McpTransportResponse;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncPromptSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -76,6 +89,9 @@ final class HeadlessStdioServer {
         return serve(input, output, service, capabilities, OutputSchemaProfile.FULL);
     }
 
+    private static final McpTransportContext STATELESS_STDIO_CONTEXT = McpTransportContext.create(
+            Map.of(McpHeaders.TRANSPORT_CONTEXT_KEY, McpHeaders.NOT_MIRRORED));
+
     static int serve(InputStream input, OutputStream output, HeadlessToolService service,
             Set<String> capabilities, OutputSchemaProfile outputSchemaProfile)
             throws IOException, InterruptedException {
@@ -89,21 +105,52 @@ final class HeadlessStdioServer {
         BoundedLineOutputStream boundedOutput = new BoundedLineOutputStream(
                 output, MAX_OUTBOUND_MESSAGE_BYTES, boundedInput::abort);
         JsonSchemaValidator schemaValidator = new DefaultJsonSchemaValidator(objectMapper);
-        StdioServerTransportProvider rawTransport = new StdioServerTransportProvider(
-                jsonMapper, boundedInput, boundedOutput);
         OutputSchemaProfile effectiveOutputProfile = outputSchemaProfile == null
                 ? OutputSchemaProfile.FULL : outputSchemaProfile;
-        Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
-        var specs = HeadlessToolRegistry.build(service, capabilities,
+        List<SyncToolSpecification> specs = HeadlessToolRegistry.build(service, capabilities,
                 MAX_INBOUND_MESSAGE_BYTES, MAX_OUTBOUND_MESSAGE_BYTES);
+        List<SyncPromptSpecification> promptSpecs = buildHeadlessPrompts();
+        List<SyncResourceSpecification> resourceSpecs = buildHeadlessResources();
+
+        // Peek the first framed JSON-RPC message to detect whether the client starts with a
+        // legacy initialize handshake (2025-11-25 and earlier) or a stateless 2026-07-28 probe
+        // (such as server/discover or any request carrying _meta protocolVersion).
+        byte[] firstLine = boundedInput.readFirstFramedLine();
+        if (firstLine == null) {
+            return 0;
+        }
+        JsonNode firstNode = objectMapper.readTree(firstLine);
+        InputStream replayInput = new SequenceInputStream(
+                new ByteArrayInputStream(firstLine), boundedInput);
+
+        if (McpProtocolRouting.isLegacyInitializeRequest(firstNode)) {
+            return serveLegacy(replayInput, boundedInput, boundedOutput, jsonMapper,
+                    schemaValidator, effectiveOutputProfile, specs, promptSpecs, resourceSpecs);
+        }
+        return serveStateless(replayInput, boundedInput, boundedOutput, jsonMapper,
+                schemaValidator, effectiveOutputProfile, specs, promptSpecs, resourceSpecs);
+    }
+
+    private static int serveLegacy(
+            InputStream replayInput,
+            BoundedLineInputStream boundedInput,
+            BoundedLineOutputStream boundedOutput,
+            McpJsonMapper jsonMapper,
+            JsonSchemaValidator schemaValidator,
+            OutputSchemaProfile effectiveOutputProfile,
+            List<SyncToolSpecification> specs,
+            List<SyncPromptSpecification> promptSpecs,
+            List<SyncResourceSpecification> resourceSpecs)
+            throws IOException, InterruptedException {
+        StdioServerTransportProvider rawTransport = new StdioServerTransportProvider(
+                jsonMapper, replayInput, boundedOutput);
+        Set<String> catalogTools = HeadlessToolCatalog.supportedNames();
         List<Tool> registeredTools = specs.stream()
-                .map(io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification::tool)
+                .map(SyncToolSpecification::tool)
                 .toList();
         List<ToolNameSuggester.Candidate> candidates = ToolNameSuggester.fromTools(registeredTools);
         McpServerTransportProvider transport = new CatalogStdioTransportProvider(
                 rawTransport, catalogTools, effectiveOutputProfile, candidates);
-        List<SyncPromptSpecification> promptSpecs = buildHeadlessPrompts();
-        List<SyncResourceSpecification> resourceSpecs = buildHeadlessResources();
         McpSyncServer server = McpServer.sync(transport)
                 .serverInfo("protege-mcp-headless", Main.VERSION)
                 .capabilities(ServerCapabilities.builder()
@@ -147,6 +194,89 @@ final class HeadlessStdioServer {
         IOException late = boundedOutput.violation();
         if (late != null) throw late;
         return 0;
+    }
+
+    private static int serveStateless(
+            InputStream replayInput,
+            BoundedLineInputStream boundedInput,
+            BoundedLineOutputStream boundedOutput,
+            McpJsonMapper jsonMapper,
+            JsonSchemaValidator schemaValidator,
+            OutputSchemaProfile effectiveOutputProfile,
+            List<SyncToolSpecification> specs,
+            List<SyncPromptSpecification> promptSpecs,
+            List<SyncResourceSpecification> resourceSpecs)
+            throws IOException {
+        io.modelcontextprotocol.modern.server.McpServer server = StatelessMcpServerFactory.build(
+                "protege-mcp-headless",
+                Main.VERSION,
+                ServerInstructions.headlessServerInstructions(),
+                jsonMapper,
+                schemaValidator,
+                effectiveOutputProfile,
+                specs,
+                null,
+                promptSpecs,
+                resourceSpecs);
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(replayInput, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                JsonRpc.JSONRPCMessage message;
+                try {
+                    message = JsonRpc.deserializeMessage(jsonMapper, line);
+                } catch (JsonRpc.InvalidMessageException invalid) {
+                    writeStatelessLine(jsonMapper, boundedOutput, JsonRpc.JSONRPCResponse.error(
+                            invalid.id(),
+                            new JsonRpc.JSONRPCResponse.JSONRPCError(
+                                    io.modelcontextprotocol.modern.McpSchema.ErrorCodes.INVALID_REQUEST,
+                                    "Invalid JSON-RPC message")));
+                    continue;
+                }
+                if (message instanceof JsonRpc.JSONRPCNotification notification) {
+                    server.handleNotification(STATELESS_STDIO_CONTEXT, notification).block();
+                    continue;
+                }
+                if (!(message instanceof JsonRpc.JSONRPCRequest request)) {
+                    continue;
+                }
+                // Run each request inline before reading the next line (or EOF) so piped batch
+                // clients never lose in-flight responses on EOF and backpressure matches legacy.
+                McpTransportResponse response = server.handleBlocking(
+                        STATELESS_STDIO_CONTEXT, request).block();
+                if (response instanceof McpTransportResponse.Result result) {
+                    writeStatelessLine(jsonMapper, boundedOutput, result.response());
+                } else if (response instanceof McpTransportResponse.Error error) {
+                    writeStatelessLine(jsonMapper, boundedOutput, error.response());
+                } else if (response instanceof McpTransportResponse.Streaming streaming) {
+                    for (JsonRpc.JSONRPCMessage streamed : streaming.messages().toIterable()) {
+                        writeStatelessLine(jsonMapper, boundedOutput, streamed);
+                    }
+                }
+            }
+        } catch (IOException readOrWriteFailure) {
+            IOException violation = boundedOutput.violation();
+            if (violation == null) violation = boundedInput.violation();
+            throw violation != null ? violation : readOrWriteFailure;
+        } finally {
+            boundedInput.abort();
+            server.closeGracefully();
+        }
+        IOException violation = boundedOutput.violation();
+        if (violation == null) violation = boundedInput.violation();
+        if (violation != null) throw violation;
+        return 0;
+    }
+
+    private static void writeStatelessLine(
+            McpJsonMapper jsonMapper,
+            BoundedLineOutputStream boundedOutput,
+            JsonRpc.JSONRPCMessage message) throws IOException {
+        boundedOutput.write(McpStdio.encodeLine(jsonMapper, message));
+        boundedOutput.flush();
     }
 
     private static List<SyncPromptSpecification> buildHeadlessPrompts() {
@@ -410,6 +540,21 @@ final class HeadlessStdioServer {
                 System.arraycopy(framed, this.offset, bytes, offset, count);
                 this.offset += count;
                 return count;
+            } catch (IOException failure) {
+                violation.compareAndSet(null, failure);
+                terminated.countDown();
+                throw failure;
+            }
+        }
+
+        byte[] readFirstFramedLine() throws IOException {
+            try {
+                if (!frameNextLine()) {
+                    return null;
+                }
+                byte[] line = framed;
+                offset = framed.length;
+                return line;
             } catch (IOException failure) {
                 violation.compareAndSet(null, failure);
                 terminated.countDown();

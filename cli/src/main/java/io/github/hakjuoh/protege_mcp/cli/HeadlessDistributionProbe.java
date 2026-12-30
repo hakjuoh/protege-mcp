@@ -105,6 +105,8 @@ public final class HeadlessDistributionProbe {
         requireClass("org.apache.commons.logging.LogFactory");
         requireClass("org.semanticweb.elk.owlapi.ElkReasonerFactory");
         requireClass("io.modelcontextprotocol.server.transport.StdioServerTransportProvider");
+        requireClass("io.modelcontextprotocol.modern.server.McpServer");
+        requireClass("io.modelcontextprotocol.modern.McpStdio");
         requireClass("io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper");
 
         verifySatisfiableAndUnsatisfiable();
@@ -283,6 +285,8 @@ public final class HeadlessDistributionProbe {
                     "org/apache/axiom/om/OMNode.class",
                     "org/semanticweb/owlapi/model/OWLOntology.class",
                     "io/modelcontextprotocol/server/transport/StdioServerTransportProvider.class",
+                    "io/modelcontextprotocol/modern/server/McpServer.class",
+                    "io/modelcontextprotocol/modern/McpStdio.class",
                     "io/modelcontextprotocol/json/jackson2/JacksonMcpJsonMapper.class",
                     "io/github/hakjuoh/protege_mcp/cli/HeadlessStdioServer.class");
             for (String entry : required) {

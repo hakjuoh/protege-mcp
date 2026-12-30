@@ -302,18 +302,16 @@
                              bound dependencies. provided-scope (Protege/OWLAPI/guava/slf4j) is not
                              embedded.
 
-                             okhttp-jvm is inlined by an explicit path filter because the full jar
-                             ships an OSGi multi-release manifest supplement
-                             (META-INF/versions/9/OSGI-INF/MANIFEST.MF). On a Multi-Release bundle,
-                             Felix on Java 9+ SUBSTITUTES that supplement's Import-Package /
-                             Require-Capability for the main manifest's, so inlining it verbatim
-                             replaces this bundle's computed imports with okhttp's own (a mandatory
-                             bare `kotlin` import that no Protégé bundle exports — the bundle then
-                             fails to resolve no matter what Import-Package below says). Everything
-                             okhttp needs at runtime lives under okhttp3/** (classes plus the
-                             public-suffix database); the excluded remainder is only build-time
-                             metadata (module-info, GraalVM/ProGuard hints, the supplement). -->
-                        <Embed-Dependency>okhttp-jvm;inline=okhttp3/**,*;scope=compile;inline=true;groupId=!com.squareup.okhttp3</Embed-Dependency>
+                             Multi-release dependency jars (notably okhttp-jvm and reactor-core 3.9+)
+                             ship OSGi multi-release manifest supplements under
+                             META-INF/versions/*/OSGI-INF/MANIFEST.MF. On a Multi-Release bundle,
+                             Felix on Java 9+ SUBSTITUTES a matching supplement's Import-Package /
+                             Require-Capability for the main manifest's (breaking resolution or
+                             bumping osgi.ee to JavaSE 21). Exclude those supplements across all
+                             inlined dependencies while retaining the actual versioned class overlays
+                             under META-INF/versions/*/..., and keep okhttp-jvm's explicit okhttp3/**
+                             filter to also drop its build-time metadata. -->
+                        <Embed-Dependency>okhttp-jvm;inline=okhttp3/**,reactor-core;inline=reactor/**|META-INF/versions/*/reactor/**|META-INF/services/**,*;scope=compile;inline=true;groupId=!com.squareup.okhttp3;artifactId=!reactor-core</Embed-Dependency>
                         <Embed-Transitive>true</Embed-Transitive>
 
                         <!-- Honour jackson/reactor/snakeyaml META-INF/versions/* overlays. -->
@@ -352,6 +350,7 @@
                             !reactor.*,
                             !org.reactivestreams.*,
                             !io.modelcontextprotocol.*,
+                            !org.jspecify.*,
                             !com.networknt.*,
                             !com.ethlo.time.*,
                             !org.yaml.snakeyaml.*,

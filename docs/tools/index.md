@@ -12,7 +12,8 @@ All tools exposed by the Protégé MCP server, ordered by everyday ontology-engi
 category page documents every tool with its **arguments** and **returns**.
 {: .fs-6 .fw-300 }
 
-Every tool follows the MCP 2025-11-25 contract: standard boolean `ToolAnnotations` classify read-only,
+Every tool follows the MCP 2026-07-28 contract (with backward compatibility for 2025-11-25 and
+earlier session-based clients): standard boolean `ToolAnnotations` classify read-only,
 destructive, idempotent, and open-world behavior, while each tool and input-property description carries
 its exact workflow, argument mapping, and recovery guidance.
 

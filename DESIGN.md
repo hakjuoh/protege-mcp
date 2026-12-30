@@ -162,7 +162,8 @@ OSGi bridge SPI under `io.github.hakjuoh.protege_mcp.plugins`:
   address with ephemeral fallback if the requested port is busy.
 - Stop releases MCP, HTTP, model-listener, UI context tracker, cache, revision, and change-set resources.
 
-`McpServerManager` uses MCP Java SDK 2.0.1 and a Jakarta Servlet Streamable-HTTP transport at `/mcp`. It
+`McpServerManager` uses MCP Java SDK 2.2.1 with a dual-era Jakarta Servlet HTTP transport at `/mcp`
+supporting stateless MCP 2026-07-28 alongside backward-compatible 2025-11-25 Streamable-HTTP sessions. It
 constructs the Jackson mapper and JSON Schema validator explicitly because service discovery is unreliable
 across the OSGi bundle boundary. Handlers run on transport threads; live model access is marshalled separately
 through `OntologyAccess`.

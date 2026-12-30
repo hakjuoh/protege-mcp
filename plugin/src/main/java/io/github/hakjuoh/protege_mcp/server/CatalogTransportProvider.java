@@ -181,9 +181,24 @@ final class CatalogTransportProvider implements McpStreamableServerTransportProv
         }
 
         @Override
+        public boolean hasListeningStream() {
+            return delegate.hasListeningStream();
+        }
+
+        @Override
+        public boolean hasOpenStream() {
+            return delegate.hasOpenStream();
+        }
+
+        @Override
         public McpStreamableServerSessionStream listeningStream(
                 McpStreamableServerTransport transport) {
             return delegate.listeningStream(transport);
+        }
+
+        @Override
+        public void releaseListeningStream() {
+            delegate.releaseListeningStream();
         }
 
         @Override
@@ -192,30 +207,27 @@ final class CatalogTransportProvider implements McpStreamableServerTransportProv
         }
 
         @Override
+        public McpStreamableServerSessionStream responseStream(
+                McpStreamableServerTransport transport) {
+            return delegate.responseStream(new ProjectingTransport(
+                    transport, allowTool, outputSchemaProfile, inScopeCandidates));
+        }
+
+        @Override
         public Mono<Void> responseStream(JSONRPCRequest request,
                 McpStreamableServerTransport transport) {
             if (request != null && "tools/list".equals(request.method())) {
                 return delegate.responseStream(
-                        request, new ProjectingTransport(transport, allowTool, outputSchemaProfile));
+                        request, new ProjectingTransport(
+                                transport, allowTool, outputSchemaProfile, inScopeCandidates));
             }
             if (request != null && "tools/call".equals(request.method())
                     && request.params() instanceof Map<?, ?> params
                     && params.get("name") instanceof String toolName
                     && !registeredToolNames.isEmpty()
                     && !registeredToolNames.contains(toolName)) {
-                List<String> suggestions = ToolNameSuggester.suggest(
-                        toolName, inScopeCandidates,
-                        ToolNameSuggester.DEFAULT_MAX_SUGGESTIONS);
-                String msg = ToolNameSuggester.formatUnknownToolMessage(
-                        toolName, inScopeCandidates);
-                return transport.sendMessage(JSONRPCResponse.error(
-                        request.id(),
-                        new JSONRPCResponse.JSONRPCError(
-                                JSONRPC_INVALID_PARAMS,
-                                msg,
-                                Map.of("error", "unknown_tool",
-                                        "tool", toolName,
-                                        "suggestions", suggestions))));
+                return transport.sendMessage(unknownToolResponse(
+                        request.id(), toolName, inScopeCandidates));
             }
             return delegate.responseStream(request, transport);
         }
@@ -241,17 +253,41 @@ final class CatalogTransportProvider implements McpStreamableServerTransportProv
         }
     }
 
+    private static JSONRPCResponse unknownToolResponse(
+            Object requestId,
+            String toolName,
+            List<ToolNameSuggester.Candidate> inScopeCandidates) {
+        List<String> suggestions = ToolNameSuggester.suggest(
+                toolName, inScopeCandidates,
+                ToolNameSuggester.DEFAULT_MAX_SUGGESTIONS);
+        String msg = ToolNameSuggester.formatUnknownToolMessage(
+                toolName, inScopeCandidates);
+        return JSONRPCResponse.error(
+                requestId,
+                new JSONRPCResponse.JSONRPCError(
+                        JSONRPC_INVALID_PARAMS,
+                        msg,
+                        Map.of("error", "unknown_tool",
+                                "tool", toolName,
+                                "suggestions", suggestions)));
+    }
+
     private static final class ProjectingTransport implements McpStreamableServerTransport {
+
+        private static final String SDK_TOOL_NOT_FOUND_PREFIX = "Tool not found: ";
 
         private final McpStreamableServerTransport delegate;
         private final Predicate<String> allowTool;
         private final OutputSchemaProfile outputSchemaProfile;
+        private final List<ToolNameSuggester.Candidate> inScopeCandidates;
 
         ProjectingTransport(McpStreamableServerTransport delegate, Predicate<String> allowTool,
-                OutputSchemaProfile outputSchemaProfile) {
+                OutputSchemaProfile outputSchemaProfile,
+                List<ToolNameSuggester.Candidate> inScopeCandidates) {
             this.delegate = delegate;
             this.allowTool = allowTool;
             this.outputSchemaProfile = outputSchemaProfile;
+            this.inScopeCandidates = inScopeCandidates;
         }
 
         @Override
@@ -285,6 +321,14 @@ final class CatalogTransportProvider implements McpStreamableServerTransportProv
         }
 
         private JSONRPCMessage project(JSONRPCMessage message) {
+            if (message instanceof JSONRPCResponse response
+                    && response.error() != null
+                    && response.error().code() == JSONRPC_INVALID_PARAMS
+                    && response.error().data() instanceof String data
+                    && data.startsWith(SDK_TOOL_NOT_FOUND_PREFIX)) {
+                String toolName = data.substring(SDK_TOOL_NOT_FOUND_PREFIX.length());
+                return unknownToolResponse(response.id(), toolName, inScopeCandidates);
+            }
             return ToolListProjector.projectMessage(message, allowTool, outputSchemaProfile);
         }
     }
