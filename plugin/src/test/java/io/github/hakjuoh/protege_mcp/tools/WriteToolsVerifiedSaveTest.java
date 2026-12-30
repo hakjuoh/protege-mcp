@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.tools;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.InvocationHandler;
@@ -268,5 +269,57 @@ class WriteToolsVerifiedSaveTest {
         assertEquals(Boolean.TRUE, m.get("saved"),
                 "the capture hop must wait out an EDT busy spell longer than the default bound: " + m);
         assertTrue(Files.readString(target).contains("http://example.org/verified-save"));
+    }
+
+    @Test
+    void writeOnlyExportDoesNotRebindActiveDocumentAndJsonLdRoundTrips() throws Throwable {
+        OWLOntology ontology = ontology();
+        Path originalFile = temp.resolve("source.ttl");
+        ontology.getOWLOntologyManager().setOntologyDocumentIRI(ontology, IRI.create(originalFile.toFile()));
+        var originalFormat = new org.semanticweb.owlapi.formats.TurtleDocumentFormat();
+        ontology.getOWLOntologyManager().setOntologyFormat(ontology, originalFormat);
+        OWLModelManager mm = recordingManager(ontology, new Recorded(), null, null);
+
+        // 1. Write-only LaTeX export writes file, reports lossy_format_warning, and keeps original doc/format
+        Path texOut = temp.resolve("export.tex");
+        CallToolResult texRes = OntologySaveService.saveOntology(
+                mm, texOut.toString(), "warn", null,
+                io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat.LATEX);
+        Map<String, Object> texMap = structured(texRes);
+        assertEquals(Boolean.TRUE, texMap.get("saved"), () -> texMap.toString());
+        assertEquals("LatexDocumentFormat", texMap.get("format"));
+        assertTrue(texMap.containsKey("lossy_format_warning"));
+        assertTrue(Files.size(texOut) > 0);
+        assertEquals(IRI.create(originalFile.toFile()),
+                ontology.getOWLOntologyManager().getOntologyDocumentIRI(ontology),
+                "write-only export must not rebind the active ontology document IRI");
+        assertSame(originalFormat,
+                ontology.getOWLOntologyManager().getOntologyFormat(ontology),
+                "write-only export must not rebind the active ontology format");
+
+        // 2. Write-only export refuses on_lossy=fail and refuses path=null
+        CallToolResult refused = OntologySaveService.saveOntology(
+                mm, temp.resolve("refused.tex").toString(), "fail", null,
+                io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat.LATEX);
+        assertEquals(Boolean.FALSE, structured(refused).get("saved"));
+        assertEquals("lossy_format_refused", structured(refused).get("error_code"));
+
+        CallToolResult noPath = OntologySaveService.saveOntology(
+                mm, null, "warn", null,
+                io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat.DL_SYNTAX);
+        assertEquals(Boolean.TRUE, noPath.isError());
+
+        // 3. Verified save refuses write-only format and succeeds for JSON-LD and N-Triples
+        ToolContext ctx = new ToolContext(HeadlessAccess.over(mm),
+                new McpServerController(new OntologyAccess(null)));
+        assertThrows(ToolArgException.class, () -> verifiedSave(ctx, temp.resolve("bad.tex").toString()));
+
+        CallToolResult jsonldRes = verifiedSave(ctx, temp.resolve("saved.jsonld").toString());
+        assertEquals(Boolean.TRUE, structured(jsonldRes).get("saved"), () -> structured(jsonldRes).toString());
+        assertEquals(Boolean.TRUE, structured(jsonldRes).get("verified"));
+
+        CallToolResult ntRes = verifiedSave(ctx, temp.resolve("saved.nt").toString());
+        assertEquals(Boolean.TRUE, structured(ntRes).get("saved"), () -> structured(ntRes).toString());
+        assertEquals(Boolean.TRUE, structured(ntRes).get("verified"));
     }
 }

@@ -5,10 +5,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
 
+import org.semanticweb.owlapi.formats.DLSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
+import org.semanticweb.owlapi.formats.KRSS2DocumentFormat;
+import org.semanticweb.owlapi.formats.LatexDocumentFormat;
 import org.semanticweb.owlapi.formats.ManchesterSyntaxDocumentFormat;
+import org.semanticweb.owlapi.formats.NTriplesDocumentFormat;
 import org.semanticweb.owlapi.formats.OBODocumentFormat;
 import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
+import org.semanticweb.owlapi.formats.RDFJsonLDDocumentFormat;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
@@ -19,23 +24,31 @@ import org.semanticweb.owlapi.model.OWLDocumentFormat;
  */
 public enum OntologySerializationFormat {
 
-    RDF_XML("rdf_xml", ".owl", RDFXMLDocumentFormat::new),
-    TURTLE("turtle", ".ttl", TurtleDocumentFormat::new),
-    OWL_XML("owl_xml", ".owx", OWLXMLDocumentFormat::new),
-    MANCHESTER("manchester", ".omn", ManchesterSyntaxDocumentFormat::new),
-    FUNCTIONAL("functional", ".ofn", FunctionalSyntaxDocumentFormat::new),
-    OBO("obo", ".obo", OBODocumentFormat::new);
+    RDF_XML("rdf_xml", ".owl", true, RDFXMLDocumentFormat::new),
+    TURTLE("turtle", ".ttl", true, TurtleDocumentFormat::new),
+    OWL_XML("owl_xml", ".owx", true, OWLXMLDocumentFormat::new),
+    MANCHESTER("manchester", ".omn", true, ManchesterSyntaxDocumentFormat::new),
+    FUNCTIONAL("functional", ".ofn", true, FunctionalSyntaxDocumentFormat::new),
+    OBO("obo", ".obo", true, OBODocumentFormat::new),
+    JSON_LD("json_ld", ".jsonld", true, RDFJsonLDDocumentFormat::new),
+    N_TRIPLES("n_triples", ".nt", true, NTriplesDocumentFormat::new),
+    LATEX("latex", ".tex", false, LatexDocumentFormat::new),
+    DL_SYNTAX("dl_syntax", ".dl", false, DLSyntaxDocumentFormat::new),
+    KRSS2("krss2", ".krss2", false, KRSS2DocumentFormat::new);
 
     private final String wireName;
     private final String defaultExtension;
+    private final boolean roundTripSupported;
     private final Supplier<OWLDocumentFormat> factory;
 
     OntologySerializationFormat(
             String wireName,
             String defaultExtension,
+            boolean roundTripSupported,
             Supplier<OWLDocumentFormat> factory) {
         this.wireName = wireName;
         this.defaultExtension = defaultExtension;
+        this.roundTripSupported = roundTripSupported;
         this.factory = factory;
     }
 
@@ -47,12 +60,27 @@ public enum OntologySerializationFormat {
         return defaultExtension;
     }
 
+    public boolean supportsRoundTrip() {
+        return roundTripSupported;
+    }
+
+    public boolean isWriteOnly() {
+        return !roundTripSupported;
+    }
+
     public OWLDocumentFormat createFormat() {
         return factory.get();
     }
 
     public static List<String> wireNames() {
         return Arrays.stream(values()).map(OntologySerializationFormat::wireName).toList();
+    }
+
+    public static List<String> roundTripWireNames() {
+        return Arrays.stream(values())
+                .filter(OntologySerializationFormat::supportsRoundTrip)
+                .map(OntologySerializationFormat::wireName)
+                .toList();
     }
 
     /** Parse an explicit wire format name or common alias (case-insensitive). */
@@ -69,6 +97,11 @@ public enum OntologySerializationFormat {
             case "manchester", "omn" -> MANCHESTER;
             case "functional", "ofn", "fss" -> FUNCTIONAL;
             case "obo" -> OBO;
+            case "json_ld", "jsonld", "json-ld" -> JSON_LD;
+            case "n_triples", "ntriples", "n-triples", "nt" -> N_TRIPLES;
+            case "latex", "tex" -> LATEX;
+            case "dl_syntax", "dlsyntax", "dl-syntax", "dl" -> DL_SYNTAX;
+            case "krss2", "krss" -> KRSS2;
             default -> throw new IllegalArgumentException(
                     "Unknown serialization format '" + raw + "'. Supported: "
                             + String.join(", ", wireNames()) + ".");
@@ -102,13 +135,30 @@ public enum OntologySerializationFormat {
         if (p.endsWith(".owl") || p.endsWith(".rdf") || p.endsWith(".xml")) {
             return RDF_XML;
         }
+        if (p.endsWith(".jsonld")) {
+            return JSON_LD;
+        }
+        if (p.endsWith(".nt")) {
+            return N_TRIPLES;
+        }
+        if (p.endsWith(".tex")) {
+            return LATEX;
+        }
+        if (p.endsWith(".dl")) {
+            return DL_SYNTAX;
+        }
+        if (p.endsWith(".krss2") || p.endsWith(".krss")) {
+            return KRSS2;
+        }
         String ext = extension(p);
         if (ext != null) {
             throw new IllegalArgumentException(
                     "Unrecognized ontology file extension '."
                             + ext
                             + "'. Supported: .ttl/.turtle (Turtle), .owl/.rdf/.xml (RDF/XML), .owx"
-                            + " (OWL/XML), .omn (Manchester), .ofn/.fss (Functional), .obo (OBO)."
+                            + " (OWL/XML), .omn (Manchester), .ofn/.fss (Functional), .obo (OBO),"
+                            + " .jsonld (JSON-LD), .nt (N-Triples), .tex (LaTeX),"
+                            + " .dl (DL syntax), .krss2/.krss (KRSS2)."
                             + " Use one of these, or a path without an extension to keep the"
                             + " current format.");
         }
@@ -122,7 +172,8 @@ public enum OntologySerializationFormat {
         }
         String lower = filename.toLowerCase(Locale.ROOT);
         for (String ext : List.of(
-                ".turtle", ".ttl", ".owl", ".rdf", ".xml", ".owx", ".omn", ".ofn", ".fss", ".obo")) {
+                ".turtle", ".jsonld", ".krss2", ".krss", ".ttl", ".owl", ".rdf", ".xml", ".owx",
+                ".omn", ".ofn", ".fss", ".obo", ".nt", ".tex", ".dl")) {
             if (lower.endsWith(ext) && filename.length() > ext.length()) {
                 return filename.substring(0, filename.length() - ext.length());
             }

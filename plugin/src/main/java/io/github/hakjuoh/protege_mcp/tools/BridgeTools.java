@@ -498,10 +498,20 @@ public final class BridgeTools implements CrossFrameworkBridgeToolApi {
     }
 
     private static OntologySerializationFormat resolveFormat(String formatArg, Path destination) {
+        OntologySerializationFormat resolved;
         if (formatArg != null && !formatArg.isBlank()) {
-            return OntologySerializationFormat.parse(formatArg);
+            resolved = OntologySerializationFormat.parse(formatArg);
+        } else {
+            OntologySerializationFormat inferred =
+                    OntologySerializationFormat.fromPathExtension(destination.toString());
+            resolved = inferred != null ? inferred : OntologySerializationFormat.TURTLE;
         }
-        return OntologySerializationFormat.fromPathExtension(destination.toString());
+        if (resolved.isWriteOnly()) {
+            throw new ToolArgException(
+                    "Bridge modules require a reloadable format; '" + resolved.wireName()
+                            + "' is write-only.");
+        }
+        return resolved;
     }
 
     /** Shared placeholder every import of a confined source is redirected to (never fetched). */

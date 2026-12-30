@@ -200,9 +200,12 @@ If the new id collides with a loaded ontology, or the target directory cannot be
 Save the active ontology to disk. With no arguments it writes to the ontology's existing document; a
 never-saved (untitled) ontology has no file yet, so pass `path` to choose one (save-as). The
 serialization format is inferred from the file extension (`.ttl` / `.turtle`, `.owl` / `.rdf` / `.xml`,
-`.omn`, `.ofn` / `.fss`, `.owx`, `.obo` — anything else is an **error**, not a silent fallback); a path
-without an extension keeps the ontology's current format. After a save-as, the ontology is bound to
-that file, so later argument-less saves go to the same place. Pass `all=true` to instead save EVERY
+`.omn`, `.ofn` / `.fss`, `.owx`, `.obo`, `.jsonld`, `.nt`, `.tex`, `.dl`, `.krss2` / `.krss`
+— anything else is an **error**, not a silent fallback); a path
+without an extension keeps the ontology's current format. After a reloadable save-as, the ontology is bound to
+that file, so later argument-less saves go to the same place. Write-only export formats (`latex`, `dl_syntax`,
+`krss2`) always require an explicit `path`, emit `lossy_format_warning`, refuse `verify_round_trip`/`atomic`/`backup`
+and `on_lossy=fail`, and never rebind the active ontology's document path or primary format. Pass `all=true` to instead save EVERY
 ontology with unsaved changes to its own existing document (`list_ontologies` shows which are dirty).
 
 A discovered project policy that is loaded but **invalid** normally refuses every explicit-path write
@@ -220,7 +223,7 @@ policy-referenced artifact at an explicit path inside the project root.
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | string | no | — | File path to save to (save-as), e.g. `/tmp/pets.ttl`. Omit to write to the existing document. |
-| `format` | string | no | inferred | Explicit serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`). Overrides file-extension inference. |
+| `format` | string | no | inferred | Explicit serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`, `json_ld`, `n_triples`, plus write-only export formats `latex`, `dl_syntax`, `krss2`). Overrides file-extension inference. |
 | `all` | boolean | no | `false` | Save every dirty ontology to its existing document instead of just the active one. Cannot be combined with `path` or `format`; ontologies without a file are reported as skipped. |
 | `verify_round_trip` | boolean | no | `false` | Serialize beside the target, isolated-reload without fetching imports, and compare ontology id, direct imports, ontology annotations, normalized axioms, and axiom annotations before replacement. Anonymous individuals are unsupported because their blank-node ids change on reload. |
 | `atomic` | boolean | no | `false` | Require atomic replacement; implies `verify_round_trip`. |
@@ -233,7 +236,7 @@ policy-referenced artifact at an explicit path inside the project root.
 - `saved`: boolean — `true` on success (or array of `{ontology, path}` rows when `all=true`).
 - `path`: string — the absolute path written.
 - `format`: string — the serialization format used (the format class's simple name); present only on a save-as.
-- `lossy_format_warning`: object — present when the chosen format cannot represent the ontology without loss; carries `format`, `reasons`, and a `recommendation`. Only genuinely lossy targets are flagged (an OBO term carrying more than one single-valued frame tag — name/comment/definition, which the OBO writer rejects). Turtle, RDF/XML, Functional, OWL/XML, and Manchester are treated as lossless (each round-trips OWL 2 DL content in this OWLAPI build; OBO preserves general axioms, SWRL, keys, and datatype definitions via its `owl-axioms:` escape hatch).
+- `lossy_format_warning`: object — present when the chosen format cannot represent the ontology without loss; carries `format`, `reasons`, and a `recommendation`. Flagged for write-only export formats (`latex`, `dl_syntax`, `krss2`) and for OBO terms carrying more than one single-valued frame tag (name/comment/definition, which the OBO writer rejects). Turtle, RDF/XML, Functional, OWL/XML, Manchester, JSON-LD, and N-Triples are treated as lossless (each round-trips OWL 2 DL content in this OWLAPI build; OBO preserves general axioms, SWRL, keys, and datatype definitions via its `owl-axioms:` escape hatch).
 - `obo_compatibility`: object — present on an OBO save; reports `compatible`, bounded `issues` (each `kind`/`focus_iri`/`detail`), and exact `counts`.
 - `policy_bootstrap`: object — optional; present only when the `policy_bootstrap` flag was passed. On a bootstrap-authorized save: `used: true` plus `policy_path`, `policy_errors` (the invalid policy's distinct error codes), `contained_root`, and a `note` explaining the containment and pointing to `get_project_policy` once the referenced assets exist. When the bootstrap was requested but not needed: `used: false` with a `reason` (the effective policy was valid, or none was loaded).
 
@@ -306,7 +309,7 @@ Gather copies of the active ontology's imports closure (or all loaded ontologies
 | --- | --- | --- | --- | --- |
 | `gather_dir` | string | yes | — | Directory path to write the gathered ontology copies and `catalog-v001.xml` into. |
 | `scope` | string (`imports_closure` \| `loaded`) | no | `imports_closure` | Ontology scope to gather. |
-| `format` | string | no | current/inferred | Optional explicit target serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`). |
+| `format` | string | no | current/inferred | Optional explicit target serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`, `json_ld`, `n_triples`). |
 | `write_catalog` | boolean | no | `true` | Write `catalog-v001.xml` inside `gather_dir`. |
 | `on_lossy` | string (`warn` \| `fail`) | no | `warn` | How to handle a target format that cannot represent an ontology without loss (`fail` refuses before writing). |
 
@@ -412,9 +415,9 @@ Merges multiple already-loaded workspace ontologies into an existing target onto
 
 ## `transfer_axioms`
 
-Copies, moves, or deletes axioms selected by axiom type (`axiom_types`), referenced entities (`referenced_entities`), defined entities (`defined_entities`), or OWL 2 profile violations (`profile_violations`) across loaded workspace ontologies (or into a newly created ontology via `new_ontology_iri`). Pass `preview=true` for a read-only dry-run (and a committable `change_set_id` when targeting existing ontologies or deleting).
+Copies, moves, or deletes axioms selected by axiom type/exclusion (`axiom_types`, `exclude_axiom_types`), annotation properties or language (`annotation_properties`, `exclude_annotation_properties`, `annotation_lang`), class-expression structure (`class_expression_kind`: named vs anonymous/restriction/GCI), subject entity types (`subject_entity_types`), referenced entities (`referenced_entities`), defined entities (`defined_entities`), or OWL 2 profile violations (`profile_violations`) across loaded workspace ontologies (or into a newly created ontology via `new_ontology_iri`). Supports filter inversion (`invert`), stripping axiom-level annotations (`strip_axiom_annotations`), auto-including missing entity declarations (`include_declarations`), and copying prefixes, ontology header annotations, and imports (`copy_prefixes`, `copy_ontology_annotations`, `copy_imports`). Pass `preview=true` for a read-only dry-run (and a committable `change_set_id` when targeting existing ontologies or deleting with axiom-only changes).
 
-*Mutating (undoable)* — applies all axiom additions/removals in one undoable transaction (creating a new target ontology when `new_ontology_iri` is set is not on the undo stack).
+*Mutating (undoable)* — applies all axiom additions/removals in one undoable transaction (creating a new target ontology when `new_ontology_iri` is set and copying prefix bindings are not on the undo stack).
 
 **Arguments**
 
@@ -427,11 +430,23 @@ Copies, moves, or deletes axioms selected by axiom type (`axiom_types`), referen
 | `new_version_iri` | string | no | — | Optional version IRI for the newly created target ontology. |
 | `keep_active` | boolean | no | `false` | Keep the previous active ontology selected when creating a new target ontology. |
 | `axiom_types` | array | no | — | Axiom type names (e.g. `SubClassOf`, `AnnotationAssertion`) or groups (`logical`, `tbox`, `abox`, `rbox`, `annotations`). |
+| `exclude_axiom_types` | array | no | — | Axiom type names or groups (`logical`, `tbox`, `abox`, `rbox`, `annotations`) to exclude. |
 | `referenced_entities` | array | no | — | Match axioms referencing any of these entities. |
-| `defined_entities` | array | no | — | Match axioms defining any of these entities. |
+| `defined_entities` | array | no | — | Match axioms defining any of these entities (including `HasKey`, `DatatypeDefinition`, `SameIndividual`, `DifferentIndividuals`, and annotation-property schema axioms). |
+| `annotation_properties` | array | no | — | Match only `AnnotationAssertion` axioms whose own property is in this list (does not match subjects, values, or axiom annotations). |
+| `exclude_annotation_properties` | array | no | — | Exclude `AnnotationAssertion` axioms whose own property is in this list (non-annotation axioms still match). |
+| `annotation_lang` | string | no | — | Match only `AnnotationAssertion` axioms with a literal matching this BCP-47 tag (e.g. `en`) or `none`/empty for untagged literals. |
+| `class_expression_kind` | string | no | `any` | Filter by class-expression structure across `SubClassOf`, `EquivalentClasses`, `DisjointClasses`, `DisjointUnion`, property domain/range, `ClassAssertion`, and `HasKey`: `any`, `named_only`, `anonymous_only`, `gci_only`, or `no_anonymous`. |
+| `subject_entity_types` | array | no | — | Match declarations, defining axioms, and `AnnotationAssertion` axioms whose subject has one of these OWL entity types (`class`, `object_property`, `data_property`, `annotation_property`, `individual`, `datatype`). |
 | `profile_violations` | string | no | — | Match axioms violating `OWL2_EL`, `OWL2_QL`, `OWL2_RL`, or `OWL2_DL`. |
 | `include_all` | boolean | no | `false` | Explicitly allow matching all axioms when no filter is given. |
-| `preview` | boolean | no | `false` | Dry-run (with cached change-set preview when `new_ontology_iri` is omitted). |
+| `invert` | boolean | no | `false` | Negate the combined filter criteria (requires at least one filter; cannot combine with `include_all=true`). |
+| `strip_axiom_annotations` | boolean | no | `false` | For `copy`/`move`: strip axiom-level annotations from transferred axioms before adding them to the target. |
+| `include_declarations` | boolean | no | `false` | For `copy`/`move`: also add missing `Declaration` axioms to the target for non-built-in entities referenced by transferred axioms. |
+| `copy_prefixes` | boolean | no | `true` for `new_ontology_iri`, `false` otherwise | For `copy`/`move`: copy prefix bindings from source ontologies to the target document format. |
+| `copy_ontology_annotations` | boolean | no | `false` | For `copy`/`move`: copy ontology header annotations from source ontologies to the target. |
+| `copy_imports` | boolean | no | `false` | For `copy`/`move`: copy non-self `owl:imports` declarations from source ontologies to the target. |
+| `preview` | boolean | no | `false` | Dry-run (with cached change-set preview when `new_ontology_iri` is omitted and no header/import/prefix metadata changes are included). |
 
 **Returns**
 
@@ -441,9 +456,14 @@ Copies, moves, or deletes axioms selected by axiom type (`axiom_types`), referen
 - `target_ontology`: target ontology label (or `null` for `delete`).
 - `created_new_ontology`: boolean.
 - `matched_axioms` / `axioms_removed` / `axioms_added` / `changes`: exact counts.
+- `declarations_added`: count of extra `Declaration` axioms added (present when `include_declarations=true` or non-zero).
+- `axiom_annotations_stripped`: count of transferred axioms whose axiom-level annotations were stripped (present when `strip_axiom_annotations=true` or non-zero).
+- `annotations_added`: count of ontology header annotations copied (present when `copy_ontology_annotations=true` or non-zero).
+- `imports_added`: count of `owl:imports` declarations copied (present when `copy_imports=true` or non-zero).
+- `prefixes_copied`: count of prefix bindings copied to the target document format (present when `copy_prefixes=true` or non-zero).
 - `axioms_sample`: array of up to 20 `{axiom_type, rendering}` summaries.
 - `note`: summary note.
-- When `preview=true` and `new_ontology_iri` is omitted: also includes the standard change-set preview envelope.
+- When `preview=true` and `new_ontology_iri` is omitted (with axiom-only changes): also includes the standard change-set preview envelope (`change_set_id`, `base_revision`, `preflight`, `committable`, etc.). When header/import/prefix metadata changes are requested on an existing target with `preview=true`, returns `committable: false` without staging a change set.
 
 ---
 

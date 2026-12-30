@@ -15,14 +15,20 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.protege.editor.owl.model.OWLModelManager;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.PrefixDocumentFormat;
+import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.model.AddImport;
+import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLAnnotation;
+import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 
 import io.github.hakjuoh.protege_mcp.config.McpConfig;
 import io.github.hakjuoh.protege_mcp.server.HeadlessAccess;
@@ -398,5 +404,163 @@ class RefactorToolsTest {
 
         assertEquals(1, ((Number) preview.get("normalized_axioms")).intValue(),
                 () -> "only the untagged literal may be rewritten: " + preview);
+    }
+
+    @Test
+    void transferAxiomsSupportsAblationProjectionPrefixesAndStageablePreview() throws Exception {
+        Harness h = createHarness();
+        TurtleDocumentFormat srcFmt = new TurtleDocumentFormat();
+        srcFmt.setPrefix("ex:", NS);
+        srcFmt.setPrefix("meta:", "http://example.org/meta#");
+        h.om().setOntologyFormat(h.active(), srcFmt);
+
+        OWLAnnotation headerNote = h.df().getOWLAnnotation(
+                h.df().getRDFSComment(), h.df().getOWLLiteral("App ontology header"));
+        h.om().applyChange(new AddOntologyAnnotation(h.active(), headerNote));
+
+        OWLClass a = h.df().getOWLClass(IRI.create(NS + "Widget"));
+        OWLClass b = h.df().getOWLClass(IRI.create(NS + "Artifact"));
+        OWLClass c = h.df().getOWLClass(IRI.create(NS + "Component"));
+        OWLObjectProperty p = h.df().getOWLObjectProperty(IRI.create(NS + "hasPart"));
+        OWLAnnotationProperty exProp = h.df().getOWLAnnotationProperty(
+                IRI.create("http://example.org/meta#example"));
+        OWLAnnotationProperty folProp = h.df().getOWLAnnotationProperty(
+                IRI.create("http://example.org/meta#fol"));
+        OWLAnnotation axNote = h.df().getOWLAnnotation(
+                h.df().getRDFSComment(), h.df().getOWLLiteral("axiom-note"));
+
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(a));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(b));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(c));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(p));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(exProp));
+        h.om().addAxiom(h.active(), h.df().getOWLDeclarationAxiom(folProp));
+
+        OWLSubClassOfAxiom namedSub = h.df().getOWLSubClassOfAxiom(a, b, java.util.Set.of(axNote));
+        OWLSubClassOfAxiom restrictionSub = h.df().getOWLSubClassOfAxiom(
+                a, h.df().getOWLObjectSomeValuesFrom(p, c));
+        OWLSubClassOfAxiom gciSub = h.df().getOWLSubClassOfAxiom(
+                h.df().getOWLObjectSomeValuesFrom(p, b), c);
+        h.om().addAxiom(h.active(), namedSub);
+        h.om().addAxiom(h.active(), restrictionSub);
+        h.om().addAxiom(h.active(), gciSub);
+        h.om().addAxiom(h.active(), h.df().getOWLDisjointClassesAxiom(b, c));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), a.getIRI(), h.df().getOWLLiteral("Widget", "en")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), a.getIRI(), h.df().getOWLLiteral("Widget plain")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), p.getIRI(), h.df().getOWLLiteral("has part", "en")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                exProp, a.getIRI(), h.df().getOWLLiteral("e.g. gear")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                folProp, a.getIRI(), h.df().getOWLLiteral("forall x (Widget(x) -> Artifact(x))")));
+        h.om().addAxiom(h.active(), h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), exProp.getIRI(), h.df().getOWLLiteral("example", "en")));
+
+        // 1. One-shot ablation projection preview + apply to new ontology
+        Map<String, Object> ablationArgs = new LinkedHashMap<>();
+        ablationArgs.put("action", "copy");
+        ablationArgs.put("new_ontology_iri", "http://example.org/ablation-v1");
+        ablationArgs.put("keep_active", true);
+        ablationArgs.put("exclude_axiom_types", List.of("DisjointClasses", "Declaration"));
+        ablationArgs.put("exclude_annotation_properties", List.of(
+                exProp.getIRI().toString(), folProp.getIRI().toString()));
+        ablationArgs.put("class_expression_kind", "no_anonymous");
+        ablationArgs.put("strip_axiom_annotations", true);
+        ablationArgs.put("include_declarations", true);
+        ablationArgs.put("copy_ontology_annotations", true);
+        ablationArgs.put("copy_imports", true);
+        ablationArgs.put("preview", true);
+
+        Map<String, Object> ablationPreview = callOk(h, "transfer_axioms", ablationArgs);
+        assertEquals(true, ablationPreview.get("preview"));
+        assertEquals(1, ((Number) ablationPreview.get("axiom_annotations_stripped")).intValue());
+        assertEquals(1, ((Number) ablationPreview.get("annotations_added")).intValue());
+        assertEquals(1, ((Number) ablationPreview.get("imports_added")).intValue());
+        assertEquals(2, ((Number) ablationPreview.get("prefixes_copied")).intValue());
+        assertTrue(((Number) ablationPreview.get("declarations_added")).intValue() >= 3);
+
+        ablationArgs.put("preview", false);
+        Map<String, Object> ablationApplied = callOk(h, "transfer_axioms", ablationArgs);
+        assertEquals(true, ablationApplied.get("created_new_ontology"));
+        assertEquals(2, ((Number) ablationApplied.get("prefixes_copied")).intValue());
+
+        OWLOntology created = h.om().getOntology(IRI.create("http://example.org/ablation-v1"));
+        assertNotNull(created);
+        assertTrue(created.containsAxiom(h.df().getOWLSubClassOfAxiom(a, b)),
+                "named SubClassOf preserved with axiom annotation stripped");
+        assertFalse(created.containsAxiom(namedSub));
+        assertFalse(created.containsAxiom(restrictionSub));
+        assertFalse(created.containsAxiom(gciSub));
+        assertFalse(created.containsAxiom(h.df().getOWLDisjointClassesAxiom(b, c)));
+        assertTrue(created.containsAxiom(h.df().getOWLDeclarationAxiom(a)));
+        assertTrue(created.containsAxiom(h.df().getOWLDeclarationAxiom(b)));
+        assertTrue(created.containsAxiom(h.df().getOWLDeclarationAxiom(p)));
+        assertTrue(created.getAnnotations().contains(headerNote));
+        assertTrue(created.getImportsDeclarations().contains(
+                h.df().getOWLImportsDeclaration(IRI.create("http://example.org/base"))));
+        PrefixDocumentFormat createdFmt =
+                h.om().getOntologyFormat(created).asPrefixOWLOntologyFormat();
+        assertEquals(NS, createdFmt.getPrefix("ex:"));
+        assertEquals("http://example.org/meta#", createdFmt.getPrefix("meta:"));
+
+        // 2. Existing target with axiom-only preview -> stageable ChangeSet + commit
+        Map<String, Object> stagePreview = callOk(h, "transfer_axioms", Map.of(
+                "action", "copy",
+                "target_ontology", "http://example.org/base",
+                "axiom_types", List.of("SubClassOf"),
+                "class_expression_kind", "named_only",
+                "strip_axiom_annotations", true,
+                "include_declarations", true,
+                "gates", List.of("profile"),
+                "preview", true));
+        assertEquals(true, stagePreview.get("committable"),
+                () -> "reasons: " + stagePreview.get("committable_reasons"));
+        assertNotNull(stagePreview.get("change_set_id"));
+        callOk(h, "commit_change_set", Map.of(
+                "change_set_id", stagePreview.get("change_set_id"),
+                "expected_revision", stagePreview.get("base_revision")));
+        assertTrue(h.imported().containsAxiom(h.df().getOWLSubClassOfAxiom(a, b)));
+        assertTrue(h.imported().containsAxiom(h.df().getOWLDeclarationAxiom(a)));
+
+        // 3. Existing target with metadata copy (copy_prefixes=true) degrades preview cleanly (committable=false)
+        Map<String, Object> metaPreview = callOk(h, "transfer_axioms", Map.of(
+                "action", "copy",
+                "target_ontology", "http://example.org/base",
+                "axiom_types", List.of("SubClassOf"),
+                "class_expression_kind", "gci_only",
+                "copy_prefixes", true,
+                "preview", true));
+        assertEquals(false, metaPreview.get("committable"));
+        assertEquals(2, ((Number) metaPreview.get("prefixes_copied")).intValue());
+
+        // 4. Delete with empty annotation_lang ("") deletes only untagged annotation literals
+        Map<String, Object> delUntagged = callOk(h, "transfer_axioms", Map.of(
+                "action", "delete",
+                "annotation_properties", List.of("rdfs:label"),
+                "annotation_lang", ""));
+        assertEquals(1, ((Number) delUntagged.get("matched_axioms")).intValue());
+        assertFalse(h.active().containsAxiom(h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), a.getIRI(), h.df().getOWLLiteral("Widget plain"))));
+        assertTrue(h.active().containsAxiom(h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), a.getIRI(), h.df().getOWLLiteral("Widget", "en"))));
+
+        // 5. Delete with subject_entity_types=["object_property"] removes only property annotations
+        Map<String, Object> delObjPropAnns = callOk(h, "transfer_axioms", Map.of(
+                "action", "delete",
+                "axiom_types", List.of("AnnotationAssertion"),
+                "subject_entity_types", List.of("object_property")));
+        assertEquals(1, ((Number) delObjPropAnns.get("matched_axioms")).intValue());
+        assertFalse(h.active().containsAxiom(h.df().getOWLAnnotationAssertionAxiom(
+                h.df().getRDFSLabel(), p.getIRI(), h.df().getOWLLiteral("has part", "en"))));
+
+        // 6. Invalid copy-only options on action=delete are rejected cleanly
+        CallToolResult invalidRes = h.tools().get("transfer_axioms").callHandler().apply(
+                null, new CallToolRequest("transfer_axioms", Map.of(
+                        "action", "delete",
+                        "axiom_types", List.of("SubClassOf"),
+                        "strip_axiom_annotations", true)));
+        assertTrue(Boolean.TRUE.equals(invalidRes.isError()));
     }
 }

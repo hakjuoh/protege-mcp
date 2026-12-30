@@ -16918,6 +16918,78 @@
             "items" : {
               "additionalProperties" : false,
               "properties" : {
+                "annotations" : {
+                  "description" : "Optional nested annotations on this annotation.",
+                  "items" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "annotations" : {
+                        "description" : "Optional nested annotations on this annotation.",
+                        "items" : {
+                          "additionalProperties" : false,
+                          "properties" : {
+                            "datatype" : {
+                              "description" : "Datatype IRI of the literal.",
+                              "type" : "string"
+                            },
+                            "lang" : {
+                              "description" : "BCP-47 language tag of the literal.",
+                              "type" : "string"
+                            },
+                            "property" : {
+                              "description" : "Rendered annotation property display name.",
+                              "type" : "string"
+                            },
+                            "property_iri" : {
+                              "description" : "Absolute IRI of the annotation property.",
+                              "type" : "string"
+                            },
+                            "value" : {
+                              "description" : "Literal value of the annotation.",
+                              "type" : "string"
+                            },
+                            "value_iri" : {
+                              "description" : "IRI value of the annotation.",
+                              "type" : "string"
+                            }
+                          },
+                          "required" : [ "property", "property_iri" ],
+                          "type" : "object"
+                        },
+                        "maxItems" : 64,
+                        "type" : "array"
+                      },
+                      "datatype" : {
+                        "description" : "Datatype IRI of the literal.",
+                        "type" : "string"
+                      },
+                      "lang" : {
+                        "description" : "BCP-47 language tag of the literal.",
+                        "type" : "string"
+                      },
+                      "property" : {
+                        "description" : "Rendered annotation property display name.",
+                        "type" : "string"
+                      },
+                      "property_iri" : {
+                        "description" : "Absolute IRI of the annotation property.",
+                        "type" : "string"
+                      },
+                      "value" : {
+                        "description" : "Literal value of the annotation.",
+                        "type" : "string"
+                      },
+                      "value_iri" : {
+                        "description" : "IRI value of the annotation.",
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "property", "property_iri" ],
+                    "type" : "object"
+                  },
+                  "maxItems" : 64,
+                  "type" : "array"
+                },
                 "datatype" : {
                   "description" : "Datatype IRI of the literal.",
                   "type" : "string"
@@ -29001,6 +29073,68 @@
           "items" : {
             "additionalProperties" : false,
             "properties" : {
+              "annotations" : {
+                "description" : "Optional nested annotations on this annotation.",
+                "items" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "annotations" : {
+                      "description" : "Optional nested annotations on this annotation.",
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "datatype" : {
+                            "description" : "Optional datatype IRI/name for a typed literal value.",
+                            "type" : "string"
+                          },
+                          "lang" : {
+                            "description" : "Optional language tag for a literal value, e.g. 'en'.",
+                            "type" : "string"
+                          },
+                          "property" : {
+                            "description" : "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).",
+                            "type" : "string"
+                          },
+                          "value" : {
+                            "description" : "Literal text value (omit if value_iri is given).",
+                            "type" : "string"
+                          },
+                          "value_iri" : {
+                            "description" : "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value).",
+                            "type" : "string"
+                          }
+                        },
+                        "type" : "object"
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
+                    "datatype" : {
+                      "description" : "Optional datatype IRI/name for a typed literal value.",
+                      "type" : "string"
+                    },
+                    "lang" : {
+                      "description" : "Optional language tag for a literal value, e.g. 'en'.",
+                      "type" : "string"
+                    },
+                    "property" : {
+                      "description" : "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).",
+                      "type" : "string"
+                    },
+                    "value" : {
+                      "description" : "Literal text value (omit if value_iri is given).",
+                      "type" : "string"
+                    },
+                    "value_iri" : {
+                      "description" : "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value).",
+                      "type" : "string"
+                    }
+                  },
+                  "type" : "object"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
               "datatype" : {
                 "description" : "Optional datatype IRI/name for a typed literal value.",
                 "type" : "string"
@@ -40769,6 +40903,68 @@
                 "items" : {
                   "additionalProperties" : false,
                   "properties" : {
+                    "annotations" : {
+                      "description" : "Optional nested annotations on this annotation.",
+                      "items" : {
+                        "additionalProperties" : false,
+                        "properties" : {
+                          "annotations" : {
+                            "description" : "Optional nested annotations on this annotation.",
+                            "items" : {
+                              "additionalProperties" : false,
+                              "properties" : {
+                                "datatype" : {
+                                  "description" : "Optional datatype IRI/name for a typed literal value.",
+                                  "type" : "string"
+                                },
+                                "lang" : {
+                                  "description" : "Optional language tag for a literal value, e.g. 'en'.",
+                                  "type" : "string"
+                                },
+                                "property" : {
+                                  "description" : "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).",
+                                  "type" : "string"
+                                },
+                                "value" : {
+                                  "description" : "Literal text value (omit if value_iri is given).",
+                                  "type" : "string"
+                                },
+                                "value_iri" : {
+                                  "description" : "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value).",
+                                  "type" : "string"
+                                }
+                              },
+                              "type" : "object"
+                            },
+                            "maxItems" : 64,
+                            "type" : "array"
+                          },
+                          "datatype" : {
+                            "description" : "Optional datatype IRI/name for a typed literal value.",
+                            "type" : "string"
+                          },
+                          "lang" : {
+                            "description" : "Optional language tag for a literal value, e.g. 'en'.",
+                            "type" : "string"
+                          },
+                          "property" : {
+                            "description" : "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).",
+                            "type" : "string"
+                          },
+                          "value" : {
+                            "description" : "Literal text value (omit if value_iri is given).",
+                            "type" : "string"
+                          },
+                          "value_iri" : {
+                            "description" : "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value).",
+                            "type" : "string"
+                          }
+                        },
+                        "type" : "object"
+                      },
+                      "maxItems" : 64,
+                      "type" : "array"
+                    },
                     "datatype" : {
                       "description" : "Optional datatype IRI/name for a typed literal value.",
                       "type" : "string"
@@ -53601,8 +53797,8 @@
           "type" : "boolean"
         },
         "format" : {
-          "description" : "Optional explicit serialization format.",
-          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
+          "description" : "Optional explicit serialization format (latex, dl_syntax, and krss2 are write-only export formats that do not rebind the active document or support verify_round_trip).",
+          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo", "json_ld", "n_triples", "latex", "dl_syntax", "krss2" ],
           "type" : "string"
         },
         "on_lossy" : {
@@ -60023,7 +60219,7 @@
         },
         "format" : {
           "description" : "Optional serialization format (inferred from 'output' extension if omitted).",
-          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo" ],
+          "enum" : [ "rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo", "json_ld", "n_triples" ],
           "maxLength" : 64,
           "minLength" : 1,
           "type" : "string"

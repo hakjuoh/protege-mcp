@@ -3,9 +3,12 @@ package io.github.hakjuoh.protege_mcp.core.owl;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -13,9 +16,12 @@ import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.AddImport;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.AxiomType;
+import org.semanticweb.owlapi.model.EntityType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
+import org.semanticweb.owlapi.model.OWLAnnotationPropertyDomainAxiom;
+import org.semanticweb.owlapi.model.OWLAnnotationPropertyRangeAxiom;
 import org.semanticweb.owlapi.model.OWLAsymmetricObjectPropertyAxiom;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
@@ -24,20 +30,26 @@ import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLDataPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLDataPropertyDomainAxiom;
 import org.semanticweb.owlapi.model.OWLDataPropertyRangeAxiom;
+import org.semanticweb.owlapi.model.OWLDatatypeDefinitionAxiom;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
+import org.semanticweb.owlapi.model.OWLDifferentIndividualsAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointDataPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
+import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLEquivalentDataPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLEquivalentObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLFunctionalDataPropertyAxiom;
 import org.semanticweb.owlapi.model.OWLFunctionalObjectPropertyAxiom;
+import org.semanticweb.owlapi.model.OWLHasKeyAxiom;
 import org.semanticweb.owlapi.model.OWLImportsDeclaration;
+import org.semanticweb.owlapi.model.OWLIndividual;
 import org.semanticweb.owlapi.model.OWLInverseFunctionalObjectPropertyAxiom;
 import org.semanticweb.owlapi.model.OWLInverseObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLIrreflexiveObjectPropertyAxiom;
+import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLNegativeDataPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLNegativeObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
@@ -46,6 +58,8 @@ import org.semanticweb.owlapi.model.OWLObjectPropertyRangeAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLReflexiveObjectPropertyAxiom;
+import org.semanticweb.owlapi.model.OWLSameIndividualAxiom;
+import org.semanticweb.owlapi.model.OWLSubAnnotationPropertyOfAxiom;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.model.OWLSubDataPropertyOfAxiom;
 import org.semanticweb.owlapi.model.OWLSubObjectPropertyOfAxiom;
@@ -56,9 +70,11 @@ import org.semanticweb.owlapi.model.RemoveAxiom;
 import org.semanticweb.owlapi.model.RemoveImport;
 import org.semanticweb.owlapi.profiles.Profiles;
 
+import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService.ClassExpressionKind;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService.MergeResult;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService.TransferAction;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService.TransferFilter;
+import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService.TransferOptions;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologyRefactorService.TransferResult;
 import io.github.hakjuoh.protege_mcp.core.qc.ProfileQcService;
 
@@ -93,6 +109,7 @@ final class OntologyTransferMergeRefactorer {
                     result.add(AxiomType.ANNOTATION_PROPERTY_DOMAIN);
                     result.add(AxiomType.ANNOTATION_PROPERTY_RANGE);
                 }
+                case "annotationpropertyrange" -> result.add(AxiomType.ANNOTATION_PROPERTY_RANGE);
                 default -> {
                     AxiomType<?> matched = null;
                     for (AxiomType<?> t : AxiomType.AXIOM_TYPES) {
@@ -128,30 +145,73 @@ final class OntologyTransferMergeRefactorer {
     }
 
     static TransferResult planTransferAxioms(
+            OWLDataFactory dfOrNull,
             TransferAction action,
             List<OWLOntology> sources,
             OWLOntology targetOrNull,
-            TransferFilter filter) {
+            TransferFilter filter,
+            TransferOptions optionsOrNull) {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(sources, "sources");
         if (sources.isEmpty()) {
             throw new IllegalArgumentException("Provide at least one source ontology.");
         }
-        boolean hasFilter = filter != null && (
-                (filter.axiomTypes() != null && !filter.axiomTypes().isEmpty())
-                        || (filter.referencedEntities() != null && !filter.referencedEntities().isEmpty())
-                        || (filter.definedEntities() != null && !filter.definedEntities().isEmpty())
-                        || filter.profileViolations() != null
-                        || filter.includeAll());
-        if (!hasFilter) {
+        TransferOptions options = optionsOrNull == null ? TransferOptions.DEFAULT : optionsOrNull;
+        if (action == TransferAction.DELETE) {
+            if (options.stripAxiomAnnotations()) {
+                throw new IllegalArgumentException(
+                        "'strip_axiom_annotations' applies to copy or move actions, not delete.");
+            }
+            if (options.includeDeclarations()) {
+                throw new IllegalArgumentException(
+                        "'include_declarations' applies to copy or move actions, not delete.");
+            }
+            if (options.copyOntologyAnnotations()) {
+                throw new IllegalArgumentException(
+                        "'copy_ontology_annotations' applies to copy or move actions, not delete.");
+            }
+            if (options.copyImports()) {
+                throw new IllegalArgumentException(
+                        "'copy_imports' applies to copy or move actions, not delete.");
+            }
+        }
+        boolean hasSpecificFilter = hasSpecificFilter(filter);
+        if (filter != null && filter.invert()) {
+            if (filter.includeAll()) {
+                throw new IllegalArgumentException("'invert' cannot be combined with 'include_all'.");
+            }
+            if (!hasSpecificFilter) {
+                throw new IllegalArgumentException("'invert' requires at least one filter criterion.");
+            }
+        }
+        if (!hasSpecificFilter && (filter == null || !filter.includeAll())) {
             throw new IllegalArgumentException("Specify at least one filter (axiom_types,"
-                    + " referenced_entities, defined_entities, or profile_violations), or set"
-                    + " include_all=true explicitly.");
+                    + " exclude_axiom_types, referenced_entities, defined_entities,"
+                    + " annotation_properties, exclude_annotation_properties, annotation_lang,"
+                    + " class_expression_kind, subject_entity_types, or profile_violations),"
+                    + " or set include_all=true explicitly.");
         }
 
+        OWLDataFactory df = dfOrNull != null
+                ? dfOrNull
+                : sources.get(0).getOWLOntologyManager().getOWLDataFactory();
+
+        Map<IRI, Set<OWLEntity>> sourceEntityIndex = needsSourceEntityIndex(filter, options)
+                ? buildSourceEntityIndex(sources)
+                : Map.of();
+
+        OWLOntology placeholderTarget = targetOrNull != null ? targetOrNull : sources.get(0);
         List<OWLOntologyChange> changes = new ArrayList<>();
         Set<OWLAxiom> addedToTarget = new LinkedHashSet<>();
+        Set<OWLEntity> declaredInTarget = new LinkedHashSet<>();
+        if (targetOrNull != null) {
+            for (OWLDeclarationAxiom decl : targetOrNull.getAxioms(AxiomType.DECLARATION)) {
+                declaredInTarget.add(decl.getEntity());
+            }
+        }
+        Set<OWLEntity> entitiesNeedingDeclarations = new LinkedHashSet<>();
         int matchedCount = 0;
+        int axiomAnnotationsStripped = 0;
         List<String> sourceLabels = new ArrayList<>();
 
         for (OWLOntology src : sources) {
@@ -161,7 +221,7 @@ final class OntologyTransferMergeRefactorer {
                 profileViolatingAxioms = ProfileQcService.ownedViolatingAxioms(src, filter.profileViolations());
             }
             for (OWLAxiom ax : OntologyRefactorSupport.sortedAxioms(src.getAxioms())) {
-                if (!matchesTransferFilter(ax, filter, profileViolatingAxioms)) {
+                if (!matchesTransferFilter(ax, filter, profileViolatingAxioms, sourceEntityIndex)) {
                     continue;
                 }
                 matchedCount++;
@@ -174,16 +234,98 @@ final class OntologyTransferMergeRefactorer {
                     if (action == TransferAction.MOVE) {
                         changes.add(new RemoveAxiom(src, ax));
                     }
-                    if ((targetOrNull == null || !targetOrNull.containsAxiom(ax))
-                            && addedToTarget.add(ax)) {
-                        changes.add(new AddAxiom(targetOrNull != null ? targetOrNull : src, ax));
+                    OWLAxiom toAdd = ax;
+                    if (options.stripAxiomAnnotations() && !ax.getAnnotations().isEmpty()) {
+                        toAdd = ax.getAxiomWithoutAnnotations();
+                        axiomAnnotationsStripped++;
+                    }
+                    if ((targetOrNull == null || !targetOrNull.containsAxiom(toAdd))
+                            && addedToTarget.add(toAdd)) {
+                        changes.add(new AddAxiom(placeholderTarget, toAdd));
+                        if (toAdd instanceof OWLDeclarationAxiom decl) {
+                            declaredInTarget.add(decl.getEntity());
+                        }
+                    }
+                    if (options.includeDeclarations()) {
+                        collectEntitiesForDeclaration(toAdd, sourceEntityIndex, entitiesNeedingDeclarations);
+                    }
+                }
+            }
+        }
+
+        int declarationsAdded = 0;
+        if (action != TransferAction.DELETE && options.includeDeclarations()) {
+            List<OWLDeclarationAxiom> declAxioms = new ArrayList<>();
+            for (OWLEntity entity : entitiesNeedingDeclarations) {
+                if (!entity.isBuiltIn() && !declaredInTarget.contains(entity)) {
+                    declAxioms.add(df.getOWLDeclarationAxiom(entity));
+                }
+            }
+            for (OWLDeclarationAxiom decl : OntologyRefactorSupport.sortedAxioms(declAxioms)) {
+                if ((targetOrNull == null || !targetOrNull.containsAxiom(decl))
+                        && addedToTarget.add(decl)) {
+                    changes.add(new AddAxiom(placeholderTarget, decl));
+                    declaredInTarget.add(decl.getEntity());
+                    declarationsAdded++;
+                }
+            }
+        }
+
+        int annotationsAdded = 0;
+        int importsAdded = 0;
+        if (action != TransferAction.DELETE
+                && (options.copyOntologyAnnotations() || options.copyImports())) {
+            Set<IRI> targetIris = new LinkedHashSet<>();
+            if (targetOrNull != null) {
+                if (targetOrNull.getOntologyID().getOntologyIRI().isPresent()) {
+                    targetIris.add(targetOrNull.getOntologyID().getOntologyIRI().get());
+                }
+                if (targetOrNull.getOntologyID().getVersionIRI().isPresent()) {
+                    targetIris.add(targetOrNull.getOntologyID().getVersionIRI().get());
+                }
+            }
+            Set<OWLAnnotation> addedOntologyAnns = new LinkedHashSet<>();
+            Set<OWLImportsDeclaration> addedImports = new LinkedHashSet<>();
+            for (OWLOntology src : sources) {
+                if (targetOrNull != null && src.equals(targetOrNull)) {
+                    continue;
+                }
+                if (options.copyOntologyAnnotations()) {
+                    List<OWLAnnotation> sortedAnns = new ArrayList<>(src.getAnnotations());
+                    sortedAnns.sort(Comparator.comparing(Object::toString));
+                    for (OWLAnnotation ann : sortedAnns) {
+                        if ((targetOrNull == null || !targetOrNull.getAnnotations().contains(ann))
+                                && addedOntologyAnns.add(ann)) {
+                            changes.add(new AddOntologyAnnotation(placeholderTarget, ann));
+                            annotationsAdded++;
+                        }
+                    }
+                }
+                if (options.copyImports()) {
+                    List<OWLImportsDeclaration> sortedImports = new ArrayList<>(src.getImportsDeclarations());
+                    sortedImports.sort(Comparator.comparing(d -> d.getIRI().toString()));
+                    for (OWLImportsDeclaration imp : sortedImports) {
+                        if (!targetIris.contains(imp.getIRI())
+                                && (targetOrNull == null || !targetOrNull.getImportsDeclarations().contains(imp))
+                                && addedImports.add(imp)) {
+                            changes.add(new AddImport(placeholderTarget, imp));
+                            importsAdded++;
+                        }
                     }
                 }
             }
         }
 
         OntologyRefactorSupport.AxiomChangeCounts counts = OntologyRefactorSupport.countAxiomChanges(changes);
-        return new TransferResult(List.copyOf(changes), matchedCount, counts.removed(), counts.added(),
+        return new TransferResult(
+                List.copyOf(changes),
+                matchedCount,
+                counts.removed(),
+                counts.added(),
+                declarationsAdded,
+                axiomAnnotationsStripped,
+                annotationsAdded,
+                importsAdded,
                 List.copyOf(sourceLabels));
     }
 
@@ -273,13 +415,126 @@ final class OntologyTransferMergeRefactorer {
                 List.copyOf(sourceLabels));
     }
 
+    private static boolean hasSpecificFilter(TransferFilter filter) {
+        if (filter == null) {
+            return false;
+        }
+        boolean hasClassExprKind = filter.classExpressionKind() != null
+                && filter.classExpressionKind() != ClassExpressionKind.ANY;
+        return (filter.axiomTypes() != null && !filter.axiomTypes().isEmpty())
+                || (filter.excludeAxiomTypes() != null && !filter.excludeAxiomTypes().isEmpty())
+                || (filter.referencedEntities() != null && !filter.referencedEntities().isEmpty())
+                || (filter.definedEntities() != null && !filter.definedEntities().isEmpty())
+                || (filter.annotationProperties() != null && !filter.annotationProperties().isEmpty())
+                || (filter.excludeAnnotationProperties() != null && !filter.excludeAnnotationProperties().isEmpty())
+                || filter.annotationLang() != null
+                || hasClassExprKind
+                || (filter.subjectEntityTypes() != null && !filter.subjectEntityTypes().isEmpty())
+                || filter.profileViolations() != null;
+    }
+
+    private static boolean needsSourceEntityIndex(TransferFilter filter, TransferOptions options) {
+        return options.includeDeclarations()
+                || (filter != null && filter.subjectEntityTypes() != null
+                        && !filter.subjectEntityTypes().isEmpty());
+    }
+
+    private static Map<IRI, Set<OWLEntity>> buildSourceEntityIndex(List<OWLOntology> sources) {
+        Map<IRI, Set<OWLEntity>> index = new LinkedHashMap<>();
+        Set<OWLOntology> visited = new LinkedHashSet<>();
+        for (OWLOntology src : sources) {
+            for (OWLOntology ont : src.getImportsClosure()) {
+                if (!visited.add(ont)) {
+                    continue;
+                }
+                for (OWLEntity e : ont.getSignature()) {
+                    index.computeIfAbsent(e.getIRI(), k -> new LinkedHashSet<>()).add(e);
+                }
+            }
+        }
+        return index;
+    }
+
+    private static void collectEntitiesForDeclaration(
+            OWLAxiom ax,
+            Map<IRI, Set<OWLEntity>> sourceEntityIndex,
+            Set<OWLEntity> out) {
+        for (OWLEntity e : ax.getSignature()) {
+            if (!e.isBuiltIn()) {
+                out.add(e);
+            }
+        }
+        if (ax instanceof OWLAnnotationAssertionAxiom ann) {
+            if (ann.getSubject() instanceof IRI subj) {
+                Set<OWLEntity> subjectEntities = sourceEntityIndex.get(subj);
+                if (subjectEntities != null) {
+                    for (OWLEntity e : subjectEntities) {
+                        if (!e.isBuiltIn()) {
+                            out.add(e);
+                        }
+                    }
+                }
+            }
+            if (ann.getValue() instanceof IRI val) {
+                Set<OWLEntity> valueEntities = sourceEntityIndex.get(val);
+                if (valueEntities != null) {
+                    for (OWLEntity e : valueEntities) {
+                        if (!e.isBuiltIn()) {
+                            out.add(e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static boolean matchesTransferFilter(
-            OWLAxiom ax, TransferFilter filter, Set<OWLAxiom> profileViolatingAxioms) {
+            OWLAxiom ax,
+            TransferFilter filter,
+            Set<OWLAxiom> profileViolatingAxioms,
+            Map<IRI, Set<OWLEntity>> sourceEntityIndex) {
+        boolean matched = matchesCriteria(ax, filter, profileViolatingAxioms, sourceEntityIndex);
+        return filter.invert() ? !matched : matched;
+    }
+
+    private static boolean matchesCriteria(
+            OWLAxiom ax,
+            TransferFilter filter,
+            Set<OWLAxiom> profileViolatingAxioms,
+            Map<IRI, Set<OWLEntity>> sourceEntityIndex) {
         if (filter.axiomTypes() != null && !filter.axiomTypes().isEmpty()
                 && !filter.axiomTypes().contains(ax.getAxiomType())) {
             return false;
         }
+        if (filter.excludeAxiomTypes() != null && !filter.excludeAxiomTypes().isEmpty()
+                && filter.excludeAxiomTypes().contains(ax.getAxiomType())) {
+            return false;
+        }
         if (profileViolatingAxioms != null && !profileViolatingAxioms.contains(ax)) {
+            return false;
+        }
+        if (filter.annotationProperties() != null && !filter.annotationProperties().isEmpty()) {
+            if (!(ax instanceof OWLAnnotationAssertionAxiom ann)
+                    || !filter.annotationProperties().contains(ann.getProperty().getIRI())) {
+                return false;
+            }
+        }
+        if (filter.excludeAnnotationProperties() != null && !filter.excludeAnnotationProperties().isEmpty()) {
+            if (ax instanceof OWLAnnotationAssertionAxiom ann
+                    && filter.excludeAnnotationProperties().contains(ann.getProperty().getIRI())) {
+                return false;
+            }
+        }
+        if (filter.annotationLang() != null && !matchesAnnotationLang(ax, filter.annotationLang())) {
+            return false;
+        }
+        if (filter.classExpressionKind() != null
+                && filter.classExpressionKind() != ClassExpressionKind.ANY
+                && !matchesClassExpressionKind(ax, filter.classExpressionKind())) {
+            return false;
+        }
+        if (filter.subjectEntityTypes() != null && !filter.subjectEntityTypes().isEmpty()
+                && !matchesSubjectEntityTypes(ax, filter.subjectEntityTypes(), sourceEntityIndex)) {
             return false;
         }
         if (filter.referencedEntities() != null && !filter.referencedEntities().isEmpty()
@@ -291,6 +546,135 @@ final class OntologyTransferMergeRefactorer {
             return false;
         }
         return true;
+    }
+
+    private static boolean matchesAnnotationLang(OWLAxiom ax, String langFilter) {
+        if (!(ax instanceof OWLAnnotationAssertionAxiom ann)) {
+            return false;
+        }
+        if (!(ann.getValue() instanceof OWLLiteral lit)) {
+            return false;
+        }
+        String trimmed = langFilter.trim();
+        if (trimmed.isEmpty() || "none".equalsIgnoreCase(trimmed)) {
+            return !lit.hasLang();
+        }
+        return lit.hasLang() && lit.getLang().equalsIgnoreCase(trimmed);
+    }
+
+    private static boolean matchesClassExpressionKind(OWLAxiom ax, ClassExpressionKind kind) {
+        boolean hasClassExpressions = false;
+        boolean hasAnonymous = false;
+        boolean isGci = false;
+
+        if (ax instanceof OWLSubClassOfAxiom sub) {
+            hasClassExpressions = true;
+            hasAnonymous = sub.getSubClass().isAnonymous() || sub.getSuperClass().isAnonymous();
+            isGci = sub.isGCI();
+        } else if (ax instanceof OWLEquivalentClassesAxiom eq) {
+            hasClassExpressions = true;
+            hasAnonymous = eq.getClassExpressions().stream().anyMatch(OWLClassExpression::isAnonymous);
+        } else if (ax instanceof OWLDisjointClassesAxiom disj) {
+            hasClassExpressions = true;
+            hasAnonymous = disj.getClassExpressions().stream().anyMatch(OWLClassExpression::isAnonymous);
+        } else if (ax instanceof OWLDisjointUnionAxiom du) {
+            hasClassExpressions = true;
+            hasAnonymous = du.getClassExpressions().stream().anyMatch(OWLClassExpression::isAnonymous);
+        } else if (ax instanceof OWLObjectPropertyDomainAxiom dom) {
+            hasClassExpressions = true;
+            hasAnonymous = dom.getDomain().isAnonymous();
+        } else if (ax instanceof OWLObjectPropertyRangeAxiom rng) {
+            hasClassExpressions = true;
+            hasAnonymous = rng.getRange().isAnonymous();
+        } else if (ax instanceof OWLDataPropertyDomainAxiom dom) {
+            hasClassExpressions = true;
+            hasAnonymous = dom.getDomain().isAnonymous();
+        } else if (ax instanceof OWLClassAssertionAxiom ca) {
+            hasClassExpressions = true;
+            hasAnonymous = ca.getClassExpression().isAnonymous();
+        } else if (ax instanceof OWLHasKeyAxiom hk) {
+            hasClassExpressions = true;
+            hasAnonymous = hk.getClassExpression().isAnonymous();
+        }
+
+        return switch (kind) {
+            case ANY -> true;
+            case NAMED_ONLY -> hasClassExpressions && !hasAnonymous;
+            case ANONYMOUS_ONLY -> hasClassExpressions && hasAnonymous;
+            case GCI_ONLY -> isGci;
+            case NO_ANONYMOUS -> !hasAnonymous;
+        };
+    }
+
+    private static boolean matchesSubjectEntityTypes(
+            OWLAxiom ax,
+            Set<EntityType<?>> allowed,
+            Map<IRI, Set<OWLEntity>> sourceEntityIndex) {
+        if (ax instanceof OWLDeclarationAxiom decl) {
+            return allowed.contains(decl.getEntity().getEntityType());
+        }
+        if (ax instanceof OWLAnnotationAssertionAxiom ann) {
+            if (ann.getSubject() instanceof IRI subj) {
+                Set<OWLEntity> entities = sourceEntityIndex.get(subj);
+                if (entities != null) {
+                    for (OWLEntity e : entities) {
+                        if (allowed.contains(e.getEntityType())) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        if (ax instanceof OWLSubClassOfAxiom
+                || ax instanceof OWLEquivalentClassesAxiom
+                || ax instanceof OWLDisjointClassesAxiom
+                || ax instanceof OWLDisjointUnionAxiom
+                || ax instanceof OWLHasKeyAxiom) {
+            return allowed.contains(EntityType.CLASS);
+        }
+        if (ax instanceof OWLSubObjectPropertyOfAxiom
+                || ax instanceof OWLSubPropertyChainOfAxiom
+                || ax instanceof OWLObjectPropertyDomainAxiom
+                || ax instanceof OWLObjectPropertyRangeAxiom
+                || ax instanceof OWLEquivalentObjectPropertiesAxiom
+                || ax instanceof OWLDisjointObjectPropertiesAxiom
+                || ax instanceof OWLInverseObjectPropertiesAxiom
+                || ax instanceof OWLFunctionalObjectPropertyAxiom
+                || ax instanceof OWLInverseFunctionalObjectPropertyAxiom
+                || ax instanceof OWLTransitiveObjectPropertyAxiom
+                || ax instanceof OWLSymmetricObjectPropertyAxiom
+                || ax instanceof OWLAsymmetricObjectPropertyAxiom
+                || ax instanceof OWLReflexiveObjectPropertyAxiom
+                || ax instanceof OWLIrreflexiveObjectPropertyAxiom) {
+            return allowed.contains(EntityType.OBJECT_PROPERTY);
+        }
+        if (ax instanceof OWLSubDataPropertyOfAxiom
+                || ax instanceof OWLDataPropertyDomainAxiom
+                || ax instanceof OWLDataPropertyRangeAxiom
+                || ax instanceof OWLEquivalentDataPropertiesAxiom
+                || ax instanceof OWLDisjointDataPropertiesAxiom
+                || ax instanceof OWLFunctionalDataPropertyAxiom) {
+            return allowed.contains(EntityType.DATA_PROPERTY);
+        }
+        if (ax instanceof OWLSubAnnotationPropertyOfAxiom
+                || ax instanceof OWLAnnotationPropertyDomainAxiom
+                || ax instanceof OWLAnnotationPropertyRangeAxiom) {
+            return allowed.contains(EntityType.ANNOTATION_PROPERTY);
+        }
+        if (ax instanceof OWLClassAssertionAxiom
+                || ax instanceof OWLObjectPropertyAssertionAxiom
+                || ax instanceof OWLDataPropertyAssertionAxiom
+                || ax instanceof OWLNegativeObjectPropertyAssertionAxiom
+                || ax instanceof OWLNegativeDataPropertyAssertionAxiom
+                || ax instanceof OWLSameIndividualAxiom
+                || ax instanceof OWLDifferentIndividualsAxiom) {
+            return allowed.contains(EntityType.NAMED_INDIVIDUAL);
+        }
+        if (ax instanceof OWLDatatypeDefinitionAxiom) {
+            return allowed.contains(EntityType.DATATYPE);
+        }
+        return false;
     }
 
     private static boolean matchesDefinedEntityFilter(OWLAxiom ax, Set<IRI> defined) {
@@ -424,6 +808,38 @@ final class OntologyTransferMergeRefactorer {
         if (ax instanceof OWLFunctionalDataPropertyAxiom f) {
             return !f.getProperty().isAnonymous()
                     && defined.contains(f.getProperty().asOWLDataProperty().getIRI());
+        }
+        if (ax instanceof OWLHasKeyAxiom hk) {
+            return !hk.getClassExpression().isAnonymous()
+                    && defined.contains(hk.getClassExpression().asOWLClass().getIRI());
+        }
+        if (ax instanceof OWLDatatypeDefinitionAxiom dt) {
+            return defined.contains(dt.getDatatype().getIRI());
+        }
+        if (ax instanceof OWLSameIndividualAxiom si) {
+            for (OWLIndividual ind : si.getIndividuals()) {
+                if (ind.isNamed() && defined.contains(ind.asOWLNamedIndividual().getIRI())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (ax instanceof OWLDifferentIndividualsAxiom di) {
+            for (OWLIndividual ind : di.getIndividuals()) {
+                if (ind.isNamed() && defined.contains(ind.asOWLNamedIndividual().getIRI())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (ax instanceof OWLSubAnnotationPropertyOfAxiom sap) {
+            return defined.contains(sap.getSubProperty().getIRI());
+        }
+        if (ax instanceof OWLAnnotationPropertyDomainAxiom apd) {
+            return defined.contains(apd.getProperty().getIRI());
+        }
+        if (ax instanceof OWLAnnotationPropertyRangeAxiom apr) {
+            return defined.contains(apr.getProperty().getIRI());
         }
         return false;
     }

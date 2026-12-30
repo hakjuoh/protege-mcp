@@ -123,7 +123,7 @@ public interface ContextToolApi {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record OntologyAnnotationOutput(
+    record NestedOntologyAnnotationLeafOutput(
             @Param(required = true, description = "Rendered annotation property display name.")
             String property,
             @JsonProperty("property_iri")
@@ -138,6 +138,46 @@ public interface ContextToolApi {
             String lang,
             @Param(description = "Datatype IRI of the literal.")
             String datatype) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record NestedOntologyAnnotationOutput(
+            @Param(required = true, description = "Rendered annotation property display name.")
+            String property,
+            @JsonProperty("property_iri")
+            @Param(required = true, description = "Absolute IRI of the annotation property.")
+            String propertyIri,
+            @Param(description = "Literal value of the annotation.")
+            String value,
+            @JsonProperty("value_iri")
+            @Param(description = "IRI value of the annotation.")
+            String valueIri,
+            @Param(description = "BCP-47 language tag of the literal.")
+            String lang,
+            @Param(description = "Datatype IRI of the literal.")
+            String datatype,
+            @Param(maxItems = 64, description = "Optional nested annotations on this annotation.")
+            List<NestedOntologyAnnotationLeafOutput> annotations) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record OntologyAnnotationOutput(
+            @Param(required = true, description = "Rendered annotation property display name.")
+            String property,
+            @JsonProperty("property_iri")
+            @Param(required = true, description = "Absolute IRI of the annotation property.")
+            String propertyIri,
+            @Param(description = "Literal value of the annotation.")
+            String value,
+            @JsonProperty("value_iri")
+            @Param(description = "IRI value of the annotation.")
+            String valueIri,
+            @Param(description = "BCP-47 language tag of the literal.")
+            String lang,
+            @Param(description = "Datatype IRI of the literal.")
+            String datatype,
+            @Param(maxItems = 64, description = "Optional nested annotations on this annotation.")
+            List<NestedOntologyAnnotationOutput> annotations) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

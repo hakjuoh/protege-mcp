@@ -138,7 +138,8 @@ public final class WriteTools implements WorkspaceEditToolApi {
                     description = "Ontology scope to gather: 'imports_closure' (default) or 'loaded'.")
             String scope,
 
-            @Param(enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo"},
+            @Param(enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo",
+                            "json_ld", "n_triples"},
                     description = "Optional explicit target serialization format for gathered files.")
             String format,
 

@@ -33,12 +33,15 @@ import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
+import org.semanticweb.owlapi.model.OWLEquivalentObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLFunctionalObjectPropertyAxiom;
 import org.semanticweb.owlapi.model.OWLHasKeyAxiom;
 import org.semanticweb.owlapi.model.OWLInverseObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
+import org.semanticweb.owlapi.model.OWLObjectPropertyDomainAxiom;
 import org.semanticweb.owlapi.model.OWLObjectPropertyRangeAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
@@ -919,5 +922,107 @@ class AxiomsTest {
                 "axiom_type", "subclass_of", "sub", "Dog", "super", "Animal"));
         assertEquals(a1, a2, "identical operands over distinct managers build equal axioms");
         assertNotSame(a1, a2, "but they are distinct instances");
+    }
+
+    @Test
+    void inverseObjectPropertyExpressionWorksAcrossAllObjectPropertyAxioms() throws OWLOntologyCreationException {
+        OWLModelManager mm = FakeModelManager.empty();
+        var p = mm.getOWLDataFactory().getOWLObjectProperty(IRI.create(NS + "hasPart"));
+        var invP = mm.getOWLDataFactory().getOWLObjectInverseOf(p);
+
+        var subProp = (OWLSubObjectPropertyOfAxiom) Axioms.build(mm, map(
+                "axiom_type", "sub_object_property_of",
+                "property", "inverse(" + NS + "hasPart)",
+                "super_property", NS + "relatedTo"));
+        assertEquals(invP, subProp.getSubProperty());
+
+        var dom = (OWLObjectPropertyDomainAxiom) Axioms.build(mm, map(
+                "axiom_type", "object_property_domain",
+                "property", "ObjectInverseOf(" + NS + "hasPart)",
+                "domain", NS + "Part"));
+        assertEquals(invP, dom.getProperty());
+
+        var rng = (OWLObjectPropertyRangeAxiom) Axioms.build(mm, map(
+                "axiom_type", "object_property_range",
+                "property", "inverse " + NS + "hasPart",
+                "range", NS + "Whole"));
+        assertEquals(invP, rng.getProperty());
+
+        var opa = (OWLObjectPropertyAssertionAxiom) Axioms.build(mm, map(
+                "axiom_type", "object_property_assertion",
+                "property", "inverse(" + NS + "hasPart)",
+                "subject", NS + "wheel",
+                "object", NS + "car"));
+        assertEquals(invP, opa.getProperty());
+
+        var eq = (OWLEquivalentObjectPropertiesAxiom) Axioms.build(mm, map(
+                "axiom_type", "equivalent_object_properties",
+                "properties", List.of("inverse(" + NS + "hasPart)", NS + "partOf")));
+        assertTrue(eq.getProperties().contains(invP));
+
+        var trans = (OWLTransitiveObjectPropertyAxiom) Axioms.build(mm, map(
+                "axiom_type", "transitive_object_property",
+                "property", "inverse(" + NS + "hasPart)"));
+        assertEquals(invP, trans.getProperty());
+
+        var hk = (OWLHasKeyAxiom) Axioms.build(mm, map(
+                "axiom_type", "has_key",
+                "class", NS + "Part",
+                "properties", List.of("inverse(" + NS + "hasPart)")));
+        assertTrue(hk.getPropertyExpressions().contains(invP));
+    }
+
+    @Test
+    void multiLevelNestedAxiomAnnotationsBuildSerializeAndEnforceMaxDepth() throws OWLOntologyCreationException {
+        OWLModelManager mm = managerWithClasses("Dog", "Animal");
+        Map<String, Object> level3 = map(
+                "property", "rdfs:comment",
+                "value", "verified by reviewer",
+                "lang", "en");
+        Map<String, Object> level2 = map(
+                "property", NS + "source",
+                "value", "ISO-1234",
+                "annotations", List.of(level3));
+        Map<String, Object> level1 = map(
+                "property", "rdfs:comment",
+                "value", "Dog is a kind of Animal",
+                "annotations", List.of(level2));
+
+        OWLAxiom ax = Axioms.build(mm, map(
+                "axiom_type", "subclass_of",
+                "sub", "Dog",
+                "super", "Animal",
+                "annotations", List.of(level1)));
+        assertEquals(1, ax.getAnnotations().size());
+        var ann1 = ax.getAnnotations().iterator().next();
+        assertEquals(1, ann1.getAnnotations().size());
+        var ann2 = ann1.getAnnotations().iterator().next();
+        assertEquals(1, ann2.getAnnotations().size());
+        var ann3 = ann2.getAnnotations().iterator().next();
+        assertEquals("verified by reviewer", ann3.getValue().asLiteral().get().getLiteral());
+
+        // EntityJson surfaces nested annotations deterministically
+        Map<String, Object> json = EntityJson.annotationJson(mm, ann1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nested1 = (List<Map<String, Object>>) json.get("annotations");
+        assertNotNull(nested1);
+        assertEquals(1, nested1.size());
+        assertEquals("ISO-1234", nested1.get(0).get("value"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nested2 = (List<Map<String, Object>>) nested1.get(0).get("annotations");
+        assertNotNull(nested2);
+        assertEquals("verified by reviewer", nested2.get(0).get("value"));
+
+        // Exceeding maximum nesting depth fails cleanly
+        Map<String, Object> tooDeep = map("property", "rdfs:comment", "value", "L5");
+        for (int i = 4; i >= 1; i--) {
+            tooDeep = map("property", "rdfs:comment", "value", "L" + i, "annotations", List.of(tooDeep));
+        }
+        Map<String, Object> finalTooDeep = tooDeep;
+        assertThrows(ToolArgException.class, () -> Axioms.build(mm, map(
+                "axiom_type", "subclass_of",
+                "sub", "Dog",
+                "super", "Animal",
+                "annotations", List.of(finalTooDeep))));
     }
 }

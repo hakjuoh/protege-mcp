@@ -50,6 +50,10 @@ public final class EntityJson {
      * write) so they never drift: {@code {property, property_iri, value | value_iri, lang?, datatype?}}.
      */
     public static Map<String, Object> annotationJson(OWLModelManager mm, OWLAnnotation ann) {
+        return annotationJson(mm, ann, 0);
+    }
+
+    private static Map<String, Object> annotationJson(OWLModelManager mm, OWLAnnotation ann, int depth) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("property", mm.getRendering(ann.getProperty()));
         m.put("property_iri", ann.getProperty().getIRI().toString());
@@ -67,6 +71,16 @@ public final class EntityJson {
             }
         } else {
             m.put("value_iri", ann.getValue().toString());
+        }
+        if (depth < 2 && !ann.getAnnotations().isEmpty()) {
+            List<OWLAnnotation> sortedNested = new ArrayList<>(ann.getAnnotations());
+            sortedNested.sort(Comparator.comparing(a -> a.getProperty().getIRI().toString()
+                    + "\0" + a.getValue().toString()));
+            List<Map<String, Object>> nestedJson = new ArrayList<>(sortedNested.size());
+            for (OWLAnnotation nested : sortedNested) {
+                nestedJson.add(annotationJson(mm, nested, depth + 1));
+            }
+            m.put("annotations", nestedJson);
         }
         return m;
     }

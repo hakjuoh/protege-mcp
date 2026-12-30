@@ -2009,14 +2009,34 @@ final class HeadlessSessionWorkspace {
                     false);
         }
 
+        boolean writeOnlyExport = false;
+        if (explicitFormat != null) {
+            writeOnlyExport = explicitFormat.isWriteOnly();
+        } else if (pathArg != null) {
+            try {
+                var inferred = io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat
+                        .fromPathExtension(targetPath.getFileName().toString());
+                writeOnlyExport = inferred != null && inferred.isWriteOnly();
+            } catch (IllegalArgumentException invalid) {
+                throw failure("invalid_request", invalid.getMessage(), false);
+            }
+        }
+        if (writeOnlyExport && pathArg == null) {
+            throw failure("invalid_request",
+                    "Write-only export formats require an explicit 'path' so the active ontology document is not overwritten.",
+                    false);
+        }
+
         HeadlessOntologySaver.SaveOutcome outcome = saveOneOntology(activeOntology, targetPath, saveOpts);
-        activeDocumentPath = outcome.path();
-        documentPaths.put(activeOntology, outcome.path());
-        dirtyIds.remove(activeOntology.getOntologyID());
-        sessionRevision.incrementAndGet();
+        if (!writeOnlyExport) {
+            activeDocumentPath = outcome.path();
+            documentPaths.put(activeOntology, outcome.path());
+            dirtyIds.remove(activeOntology.getOntologyID());
+            sessionRevision.incrementAndGet();
+        }
 
         Map<String, Object> out = new LinkedHashMap<>(outcome.toMap());
-        out.put("dirty", false);
+        out.put("dirty", dirtyIds.contains(activeOntology.getOntologyID()));
         out.put("new_revision", revisionMap(currentRevision()));
         return out;
     }

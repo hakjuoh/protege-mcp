@@ -421,16 +421,24 @@ final class HeadlessReasoningAndBridgeHandler {
     }
 
     private static OntologySerializationFormat resolveFormat(String formatArg, Path destination) {
+        OntologySerializationFormat resolved;
         if (formatArg != null && !formatArg.isBlank()) {
             try {
-                return OntologySerializationFormat.parse(formatArg);
+                resolved = OntologySerializationFormat.parse(formatArg);
             } catch (IllegalArgumentException invalid) {
                 throw failure("invalid_request", invalid.getMessage());
             }
+        } else {
+            OntologySerializationFormat inferred = OntologySerializationFormat.fromPathExtension(
+                    destination.getFileName().toString());
+            resolved = inferred != null ? inferred : OntologySerializationFormat.TURTLE;
         }
-        OntologySerializationFormat inferred = OntologySerializationFormat.fromPathExtension(
-                destination.getFileName().toString());
-        return inferred != null ? inferred : OntologySerializationFormat.TURTLE;
+        if (resolved.isWriteOnly()) {
+            throw failure("invalid_request",
+                    "Bridge modules require a reloadable format; '" + resolved.wireName()
+                            + "' is write-only.");
+        }
+        return resolved;
     }
 
     private static List<MappingInput> parseMappings(Object raw) {

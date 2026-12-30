@@ -51,6 +51,16 @@ class MenuParityEnumsAndHeadlessTest {
                 OntologySerializationFormat.parse("fss"));
         assertEquals(OntologySerializationFormat.OBO,
                 OntologySerializationFormat.parse("obo"));
+        assertEquals(OntologySerializationFormat.JSON_LD,
+                OntologySerializationFormat.parse("jsonld"));
+        assertEquals(OntologySerializationFormat.N_TRIPLES,
+                OntologySerializationFormat.parse("nt"));
+        assertEquals(OntologySerializationFormat.LATEX,
+                OntologySerializationFormat.parse("tex"));
+        assertEquals(OntologySerializationFormat.DL_SYNTAX,
+                OntologySerializationFormat.parse("dl"));
+        assertEquals(OntologySerializationFormat.KRSS2,
+                OntologySerializationFormat.parse("krss2"));
 
         assertTrue(OntologySerializationFormat.TURTLE.createFormat() instanceof TurtleDocumentFormat);
         assertTrue(OntologySerializationFormat.RDF_XML.createFormat() instanceof RDFXMLDocumentFormat);
@@ -61,13 +71,25 @@ class MenuParityEnumsAndHeadlessTest {
 
         assertEquals(OntologySerializationFormat.TURTLE,
                 OntologySerializationFormat.fromPathExtension("/tmp/test.ttl"));
+        assertEquals(OntologySerializationFormat.JSON_LD,
+                OntologySerializationFormat.fromPathExtension("/tmp/test.jsonld"));
+        assertEquals(OntologySerializationFormat.N_TRIPLES,
+                OntologySerializationFormat.fromPathExtension("/tmp/test.nt"));
+        assertEquals(OntologySerializationFormat.LATEX,
+                OntologySerializationFormat.fromPathExtension("/tmp/test.tex"));
+        assertEquals(OntologySerializationFormat.DL_SYNTAX,
+                OntologySerializationFormat.fromPathExtension("/tmp/test.dl"));
+        assertEquals(OntologySerializationFormat.KRSS2,
+                OntologySerializationFormat.fromPathExtension("/tmp/test.krss2"));
         assertNull(OntologySerializationFormat.fromPathExtension("/tmp/noext"));
         assertThrows(IllegalArgumentException.class,
-                () -> OntologySerializationFormat.fromPathExtension("/tmp/bad.jsonld"));
+                () -> OntologySerializationFormat.fromPathExtension("/tmp/bad.parquet"));
         assertThrows(IllegalArgumentException.class,
-                () -> OntologySerializationFormat.parse("jsonld"));
+                () -> OntologySerializationFormat.parse("parquet"));
         assertEquals("my.ontology",
                 OntologySerializationFormat.stripKnownExtension("my.ontology.ttl"));
+        assertEquals("my.ontology",
+                OntologySerializationFormat.stripKnownExtension("my.ontology.jsonld"));
     }
 
     @Test

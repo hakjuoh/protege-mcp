@@ -67,8 +67,9 @@ public interface WorkspaceEditToolApi {
             @Param(description = "Optional project-confined file path to save to (save-as).")
             String path,
 
-            @Param(enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo"},
-                    description = "Optional explicit serialization format.")
+            @Param(enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo",
+                            "json_ld", "n_triples", "latex", "dl_syntax", "krss2"},
+                    description = "Optional explicit serialization format (latex, dl_syntax, and krss2 are write-only export formats that do not rebind the active document or support verify_round_trip).")
             String format,
 
             @Param(description = "Save every dirty ontology to its existing document (default false).")

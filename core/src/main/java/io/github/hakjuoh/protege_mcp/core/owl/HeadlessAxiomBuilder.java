@@ -37,7 +37,9 @@ import org.semanticweb.owlapi.vocab.OWL2Datatype;
 public final class HeadlessAxiomBuilder {
 
     private static final Pattern INVERSE_PATTERN = Pattern.compile(
-            "^(?:inverse|ObjectInverseOf)\\s*\\(\\s*(.+?)\\s*\\)$", Pattern.CASE_INSENSITIVE);
+            "^(?:(?:inverse|ObjectInverseOf)\\s*\\(\\s*(.+?)\\s*\\)|inverse\\s+(.+))$",
+            Pattern.CASE_INSENSITIVE);
+    private static final int MAX_ANNOTATION_DEPTH = 4;
 
     private HeadlessAxiomBuilder() {
     }
@@ -203,9 +205,19 @@ public final class HeadlessAxiomBuilder {
 
     private static Set<OWLAnnotation> buildAnnotations(OWLOntology active, Set<OWLOntology> closure,
             Map<String, Object> a, boolean strict, OWLDataFactory df) {
+        return buildAnnotations(active, closure, a, strict, df, 0);
+    }
+
+    private static Set<OWLAnnotation> buildAnnotations(OWLOntology active, Set<OWLOntology> closure,
+            Map<String, Object> a, boolean strict, OWLDataFactory df, int depth) {
         Object raw = a.get("annotations");
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             return Set.of();
+        }
+        if (depth >= MAX_ANNOTATION_DEPTH) {
+            throw new HeadlessEntitySupport.ResolutionException("invalid_request",
+                    "Nested annotations exceed maximum supported depth (" + MAX_ANNOTATION_DEPTH + ").",
+                    Map.of("max_depth", MAX_ANNOTATION_DEPTH), false);
         }
         Set<OWLAnnotation> out = new LinkedHashSet<>();
         for (Object item : list) {
@@ -217,7 +229,8 @@ public final class HeadlessAxiomBuilder {
             OWLAnnotationProperty prop = annProp(active, closure,
                     optString(annMap, "property", "rdfs:label"), strict);
             OWLAnnotationValue val = annotationValue(active, closure, annMap, strict, df);
-            out.add(df.getOWLAnnotation(prop, val));
+            Set<OWLAnnotation> nested = buildAnnotations(active, closure, annMap, strict, df, depth + 1);
+            out.add(nested.isEmpty() ? df.getOWLAnnotation(prop, val) : df.getOWLAnnotation(prop, val, nested));
         }
         return out;
     }
@@ -270,14 +283,23 @@ public final class HeadlessAxiomBuilder {
 
     private static OWLObjectPropertyExpression objPropExpr(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean strict) {
-        Matcher inv = INVERSE_PATTERN.matcher(ref.trim());
-        if (inv.matches()) {
+        String inner = inverseOperand(ref);
+        if (inner != null) {
             OWLObjectProperty base = HeadlessEntitySupport.resolveEntity(active, closure,
-                    inv.group(1), EntityType.OBJECT_PROPERTY, strict, true);
+                    inner, EntityType.OBJECT_PROPERTY, strict, true);
             return active.getOWLOntologyManager().getOWLDataFactory().getOWLObjectInverseOf(base);
         }
         return HeadlessEntitySupport.resolveEntity(active, closure, ref,
                 EntityType.OBJECT_PROPERTY, strict, true);
+    }
+
+    private static String inverseOperand(String ref) {
+        Matcher inv = INVERSE_PATTERN.matcher(ref.trim());
+        if (!inv.matches()) {
+            return null;
+        }
+        String grouped = inv.group(1) != null ? inv.group(1) : inv.group(2);
+        return grouped == null ? null : grouped.trim();
     }
 
     private static Set<OWLObjectPropertyExpression> objPropList(OWLOntology active,
@@ -314,6 +336,9 @@ public final class HeadlessAxiomBuilder {
 
     private static OWLPropertyExpression anyProperty(OWLOntology active, Set<OWLOntology> closure,
             String ref, boolean strict) {
+        if (inverseOperand(ref) != null) {
+            return objPropExpr(active, closure, ref, strict);
+        }
         Set<OWLEntity> matches = HeadlessEntitySupport.findEntities(active, closure, ref);
         for (OWLEntity e : matches) {
             if (e.isOWLDataProperty()) {

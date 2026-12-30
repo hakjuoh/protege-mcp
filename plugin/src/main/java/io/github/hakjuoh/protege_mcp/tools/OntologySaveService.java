@@ -200,12 +200,51 @@ final class OntologySaveService {
                     : (current != null ? current : OntologySerializationFormat.RDF_XML.createFormat());
         }
 
+        boolean isWriteOnly = FormatCompatibility.isWriteOnlyFormat(format);
+        if (isWriteOnly && path == null) {
+            return Tools.error(
+                    "Format '" + format.getClass().getSimpleName()
+                            + "' is write-only; pass an explicit 'path' to export without"
+                            + " overwriting or rebinding the active ontology document.");
+        }
+
         boolean isObo = FormatCompatibility.isOboFormat(format);
         FormatCompatibility.OboCompatibility obo =
                 isObo ? FormatCompatibility.oboCompatibility(ont) : null;
         FormatCompatibility.LossyWarning lossy = FormatCompatibility.detectLoss(ont, format);
         if (ON_LOSSY_FAIL.equals(onLossy) && lossy != null) {
             return lossyRefusal(format.getClass().getSimpleName(), file.toString(), obo, lossy);
+        }
+
+        if (isWriteOnly) {
+            File dir = file.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+                return Tools.error("Cannot create directory: " + dir);
+            }
+            if (format.isPrefixOWLOntologyFormat()
+                    && current != null
+                    && current.isPrefixOWLOntologyFormat()) {
+                format.asPrefixOWLOntologyFormat()
+                        .copyPrefixesFrom(current.asPrefixOWLOntologyFormat());
+            }
+            try {
+                // Write-only export formats (LaTeX, DL syntax, KRSS2) must NEVER rebind the
+                // active ontology's document IRI or primary format.
+                om.saveOntology(ont, format, IRI.create(file));
+            } catch (OWLOntologyStorageException | RuntimeException e) {
+                throw new ToolArgException(
+                        "Failed to export ontology in format '"
+                                + format.getClass().getSimpleName()
+                                + "' to " + file + ": " + e.getMessage());
+            }
+            Tools.Json ok =
+                    Tools.json()
+                            .put("saved", true)
+                            .put("path", file.toString())
+                            .put("format", format.getClass().getSimpleName())
+                            .putIfNotNull("policy_bootstrap", policyBootstrap);
+            attachLossy(ok, obo, lossy);
+            return ok.result();
         }
 
         if (path != null || requestedFormat != null) {
@@ -483,6 +522,13 @@ final class OntologySaveService {
                     ? requestedFormat.createFormat()
                     : (current != null ? current : formatForPath(target.toString(), null));
         }
+        if (FormatCompatibility.isWriteOnlyFormat(format)) {
+            throw new ToolArgException(
+                    "Format '" + format.getClass().getSimpleName()
+                            + "' is write-only and does not support verify_round_trip, atomic, or"
+                            + " backup saves. Use save_ontology with an explicit path without"
+                            + " verify_round_trip/atomic/backup.");
+        }
         if (format != current
                 && format.isPrefixOWLOntologyFormat()
                 && current != null
@@ -629,6 +675,12 @@ final class OntologySaveService {
                 FormatCompatibility.OboCompatibility obo,
                 FormatCompatibility.LossyWarning lossy) {}
 
+        if (requestedFormat != null && requestedFormat.isWriteOnly()) {
+            return Tools.error(
+                    "gather_ontologies requires a reloadable format so the generated"
+                            + " catalog-v001.xml can be loaded offline; '"
+                            + requestedFormat.wireName() + "' is write-only.");
+        }
         List<PlannedGather> planned = new ArrayList<>();
         Set<String> usedNames = new LinkedHashSet<>();
         for (int i = 0; i < targets.size(); i++) {

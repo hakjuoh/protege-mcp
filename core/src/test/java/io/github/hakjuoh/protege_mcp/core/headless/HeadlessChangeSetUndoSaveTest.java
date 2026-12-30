@@ -3,6 +3,7 @@ package io.github.hakjuoh.protege_mcp.core.headless;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -310,6 +311,78 @@ class HeadlessChangeSetUndoSaveTest {
         assertEquals("policy_invalid", ex.code());
         assertTrue(ex.getMessage().contains("schema_invalid"),
                 "Expected concrete issue code in error message, got: " + ex.getMessage());
+    }
+
+    @Test
+    void headlessSupportsInversePropertyNestedAnnotationsAndExtendedSaveFormats(@TempDir Path tempDir)
+            throws Exception {
+        Path policy = writeProject(tempDir, "extended-save-test");
+        HeadlessToolService service = new HeadlessToolService(
+                policy, new ReasonerFactory(), Clock.systemUTC());
+
+        // 1. Stage + commit inverse(P) and multi-level nested axiom annotations
+        Map<String, Object> preview = service.execute("preview_change_set", Map.of(
+                "operations", List.of(
+                        Map.of("op", "add", "axiom_type", "declaration",
+                                "entity", "https://example.org/root#hasPart", "entity_type", "object_property"),
+                        Map.of("op", "add", "axiom_type", "declaration",
+                                "entity", "https://example.org/root#partOf", "entity_type", "object_property"),
+                        Map.of("op", "add", "axiom_type", "sub_object_property_of",
+                                "property", "inverse https://example.org/root#hasPart",
+                                "super_property", "https://example.org/root#partOf",
+                                "annotations", List.of(Map.of(
+                                        "property", "rdfs:comment",
+                                        "value", "L1 note",
+                                        "annotations", List.of(Map.of(
+                                                "property", "rdfs:comment",
+                                                "value", "L2 provenance"))))))),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT);
+        assertEquals(Boolean.TRUE, preview.get("committable"), () -> preview.toString());
+        service.execute("commit_change_set", Map.of(
+                "change_set_id", preview.get("change_set_id"),
+                "expected_revision", preview.get("base_revision")),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT);
+
+        // 2. Round-trip verified save in JSON-LD and N-Triples
+        Map<String, Object> jsonld = service.execute("save_ontology", Map.of(
+                "path", "out.jsonld",
+                "verify_round_trip", true),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT);
+        assertEquals(Boolean.TRUE, jsonld.get("saved"));
+        assertEquals(Boolean.TRUE, jsonld.get("verified_round_trip"));
+        assertTrue(Files.readString(tempDir.resolve("out.jsonld")).contains("hasPart"));
+
+        Map<String, Object> nt = service.execute("save_ontology", Map.of(
+                "path", "out.nt",
+                "verify_round_trip", true),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT);
+        assertEquals(Boolean.TRUE, nt.get("saved"));
+        assertEquals(Boolean.TRUE, nt.get("verified_round_trip"));
+        assertTrue(Files.readString(tempDir.resolve("out.nt")).contains("hasPart"));
+
+        // 3. Write-only LaTeX, DL syntax, KRSS2 export with lossy_format_warning
+        for (String[] pair : new String[][] {
+                {"out.tex", "latex"}, {"out.dl", "dl_syntax"}, {"out.krss2", "krss2"}}) {
+            Map<String, Object> exported = service.execute("save_ontology", Map.of(
+                    "path", pair[0],
+                    "format", pair[1]),
+                    HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT);
+            assertEquals(Boolean.TRUE, exported.get("saved"), pair[1]);
+            assertNotNull(exported.get("lossy_format_warning"), pair[1]);
+            assertTrue(Files.size(tempDir.resolve(pair[0])) > 0, pair[1]);
+        }
+
+        // 4. Write-only format refuses verify_round_trip=true and on_lossy=fail
+        assertThrows(HeadlessExecutionException.class, () -> service.execute("save_ontology", Map.of(
+                "path", "out-verified.tex",
+                "format", "latex",
+                "verify_round_trip", true),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT));
+        assertThrows(HeadlessExecutionException.class, () -> service.execute("save_ontology", Map.of(
+                "path", "out-strict.tex",
+                "format", "latex",
+                "on_lossy", "fail"),
+                HeadlessToolService.DEFAULT_CAPABILITIES, MAX_IN, MAX_OUT));
     }
 
     private static Path writeProject(Path root, String projectId) throws Exception {

@@ -181,7 +181,8 @@ public interface CrossFrameworkBridgeToolApi {
             String output,
 
             @Param(minLength = 1, maxLength = 64,
-                    enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo"},
+                    enumValues = {"rdf_xml", "turtle", "owl_xml", "manchester", "functional", "obo",
+                            "json_ld", "n_triples"},
                     description = "Optional serialization format (inferred from 'output' extension if omitted).")
             String format,
 

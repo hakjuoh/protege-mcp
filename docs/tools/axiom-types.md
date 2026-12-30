@@ -19,9 +19,9 @@ nav_order: 15
 
 ## Overview
 
-An axiom operand set is a single JSON object. It always contains `axiom_type` (a string from the enum below), and then the operands that that type needs — no more, no less. Entity operands are given as an **IRI or display name** (the active renderer); class operands may additionally be a **Manchester-syntax class expression** (e.g. `Animal and (hasOwner some Person)`), and `range` may be a Manchester-syntax data range (e.g. `xsd:integer[>= 0]` or `{1, 2, 3}`).
+An axiom operand set is a single JSON object. It always contains `axiom_type` (a string from the enum below), and then the operands that that type needs — no more, no less. Entity operands are given as an **IRI or display name** (the active renderer); class operands may additionally be a **Manchester-syntax class expression** (e.g. `Animal and (hasOwner some Person)`), object-property operands may be an **inverse object-property expression** (`inverse(P)`, `inverse P`, or `ObjectInverseOf(P)`), and `range` may be a Manchester-syntax data range (e.g. `xsd:integer[>= 0]` or `{1, 2, 3}`).
 
-Every `axiom_type` may additionally carry an optional `annotations` array (the reified `owl:Axiom` pattern): when present, the built axiom is wrapped with those annotations via `OWLAxiom.getAnnotatedAxiom`, so reified `owl:Axiom` blocks round-trip.
+Every `axiom_type` may additionally carry an optional `annotations` array (the reified `owl:Axiom` pattern), and each annotation entry may itself carry nested `annotations` (multi-level provenance annotations, up to 3 levels in the schema / 4 levels in builders): when present, the built axiom is wrapped with those annotations via `OWLAxiom.getAnnotatedAxiom`, so reified `owl:Axiom` blocks round-trip.
 
 Because `op="add"` and `op="remove"` in `preview_change_set` and `apply_changes` share this exact builder, an add and a remove of the same operand set are perfectly symmetric.
 
@@ -122,6 +122,7 @@ Notes:
 | `value_iri` | string | IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to `value`; takes precedence when both are present). |
 | `lang` | string | Optional language tag for a literal value, e.g. `en`. |
 | `datatype` | string | Optional datatype IRI/name for a typed literal value. |
+| `annotations` | object[] | Optional nested annotations on this annotation (same element shape, up to 3 levels in the schema / 4 levels in builders). |
 
 When `annotations` is non-empty, the base axiom is re-emitted as an annotated axiom, reconstructing reified `owl:Axiom` blocks.
 

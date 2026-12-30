@@ -517,7 +517,7 @@ Accepts all `preview_bridge_module` arguments (`bridge_ontology_iri` required) p
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `output` | string | yes | — | Project-relative destination file path. |
-| `format` | string | no | inferred | Serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`). |
+| `format` | string | no | inferred | Serialization format (`rdf_xml`, `turtle`, `owl_xml`, `manchester`, `functional`, `obo`, `json_ld`, `n_triples`). |
 | `overwrite` | boolean | no | `false` | Allow overwriting an existing file. |
 | `load_into_workspace` | boolean | no | `false` | Load the compiled bridge into the live Protégé workspace without switching active ontology. |
 | `confirm` | boolean | yes | — | Must be `true` to write the bridge file. |

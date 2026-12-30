@@ -103,18 +103,42 @@ public final class FormatCompatibility {
         }
     }
 
+    private static final Set<String> WRITE_ONLY_FORMAT_NAMES = Set.of(
+            "LatexDocumentFormat",
+            "LatexAxiomsListDocumentFormat",
+            "DLSyntaxDocumentFormat",
+            "DLSyntaxHTMLDocumentFormat",
+            "KRSS2DocumentFormat",
+            "KRSSDocumentFormat");
+
     /** True for the OBO document format (matched by class simple name, dependency-clean). */
     public static boolean isOboFormat(OWLDocumentFormat format) {
         return format != null && "OBODocumentFormat".equals(format.getClass().getSimpleName());
     }
 
     /**
+     * True for write-only / non-round-trip export formats (LaTeX, DL syntax, KRSS/KRSS2).
+     * These formats cannot be reloaded losslessly and must not be bound as the ontology's
+     * primary editable document format or passed to verified round-trip saves.
+     */
+    public static boolean isWriteOnlyFormat(OWLDocumentFormat format) {
+        return format != null && WRITE_ONLY_FORMAT_NAMES.contains(format.getClass().getSimpleName());
+    }
+
+    /**
      * Predict serialization loss for {@code ontology} into {@code format}. Returns {@code null} when the
      * format is lossless for OWL 2 DL, or when OBO can nonetheless represent this particular ontology
-     * without loss (no false positives on clean content). Only the OBO frame model has a genuine,
-     * structurally-detectable limit in this OWLAPI version.
+     * without loss (no false positives on clean content). Write-only export formats (LaTeX, DL syntax,
+     * KRSS2) and OBO multi-valued frame tags are flagged.
      */
     public static LossyWarning detectLoss(OWLOntology ontology, OWLDocumentFormat format) {
+        if (isWriteOnlyFormat(format)) {
+            String name = format.getClass().getSimpleName();
+            return new LossyWarning(
+                    name,
+                    List.of(name + " is a write-only export format that does not support lossless OWL 2 round-trip reloading."),
+                    RECOMMENDATION);
+        }
         if (!isOboFormat(format)) {
             return null;
         }

@@ -94,16 +94,25 @@ public final class AnnotationBuilder {
         return df.getOWLLiteral(value);
     }
 
-    /** Build a single annotation from a map {@code {property, value | value_iri, lang, datatype}}. */
+    private static final int MAX_ANNOTATION_DEPTH = 4;
+
+    /** Build a single annotation from a map {@code {property, value | value_iri, lang, datatype, annotations?}}. */
     public static OWLAnnotation buildAnnotation(OWLModelManager mm, Map<String, Object> a) {
         return buildAnnotation(mm, a, false);
     }
 
     public static OWLAnnotation buildAnnotation(OWLModelManager mm, Map<String, Object> a,
             boolean strict) {
+        return buildAnnotation(mm, a, strict, 0);
+    }
+
+    private static OWLAnnotation buildAnnotation(OWLModelManager mm, Map<String, Object> a,
+            boolean strict, int depth) {
         OWLDataFactory df = mm.getOWLDataFactory();
-        return df.getOWLAnnotation(annotationProperty(mm, ToolArgs.optString(a, "property"), strict),
-                annotationValue(mm, a, strict));
+        OWLAnnotationProperty prop = annotationProperty(mm, ToolArgs.optString(a, "property"), strict);
+        OWLAnnotationValue val = annotationValue(mm, a, strict);
+        Set<OWLAnnotation> nested = annotationSet(mm, a, "annotations", strict, depth + 1);
+        return nested.isEmpty() ? df.getOWLAnnotation(prop, val) : df.getOWLAnnotation(prop, val, nested);
     }
 
     /** Build the (possibly empty) set of axiom/ontology annotations from the {@code key} array operand. */
@@ -113,9 +122,22 @@ public final class AnnotationBuilder {
 
     public static Set<OWLAnnotation> annotationSet(OWLModelManager mm, Map<String, Object> a,
             String key, boolean strict) {
+        return annotationSet(mm, a, key, strict, 0);
+    }
+
+    private static Set<OWLAnnotation> annotationSet(OWLModelManager mm, Map<String, Object> a,
+            String key, boolean strict, int depth) {
+        java.util.List<Map<String, Object>> items = ToolArgs.objList(a, key);
+        if (items.isEmpty()) {
+            return Set.of();
+        }
+        if (depth >= MAX_ANNOTATION_DEPTH) {
+            throw new ToolArgException("Nested annotations exceed maximum supported depth ("
+                    + MAX_ANNOTATION_DEPTH + ").");
+        }
         Set<OWLAnnotation> set = new LinkedHashSet<>();
-        for (Map<String, Object> item : ToolArgs.objList(a, key)) {
-            set.add(buildAnnotation(mm, item, strict));
+        for (Map<String, Object> item : items) {
+            set.add(buildAnnotation(mm, item, strict, depth));
         }
         return set;
     }

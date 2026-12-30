@@ -191,6 +191,13 @@ public final class HeadlessOntologySaver {
         }
         copyPrefixes(currentFormat, targetFormat);
 
+        boolean isWriteOnly = FormatCompatibility.isWriteOnlyFormat(targetFormat);
+        if (opts.verifyRoundTrip() && isWriteOnly) {
+            throw new IllegalArgumentException(
+                    "Format '" + formatName + "' is write-only and does not support"
+                            + " verify_round_trip, atomic, or backup saves.");
+        }
+
         Map<String, Object> oboReport = FormatCompatibility.isOboFormat(targetFormat)
                 ? FormatCompatibility.oboCompatibility(ontology).toJson()
                 : null;
@@ -263,7 +270,9 @@ public final class HeadlessOntologySaver {
             }
         }
 
-        manager.setOntologyFormat(ontology, targetFormat);
+        if (!isWriteOnly) {
+            manager.setOntologyFormat(ontology, targetFormat);
+        }
         return new SaveOutcome(confined, formatName, bytes.length, sha256,
                 opts.verifyRoundTrip(), roundTripClass, backupPath, lossyJson, oboReport);
     }

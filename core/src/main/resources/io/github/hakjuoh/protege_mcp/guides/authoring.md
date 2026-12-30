@@ -33,7 +33,7 @@ Use these tools to create, refactor, annotate, and atomically commit ontology ed
 - **Related Tools:** `refactor_axioms`, `deprecate_entity`, `preview_change_set`, `commit_change_set`.
 
 #### `transfer_axioms`
-- **When to Use:** Use when copying, moving, or deleting axioms filtered by axiom type, referenced entities, defined entities, or OWL 2 profile violations across loaded workspace ontologies.
+- **When to Use:** Use when copying, moving, deleting, or slicing/projecting axioms filtered by axiom type/exclusion, annotation properties/language, class-expression structure (`named_only`, `anonymous_only`, `gci_only`, `no_anonymous`), subject entity types, referenced or defined entities, or OWL 2 profile violations across loaded workspace ontologies, with optional `invert`, `strip_axiom_annotations`, `include_declarations`, `copy_prefixes`, `copy_ontology_annotations`, and `copy_imports`.
 - **Related Tools:** `merge_ontologies`, `extract_module`, `refactor_axioms`, `commit_change_set`.
 
 #### `merge_ontologies`

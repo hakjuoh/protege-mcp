@@ -82,7 +82,7 @@ public final class Axioms {
                         Tools.resolveIndividual(mm, Tools.reqString(a, "individual"), strict));
             case OBJECT_PROPERTY_ASSERTION:
                 return df.getOWLObjectPropertyAssertionAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "subject"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "object"), strict));
             case DATA_PROPERTY_ASSERTION:
@@ -92,7 +92,7 @@ public final class Axioms {
                         literal(mm, a, strict));
             case NEGATIVE_OBJECT_PROPERTY_ASSERTION:
                 return df.getOWLNegativeObjectPropertyAssertionAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "subject"), strict),
                         Tools.resolveIndividual(mm, Tools.reqString(a, "object"), strict));
             case NEGATIVE_DATA_PROPERTY_ASSERTION:
@@ -106,8 +106,8 @@ public final class Axioms {
                 return df.getOWLDifferentIndividualsAxiom(individualSet(mm, a, strict));
             case SUB_OBJECT_PROPERTY_OF:
                 return df.getOWLSubObjectPropertyOfAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "super_property"),
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict),
+                        objectPropertyExpression(mm, Tools.reqString(a, "super_property"),
                                 strict));
             case SUB_DATA_PROPERTY_OF:
                 return df.getOWLSubDataPropertyOfAxiom(
@@ -117,7 +117,7 @@ public final class Axioms {
             case SUB_PROPERTY_CHAIN_OF:
                 return df.getOWLSubPropertyChainOfAxiom(
                         objectPropertyChain(mm, a, strict),
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "super_property"),
+                        objectPropertyExpression(mm, Tools.reqString(a, "super_property"),
                                 strict));
             case EQUIVALENT_OBJECT_PROPERTIES:
                 return df.getOWLEquivalentObjectPropertiesAxiom(objectPropertySet(mm, a, strict));
@@ -129,30 +129,30 @@ public final class Axioms {
                 return df.getOWLDisjointDataPropertiesAxiom(dataPropertySet(mm, a, strict));
             case INVERSE_OBJECT_PROPERTIES:
                 return df.getOWLInverseObjectPropertiesAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "inverse_property"),
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict),
+                        objectPropertyExpression(mm, Tools.reqString(a, "inverse_property"),
                                 strict));
             case TRANSITIVE_OBJECT_PROPERTY:
                 return df.getOWLTransitiveObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case FUNCTIONAL_OBJECT_PROPERTY:
                 return df.getOWLFunctionalObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case INVERSE_FUNCTIONAL_OBJECT_PROPERTY:
                 return df.getOWLInverseFunctionalObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case SYMMETRIC_OBJECT_PROPERTY:
                 return df.getOWLSymmetricObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case ASYMMETRIC_OBJECT_PROPERTY:
                 return df.getOWLAsymmetricObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case REFLEXIVE_OBJECT_PROPERTY:
                 return df.getOWLReflexiveObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case IRREFLEXIVE_OBJECT_PROPERTY:
                 return df.getOWLIrreflexiveObjectPropertyAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict));
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict));
             case FUNCTIONAL_DATA_PROPERTY:
                 return df.getOWLFunctionalDataPropertyAxiom(
                         Tools.resolveDataProperty(mm, Tools.reqString(a, "property"), strict));
@@ -162,11 +162,11 @@ public final class Axioms {
                         propertyExpressionSet(mm, a, strict));
             case OBJECT_PROPERTY_DOMAIN:
                 return df.getOWLObjectPropertyDomainAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict),
                         EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "domain"), strict, batchDeclared));
             case OBJECT_PROPERTY_RANGE:
                 return df.getOWLObjectPropertyRangeAxiom(
-                        Tools.resolveObjectProperty(mm, Tools.reqString(a, "property"), strict),
+                        objectPropertyExpression(mm, Tools.reqString(a, "property"), strict),
                         EntityResolver.resolveClassExpression(mm, Tools.reqString(a, "range"), strict, batchDeclared));
             case DATA_PROPERTY_DOMAIN:
                 return df.getOWLDataPropertyDomainAxiom(
@@ -234,16 +234,18 @@ public final class Axioms {
         }
         List<OWLObjectPropertyExpression> chain = new ArrayList<>();
         for (String ref : refs) {
-            chain.add(chainLink(mm, ref, strict));
+            chain.add(objectPropertyExpression(mm, ref, strict));
         }
         return chain;
     }
 
-    /** A chain link: a named object property, or an inverse expression inverse(P) / "inverse P" /
-     * ObjectInverseOf(P) → OWLObjectInverseOf (a SubPropertyChainOf link may be any object property
-     * expression, so inverse links are legal — some ontologies' temporal chains rely on them). */
-    private static OWLObjectPropertyExpression chainLink(OWLModelManager mm, String ref,
-            boolean strict) {
+    /**
+     * Resolve an OWL 2 object property expression: a named object property, or an inverse
+     * expression {@code inverse(P)}, {@code inverse P}, or {@code ObjectInverseOf(P)} returning
+     * {@code OWLObjectInverseOf}.
+     */
+    private static OWLObjectPropertyExpression objectPropertyExpression(OWLModelManager mm,
+            String ref, boolean strict) {
         String inner = inverseOperand(ref);
         if (inner != null) {
             return mm.getOWLDataFactory().getOWLObjectInverseOf(
@@ -303,7 +305,7 @@ public final class Axioms {
         }
         Set<OWLObjectPropertyExpression> set = new LinkedHashSet<>();
         for (String ref : refs) {
-            set.add(Tools.resolveObjectProperty(mm, ref, strict));
+            set.add(objectPropertyExpression(mm, ref, strict));
         }
         return set;
     }
@@ -337,6 +339,9 @@ public final class Axioms {
 
     private static OWLPropertyExpression resolveObjectOrDataProperty(OWLModelManager mm, String ref,
             boolean strict) {
+        if (inverseOperand(ref) != null) {
+            return objectPropertyExpression(mm, ref, strict);
+        }
         OWLEntity e = Tools.findEntity(mm, ref, strict);
         if (e instanceof OWLDataPropertyExpression) {
             return (OWLPropertyExpression) e;

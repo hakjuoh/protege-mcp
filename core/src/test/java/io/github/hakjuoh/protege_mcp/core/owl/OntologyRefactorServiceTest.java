@@ -28,6 +28,8 @@ import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectMinCardinality;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLObjectPropertyDomainAxiom;
+import org.semanticweb.owlapi.model.OWLObjectPropertyRangeAxiom;
 import org.semanticweb.owlapi.model.OWLObjectSomeValuesFrom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyID;
@@ -635,5 +637,240 @@ class OntologyRefactorServiceTest {
                 "Only the reserved-vocabulary declaration in child should match; imported Parent must not fail undeclared");
         assertEquals(1, res.changes().size());
         assertEquals(reservedDecl, res.changes().get(0).getAxiom());
+    }
+
+    @Test
+    void planTransferAxiomsSupportsFineGrainedFiltersAndTransformOptions() throws Exception {
+        OWLOntologyManager om = OwlManagers.create();
+        OWLDataFactory df = om.getOWLDataFactory();
+        IRI srcIri = IRI.create("http://example.org/ablation-src");
+        IRI tgtIri = IRI.create("http://example.org/ablation-tgt");
+        IRI extIri = IRI.create("http://example.org/ext-import");
+        OWLOntology src = om.createOntology(srcIri);
+        OWLOntology tgt = om.createOntology(tgtIri);
+        om.applyChange(new AddImport(src, df.getOWLImportsDeclaration(extIri)));
+        om.applyChange(new AddImport(src, df.getOWLImportsDeclaration(tgtIri)));
+        OWLAnnotation headerTitle = df.getOWLAnnotation(
+                df.getRDFSLabel(), df.getOWLLiteral("Source Ontology", "en"));
+        om.applyChange(new org.semanticweb.owlapi.model.AddOntologyAnnotation(src, headerTitle));
+
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
+        OWLClass c = df.getOWLClass(IRI.create(NS + "C"));
+        OWLObjectProperty p = df.getOWLObjectProperty(IRI.create(NS + "rel"));
+        OWLDataProperty dp = df.getOWLDataProperty(IRI.create(NS + "val"));
+        OWLNamedIndividual i1 = df.getOWLNamedIndividual(IRI.create(NS + "i1"));
+        OWLNamedIndividual i2 = df.getOWLNamedIndividual(IRI.create(NS + "i2"));
+        OWLAnnotationProperty exProp = df.getOWLAnnotationProperty(IRI.create(NS + "example"));
+        OWLAnnotationProperty folProp = df.getOWLAnnotationProperty(IRI.create(NS + "folDef"));
+        OWLAnnotationProperty subAnnProp = df.getOWLAnnotationProperty(IRI.create(NS + "subNote"));
+        OWLAnnotation axiomMeta = df.getOWLAnnotation(exProp, df.getOWLLiteral("meta-on-axiom"));
+
+        om.addAxiom(src, df.getOWLDeclarationAxiom(a));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(b));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(c));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(p));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(dp));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(exProp));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(folProp));
+
+        // Named taxonomy (with axiom annotation) vs restriction vs GCI
+        OWLSubClassOfAxiom namedSub = df.getOWLSubClassOfAxiom(a, b, Set.of(axiomMeta));
+        OWLSubClassOfAxiom restrictionSub = df.getOWLSubClassOfAxiom(a, df.getOWLObjectSomeValuesFrom(p, c));
+        OWLSubClassOfAxiom gciSub = df.getOWLSubClassOfAxiom(df.getOWLObjectSomeValuesFrom(p, b), c);
+        OWLObjectPropertyDomainAxiom namedDom = df.getOWLObjectPropertyDomainAxiom(p, a);
+        OWLObjectPropertyRangeAxiom anonRng = df.getOWLObjectPropertyRangeAxiom(
+                p, df.getOWLObjectUnionOf(b, c));
+        OWLDisjointClassesAxiom disj = df.getOWLDisjointClassesAxiom(b, c);
+        om.addAxiom(src, namedSub);
+        om.addAxiom(src, restrictionSub);
+        om.addAxiom(src, gciSub);
+        om.addAxiom(src, namedDom);
+        om.addAxiom(src, anonRng);
+        om.addAxiom(src, disj);
+
+        // Annotations: property-specific, subject-is-exProp, language-tagged, untagged, property-subject
+        OWLAnnotationAssertionAxiom aLabelEn = df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), a.getIRI(), df.getOWLLiteral("Class A", "en"));
+        OWLAnnotationAssertionAxiom aLabelPlain = df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), a.getIRI(), df.getOWLLiteral("Class A plain"));
+        OWLAnnotationAssertionAxiom aExample = df.getOWLAnnotationAssertionAxiom(
+                exProp, a.getIRI(), df.getOWLLiteral("Example of A", "en"));
+        OWLAnnotationAssertionAxiom aFol = df.getOWLAnnotationAssertionAxiom(
+                folProp, a.getIRI(), df.getOWLLiteral("forall x (A(x) -> B(x))"));
+        OWLAnnotationAssertionAxiom exPropOwnLabel = df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), exProp.getIRI(), df.getOWLLiteral("example property", "en"));
+        OWLAnnotationAssertionAxiom pLabelEn = df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), p.getIRI(), df.getOWLLiteral("relates to", "en"));
+        OWLAnnotationAssertionAxiom annotatedComment = df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSComment(), a.getIRI(), df.getOWLLiteral("Plain comment"), Set.of(axiomMeta));
+        om.addAxiom(src, aLabelEn);
+        om.addAxiom(src, aLabelPlain);
+        om.addAxiom(src, aExample);
+        om.addAxiom(src, aFol);
+        om.addAxiom(src, exPropOwnLabel);
+        om.addAxiom(src, pLabelEn);
+        om.addAxiom(src, annotatedComment);
+
+        // Previously missing defined_entities axiom types
+        var hasKey = df.getOWLHasKeyAxiom(a, Set.of(dp));
+        var dtDef = df.getOWLDatatypeDefinitionAxiom(
+                df.getOWLDatatype(IRI.create(NS + "CustomInt")),
+                df.getOWLDatatype(OWL2Datatype.XSD_INTEGER.getIRI()));
+        var sameInd = df.getOWLSameIndividualAxiom(i1, i2);
+        var diffInd = df.getOWLDifferentIndividualsAxiom(i1, i2);
+        var subAnn = df.getOWLSubAnnotationPropertyOfAxiom(subAnnProp, exProp);
+        var annDom = df.getOWLAnnotationPropertyDomainAxiom(subAnnProp, a.getIRI());
+        var annRng = df.getOWLAnnotationPropertyRangeAxiom(subAnnProp, b.getIRI());
+        om.addAxiom(src, hasKey);
+        om.addAxiom(src, dtDef);
+        om.addAxiom(src, sameInd);
+        om.addAxiom(src, diffInd);
+        om.addAxiom(src, subAnn);
+        om.addAxiom(src, annDom);
+        om.addAxiom(src, annRng);
+
+        // 1. class_expression_kind: named_only vs anonymous_only vs gci_only
+        var namedSubRes = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.COPY, List.of(src), tgt,
+                new TransferFilter(
+                        OntologyRefactorService.resolveAxiomTypes(List.of("SubClassOf")),
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.NAMED_ONLY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(1, namedSubRes.matchedAxioms());
+        assertEquals(namedSub, namedSubRes.changes().get(0).getAxiom());
+
+        var anonAllRes = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.COPY, List.of(src), tgt,
+                new TransferFilter(
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.ANONYMOUS_ONLY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(3, anonAllRes.matchedAxioms(), "restrictionSub, gciSub, and anonRng");
+
+        var gciRes = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.COPY, List.of(src), tgt,
+                new TransferFilter(
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.GCI_ONLY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(1, gciRes.matchedAxioms());
+        assertEquals(gciSub, gciRes.changes().get(0).getAxiom());
+
+        // 2. annotation_properties matches ONLY ann.getProperty() (NOT exPropOwnLabel or annotatedComment!)
+        var exPropOnly = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        Set.of(), Set.of(), Set.of(), Set.of(),
+                        Set.of(exProp.getIRI()), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.ANY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(1, exPropOnly.matchedAxioms());
+        assertEquals(aExample, exPropOnly.changes().get(0).getAxiom());
+
+        // 3. annotation_lang: "en" vs "none"
+        var enOnly = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), "en",
+                        OntologyRefactorService.ClassExpressionKind.ANY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(4, enOnly.matchedAxioms(), "aLabelEn, aExample, exPropOwnLabel, pLabelEn");
+
+        var untaggedOnly = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), "none",
+                        OntologyRefactorService.ClassExpressionKind.ANY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(3, untaggedOnly.matchedAxioms(), "aLabelPlain, aFol, annotatedComment");
+
+        // 4. subject_entity_types: object_property annotations only
+        var objPropAnns = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        OntologyRefactorService.resolveAxiomTypes(List.of("AnnotationAssertion")),
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.ANY,
+                        Set.of(EntityType.OBJECT_PROPERTY), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(1, objPropAnns.matchedAxioms());
+        assertEquals(pLabelEn, objPropAnns.changes().get(0).getAxiom());
+
+        // 5. defined_entities covers HasKey, DatatypeDefinition, Same/DifferentIndividuals, AnnotationProperty*
+        var extraDefined = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        OntologyRefactorService.resolveAxiomTypes(List.of(
+                                "HasKey", "DatatypeDefinition", "SameIndividual", "DifferentIndividuals",
+                                "SubAnnotationPropertyOf", "AnnotationPropertyDomain", "AnnotationPropertyRange")),
+                        Set.of(), Set.of(),
+                        Set.of(a.getIRI(), IRI.create(NS + "CustomInt"), i1.getIRI(), subAnnProp.getIRI()),
+                        Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.ANY,
+                        Set.of(), null, false, false),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(7, extraDefined.matchedAxioms());
+
+        // 6. One-shot ablation copy: no_anonymous + exclude_axiom_types + exclude_annotation_properties
+        //    + strip_axiom_annotations + include_declarations + copy_ontology_annotations + copy_imports
+        var ablationRes = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.COPY, List.of(src), tgt,
+                new TransferFilter(
+                        Set.of(),
+                        OntologyRefactorService.resolveAxiomTypes(List.of("DisjointClasses", "abox", "Declaration")),
+                        Set.of(), Set.of(),
+                        Set.of(), Set.of(exProp.getIRI(), folProp.getIRI()),
+                        null,
+                        OntologyRefactorService.ClassExpressionKind.NO_ANONYMOUS,
+                        Set.of(), null, false, false),
+                new OntologyRefactorService.TransferOptions(true, true, true, true));
+        assertEquals(2, ablationRes.axiomAnnotationsStripped(), "namedSub and annotatedComment");
+        assertEquals(1, ablationRes.annotationsAdded(), "headerTitle copied");
+        assertEquals(1, ablationRes.importsAdded(), "extIri copied, self-import tgtIri excluded");
+        assertTrue(ablationRes.declarationsAdded() >= 3, "declarations auto-added for transferred axioms");
+        om.applyChanges(ablationRes.changes());
+        assertTrue(tgt.containsAxiom(df.getOWLSubClassOfAxiom(a, b)), "namedSub stripped of axiom annotation");
+        assertFalse(tgt.containsAxiom(namedSub), "annotated namedSub should not be present");
+        assertFalse(tgt.containsAxiom(restrictionSub));
+        assertFalse(tgt.containsAxiom(gciSub));
+        assertFalse(tgt.containsAxiom(anonRng));
+        assertFalse(tgt.containsAxiom(disj));
+        assertFalse(tgt.containsAxiom(aExample));
+        assertFalse(tgt.containsAxiom(aFol));
+        assertTrue(tgt.containsAxiom(exPropOwnLabel), "exProp's own rdfs:label preserved");
+        assertTrue(tgt.containsAxiom(namedDom));
+        assertTrue(tgt.containsAxiom(df.getOWLDeclarationAxiom(a)));
+        assertTrue(tgt.containsAxiom(df.getOWLDeclarationAxiom(p)));
+        assertTrue(tgt.getAnnotations().contains(headerTitle));
+        assertTrue(tgt.getImportsDeclarations().contains(df.getOWLImportsDeclaration(extIri)));
+        assertFalse(tgt.getImportsDeclarations().contains(df.getOWLImportsDeclaration(tgtIri)));
+
+        // 7. invert=true negates filter; invalid combos rejected
+        var invertedGci = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.GCI_ONLY,
+                        Set.of(), null, false, true),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(src.getAxiomCount() - 1, invertedGci.matchedAxioms());
+
+        assertThrows(IllegalArgumentException.class, () -> OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.ANY, Set.of(), null, true, true),
+                OntologyRefactorService.TransferOptions.DEFAULT));
+        assertThrows(IllegalArgumentException.class, () -> OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(Set.of(), Set.of(), Set.of(), Profiles.OWL2_DL, false),
+                new OntologyRefactorService.TransferOptions(true, false, false, false)));
     }
 }

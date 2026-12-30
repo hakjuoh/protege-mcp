@@ -39,7 +39,7 @@ public interface ReasonerExplanationToolApi {
 
     // ---- Shared Structured Axiom Annotation Input ----
 
-    record AxiomAnnotationInput(
+    record NestedAxiomAnnotationLeafInput(
             @Param(description = "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).")
             String property,
 
@@ -55,6 +55,48 @@ public interface ReasonerExplanationToolApi {
 
             @Param(description = "Optional datatype IRI/name for a typed literal value.")
             String datatype) {
+    }
+
+    record NestedAxiomAnnotationInput(
+            @Param(description = "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).")
+            String property,
+
+            @Param(description = "Literal text value (omit if value_iri is given).")
+            String value,
+
+            @JsonProperty("value_iri")
+            @Param(description = "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value).")
+            String valueIri,
+
+            @Param(description = "Optional language tag for a literal value, e.g. 'en'.")
+            String lang,
+
+            @Param(description = "Optional datatype IRI/name for a typed literal value.")
+            String datatype,
+
+            @Param(maxItems = 64, description = "Optional nested annotations on this annotation.")
+            List<NestedAxiomAnnotationLeafInput> annotations) {
+    }
+
+    record AxiomAnnotationInput(
+            @Param(description = "Annotation property: 'rdfs:label', 'rdfs:comment', or an IRI/name (default rdfs:label).")
+            String property,
+
+            @Param(description = "Literal text value (omit if value_iri is given).")
+            String value,
+
+            @JsonProperty("value_iri")
+            @Param(description = "IRI-valued annotation: an entity name/IRI or absolute IRI (alternative to value).")
+            String valueIri,
+
+            @Param(description = "Optional language tag for a literal value, e.g. 'en'.")
+            String lang,
+
+            @Param(description = "Optional datatype IRI/name for a typed literal value.")
+            String datatype,
+
+            @Param(maxItems = 64, description = "Optional nested annotations on this annotation.")
+            List<NestedAxiomAnnotationInput> annotations) {
     }
 
     // ---- Input ----

@@ -554,7 +554,7 @@ public final class RuleTools {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record RuleAnnotationOutput(
+    public record NestedRuleAnnotationLeafOutput(
             @Param(required = true, minLength = 0, maxLength = 1024,
                     description = "Rendered annotation property display name.")
             String property,
@@ -580,6 +580,72 @@ public final class RuleTools {
             @Param(minLength = 1, maxLength = 1024,
                     description = "Datatype IRI of the annotation literal.")
             String datatype) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NestedRuleAnnotationOutput(
+            @Param(required = true, minLength = 0, maxLength = 1024,
+                    description = "Rendered annotation property display name.")
+            String property,
+
+            @JsonProperty("property_iri")
+            @Param(required = true, minLength = 1, maxLength = 4096,
+                    description = "Absolute IRI of the annotation property.")
+            String propertyIri,
+
+            @Param(minLength = 0, maxLength = 32_768,
+                    description = "Literal value of the annotation.")
+            String value,
+
+            @JsonProperty("value_iri")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "IRI value of the annotation.")
+            String valueIri,
+
+            @Param(minLength = 1, maxLength = 64,
+                    description = "BCP-47 language tag of the annotation literal.")
+            String lang,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Datatype IRI of the annotation literal.")
+            String datatype,
+
+            @Param(maxItems = 64,
+                    description = "Optional nested annotations on this annotation.")
+            List<NestedRuleAnnotationLeafOutput> annotations) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RuleAnnotationOutput(
+            @Param(required = true, minLength = 0, maxLength = 1024,
+                    description = "Rendered annotation property display name.")
+            String property,
+
+            @JsonProperty("property_iri")
+            @Param(required = true, minLength = 1, maxLength = 4096,
+                    description = "Absolute IRI of the annotation property.")
+            String propertyIri,
+
+            @Param(minLength = 0, maxLength = 32_768,
+                    description = "Literal value of the annotation.")
+            String value,
+
+            @JsonProperty("value_iri")
+            @Param(minLength = 1, maxLength = 4096,
+                    description = "IRI value of the annotation.")
+            String valueIri,
+
+            @Param(minLength = 1, maxLength = 64,
+                    description = "BCP-47 language tag of the annotation literal.")
+            String lang,
+
+            @Param(minLength = 1, maxLength = 1024,
+                    description = "Datatype IRI of the annotation literal.")
+            String datatype,
+
+            @Param(maxItems = 64,
+                    description = "Optional nested annotations on this annotation.")
+            List<NestedRuleAnnotationOutput> annotations) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

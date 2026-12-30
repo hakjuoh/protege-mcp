@@ -107,6 +107,11 @@ public final class TestSuiteAuthoringService {
             throw new IllegalArgumentException("At least one individual specification is required.");
         }
         OntologySerializationFormat effectiveFormat = format == null ? OntologySerializationFormat.TURTLE : format;
+        if (effectiveFormat.isWriteOnly()) {
+            throw new IllegalArgumentException(
+                    "ABox fixtures require a reloadable format; '" + effectiveFormat.wireName()
+                            + "' is write-only.");
+        }
         Set<OWLOntology> closure = active.getImportsClosure();
         EntityLookup lookup = EntityLookup.build(closure, prefixMap);
 

@@ -183,11 +183,15 @@ public final class RefactorTools {
     @McpTool(
             tool = BuiltInTool.TRANSFER_AXIOMS,
             title = "Transfer Axioms",
-            description = "Copy, move, or delete axioms selected by axiom type, referenced "
-                    + "entities, defined entities, or OWL 2 profile violations between loaded "
-                    + "workspace ontologies (or into a newly created ontology). Pass preview=true "
-                    + "for a read-only dry-run (and committable ChangeSet when targeting existing "
-                    + "ontologies).",
+            description = "Copy, move, or delete axioms selected by axiom type/exclusion, "
+                    + "annotation properties/language, class-expression structure (named vs "
+                    + "anonymous/restriction/GCI), subject entity types, referenced or defined "
+                    + "entities, or OWL 2 profile violations between loaded workspace ontologies "
+                    + "(or into a newly created ontology). Supports filter inversion, stripping "
+                    + "axiom-level annotations, auto-including entity declarations, and copying "
+                    + "prefixes, ontology header annotations, and imports. Pass preview=true for "
+                    + "a read-only dry-run (and committable ChangeSet when targeting existing "
+                    + "ontologies with axiom-only changes).",
             readOnly = false,
             destructive = true,
             idempotent = false,
@@ -207,7 +211,7 @@ public final class RefactorTools {
         if (Boolean.TRUE.equals(input.preview())) {
             if (newOntIri != null) {
                 result = ctx.access().compute(mm -> RefactorTransferMergeTools.previewTransferToNew(
-                        mm, a, action, newOntIri));
+                        mm, a, action, newOntIri, newVerIri));
             } else {
                 result = RefactorTransferMergeTools.previewTransferAxioms(ctx, a, action);
             }
@@ -215,7 +219,7 @@ public final class RefactorTools {
             WriteAccessPolicy.requireAllowed(ctx, ToolRegistry.currentExchange(),
                     "transfer_axioms " + actionRaw);
             result = ctx.access().compute(mm -> RefactorTransferMergeTools.applyTransferAxioms(
-                    mm, a, action, targetRef, newOntIri, newVerIri, keepActive));
+                    ctx, mm, a, action, targetRef, newOntIri, newVerIri, keepActive));
         }
         return Tools.unwrap(result, TransferAxiomsOutput.class);
     }
@@ -512,9 +516,14 @@ public final class RefactorTools {
             Boolean keepActive,
             @JsonProperty("axiom_types")
             @Param(maxItems = 64,
-                    description = "Optional OWLAPI axiom type names to match (e.g., SubClassOf, EquivalentClasses, AnnotationAssertion).")
+                    description = "Optional OWLAPI axiom type names or groups (logical, tbox, abox, rbox, annotations) to match (e.g., SubClassOf, EquivalentClasses, AnnotationAssertion).")
             @Items(minLength = 1, maxLength = 128)
             List<String> axiomTypes,
+            @JsonProperty("exclude_axiom_types")
+            @Param(maxItems = 64,
+                    description = "Optional OWLAPI axiom type names or groups (logical, tbox, abox, rbox, annotations) to exclude.")
+            @Items(minLength = 1, maxLength = 128)
+            List<String> excludeAxiomTypes,
             @JsonProperty("referenced_entities")
             @Param(maxItems = 500,
                     description = "Optional entity IRIs/names: match axioms referencing any of these entities.")
@@ -525,6 +534,33 @@ public final class RefactorTools {
                     description = "Optional entity IRIs/names: match defining axioms whose subject is one of these entities.")
             @Items(minLength = 1, maxLength = 2048)
             List<String> definedEntities,
+            @JsonProperty("annotation_properties")
+            @Param(maxItems = 128,
+                    description = "Optional annotation property IRIs/names: match only AnnotationAssertion axioms whose own property is in this list (does not match subjects, values, or axiom annotations).")
+            @Items(minLength = 1, maxLength = 2048)
+            List<String> annotationProperties,
+            @JsonProperty("exclude_annotation_properties")
+            @Param(maxItems = 128,
+                    description = "Optional annotation property IRIs/names: exclude AnnotationAssertion axioms whose own property is in this list (non-annotation axioms still match).")
+            @Items(minLength = 1, maxLength = 2048)
+            List<String> excludeAnnotationProperties,
+            @JsonProperty("annotation_lang")
+            @Param(minLength = 0, maxLength = 64,
+                    description = "Optional literal language filter: match only AnnotationAssertion axioms with a literal matching this BCP-47 tag (e.g. 'en') or 'none'/empty for untagged literals.")
+            String annotationLang,
+            @JsonProperty("class_expression_kind")
+            @Param(minLength = 1, maxLength = 64,
+                    enumValues = {"any", "named_only", "anonymous_only", "gci_only", "no_anonymous"},
+                    description = "Filter by class-expression structure across SubClassOf, EquivalentClasses, DisjointClasses, DisjointUnion, property domain/range, ClassAssertion, and HasKey: any (default), named_only (class-expression axioms with only named classes), anonymous_only (axioms containing an anonymous class expression / OWL restriction), gci_only (SubClassOf axioms with an anonymous subclass), or no_anonymous (all axioms containing no anonymous class expression).")
+            String classExpressionKind,
+            @JsonProperty("subject_entity_types")
+            @Param(maxItems = 16,
+                    description = "Optional OWL entity types: match declarations, defining axioms, and AnnotationAssertion axioms whose subject has one of these entity types.")
+            @Items(minLength = 1, maxLength = 64,
+                    enumValues = {"class", "object_property", "data_property",
+                            "annotation_property", "individual", "datatype"},
+                    description = "Subject entity type filter.")
+            List<String> subjectEntityTypes,
             @JsonProperty("profile_violations")
             @Param(minLength = 1, maxLength = 64, enumValues = {"OWL2_EL", "OWL2_QL", "OWL2_RL", "OWL2_DL"},
                     description = "Match axioms that violate the selected OWL 2 profile.")
@@ -532,6 +568,23 @@ public final class RefactorTools {
             @JsonProperty("include_all")
             @Param(description = "Explicitly allow matching all axioms when no filter is supplied (default false).")
             Boolean includeAll,
+            @Param(description = "Negate the combined filter criteria (cannot combine with include_all=true; requires at least one filter). Default false.")
+            Boolean invert,
+            @JsonProperty("strip_axiom_annotations")
+            @Param(description = "For copy/move: strip axiom-level annotations from transferred axioms before adding them to the target (default false).")
+            Boolean stripAxiomAnnotations,
+            @JsonProperty("include_declarations")
+            @Param(description = "For copy/move: also add missing Declaration axioms to the target for non-built-in entities referenced by transferred axioms (default false).")
+            Boolean includeDeclarations,
+            @JsonProperty("copy_prefixes")
+            @Param(description = "For copy/move: copy prefix bindings from source ontologies to the target document format (defaults to true when creating new_ontology_iri, false for an existing target_ontology).")
+            Boolean copyPrefixes,
+            @JsonProperty("copy_ontology_annotations")
+            @Param(description = "For copy/move: copy ontology header annotations from source ontologies to the target (default false).")
+            Boolean copyOntologyAnnotations,
+            @JsonProperty("copy_imports")
+            @Param(description = "For copy/move: copy non-self owl:imports declarations from source ontologies to the target (default false).")
+            Boolean copyImports,
             @Param(description = "Dry-run: compute the change plan and isolated preflight gate without mutating (works in read-only mode). Default false.")
             Boolean preview,
             @JsonProperty("include_impact")
@@ -894,6 +947,21 @@ public final class RefactorTools {
             @JsonProperty("axioms_added")
             @Param(min = 0, max = 10_000_000, description = "Count of axioms added to target.")
             Integer axiomsAdded,
+            @JsonProperty("declarations_added")
+            @Param(min = 0, max = 10_000_000, description = "Count of extra Declaration axioms added when include_declarations=true.")
+            Integer declarationsAdded,
+            @JsonProperty("axiom_annotations_stripped")
+            @Param(min = 0, max = 10_000_000, description = "Count of transferred axioms whose axiom-level annotations were stripped when strip_axiom_annotations=true.")
+            Integer axiomAnnotationsStripped,
+            @JsonProperty("annotations_added")
+            @Param(min = 0, max = 1_000_000, description = "Count of ontology header annotations copied when copy_ontology_annotations=true.")
+            Integer annotationsAdded,
+            @JsonProperty("imports_added")
+            @Param(min = 0, max = 10_000, description = "Count of owl:imports declarations copied when copy_imports=true.")
+            Integer importsAdded,
+            @JsonProperty("prefixes_copied")
+            @Param(min = 0, max = 10_000, description = "Count of prefix bindings copied to the target document format when copy_prefixes=true.")
+            Integer prefixesCopied,
             @Param(min = 0, max = 10_000_000, description = "Total OWL changes produced.")
             Integer changes,
             @JsonProperty("axioms_sample")

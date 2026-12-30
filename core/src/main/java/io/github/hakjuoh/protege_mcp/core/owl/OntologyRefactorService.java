@@ -120,6 +120,41 @@ public final class OntologyRefactorService {
         }
     }
 
+    public enum ClassExpressionKind {
+        ANY("any"),
+        NAMED_ONLY("named_only"),
+        ANONYMOUS_ONLY("anonymous_only"),
+        GCI_ONLY("gci_only"),
+        NO_ANONYMOUS("no_anonymous");
+
+        private final String wireName;
+
+        ClassExpressionKind(String wireName) {
+            this.wireName = wireName;
+        }
+
+        @JsonValue
+        public String wireName() {
+            return wireName;
+        }
+
+        @JsonCreator
+        public static ClassExpressionKind parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return ANY;
+            }
+            return switch (raw.trim().toLowerCase(Locale.ROOT).replace("-", "_")) {
+                case "any" -> ANY;
+                case "named_only" -> NAMED_ONLY;
+                case "anonymous_only" -> ANONYMOUS_ONLY;
+                case "gci_only" -> GCI_ONLY;
+                case "no_anonymous" -> NO_ANONYMOUS;
+                default -> throw new IllegalArgumentException("Unknown class_expression_kind '" + raw
+                        + "'. Use any, named_only, anonymous_only, gci_only, or no_anonymous.");
+            };
+        }
+    }
+
     public record RenameMapping(String oldIri, String newIri, String label) {
     }
 
@@ -198,10 +233,38 @@ public final class OntologyRefactorService {
 
     public record TransferFilter(
             Set<AxiomType<?>> axiomTypes,
+            Set<AxiomType<?>> excludeAxiomTypes,
             Set<IRI> referencedEntities,
             Set<IRI> definedEntities,
+            Set<IRI> annotationProperties,
+            Set<IRI> excludeAnnotationProperties,
+            String annotationLang,
+            ClassExpressionKind classExpressionKind,
+            Set<EntityType<?>> subjectEntityTypes,
             Profiles profileViolations,
-            boolean includeAll) {
+            boolean includeAll,
+            boolean invert) {
+
+        public TransferFilter(
+                Set<AxiomType<?>> axiomTypes,
+                Set<IRI> referencedEntities,
+                Set<IRI> definedEntities,
+                Profiles profileViolations,
+                boolean includeAll) {
+            this(axiomTypes, Set.of(), referencedEntities, definedEntities,
+                    Set.of(), Set.of(), null, ClassExpressionKind.ANY, Set.of(),
+                    profileViolations, includeAll, false);
+        }
+    }
+
+    public record TransferOptions(
+            boolean stripAxiomAnnotations,
+            boolean includeDeclarations,
+            boolean copyOntologyAnnotations,
+            boolean copyImports) {
+
+        public static final TransferOptions DEFAULT =
+                new TransferOptions(false, false, false, false);
     }
 
     public record TransferResult(
@@ -209,6 +272,10 @@ public final class OntologyRefactorService {
             int matchedAxioms,
             int axiomsRemoved,
             int axiomsAdded,
+            int declarationsAdded,
+            int axiomAnnotationsStripped,
+            int annotationsAdded,
+            int importsAdded,
             List<String> sourceOntologies) {
     }
 
@@ -305,7 +372,19 @@ public final class OntologyRefactorService {
             List<OWLOntology> sources,
             OWLOntology targetOrNull,
             TransferFilter filter) {
-        return OntologyTransferMergeRefactorer.planTransferAxioms(action, sources, targetOrNull, filter);
+        return OntologyTransferMergeRefactorer.planTransferAxioms(
+                null, action, sources, targetOrNull, filter, TransferOptions.DEFAULT);
+    }
+
+    public static TransferResult planTransferAxioms(
+            OWLDataFactory df,
+            TransferAction action,
+            List<OWLOntology> sources,
+            OWLOntology targetOrNull,
+            TransferFilter filter,
+            TransferOptions options) {
+        return OntologyTransferMergeRefactorer.planTransferAxioms(
+                df, action, sources, targetOrNull, filter, options);
     }
 
     public static MergeResult planMergeOntologies(

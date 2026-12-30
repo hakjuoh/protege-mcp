@@ -199,4 +199,48 @@ class FormatCompatibilityTest {
                 "multiple_labels: not representable in the OBO frame model"),
                 FormatCompatibility.detectLoss(o, new OBODocumentFormat()).reasons());
     }
+
+    @Test
+    void extendedSerializationFormatsDistinguishRoundTripAndWriteOnly() throws Exception {
+        OWLOntology o = ontology();
+        OWLDataFactory df = df(o);
+        var cls = df.getOWLClass(IRI.create(NS + "Sensor"));
+        o.getOWLOntologyManager().addAxiom(o, df.getOWLDeclarationAxiom(cls));
+        addLabel(o, cls.getIRI(), "Sensor");
+
+        // JSON-LD and N-Triples are round-trip capable and serialize/reload cleanly via OWLAPI RIO
+        for (OntologySerializationFormat fmt : List.of(
+                OntologySerializationFormat.JSON_LD,
+                OntologySerializationFormat.N_TRIPLES)) {
+            assertTrue(fmt.supportsRoundTrip(), fmt::wireName);
+            assertFalse(fmt.isWriteOnly(), fmt::wireName);
+            assertFalse(FormatCompatibility.isWriteOnlyFormat(fmt.createFormat()), fmt::wireName);
+            assertNull(FormatCompatibility.detectLoss(o, fmt.createFormat()), fmt::wireName);
+            var rt = VerifiedOntologyRoundTrip.serialize(o, fmt.createFormat());
+            assertTrue(rt.content().length > 0, fmt::wireName);
+        }
+
+        // LaTeX, DL syntax, and KRSS2 are write-only and flagged as lossy
+        for (OntologySerializationFormat fmt : List.of(
+                OntologySerializationFormat.LATEX,
+                OntologySerializationFormat.DL_SYNTAX,
+                OntologySerializationFormat.KRSS2)) {
+            assertFalse(fmt.supportsRoundTrip(), fmt::wireName);
+            assertTrue(fmt.isWriteOnly(), fmt::wireName);
+            assertTrue(FormatCompatibility.isWriteOnlyFormat(fmt.createFormat()), fmt::wireName);
+            FormatCompatibility.LossyWarning warning = FormatCompatibility.detectLoss(o, fmt.createFormat());
+            assertTrue(warning != null && !warning.reasons().isEmpty(), fmt::wireName);
+        }
+
+        assertEquals(OntologySerializationFormat.JSON_LD,
+                OntologySerializationFormat.fromPathExtension("dir/out.jsonld"));
+        assertEquals(OntologySerializationFormat.N_TRIPLES,
+                OntologySerializationFormat.fromPathExtension("dir/out.nt"));
+        assertEquals(OntologySerializationFormat.LATEX,
+                OntologySerializationFormat.fromPathExtension("dir/out.tex"));
+        assertEquals(OntologySerializationFormat.DL_SYNTAX,
+                OntologySerializationFormat.fromPathExtension("dir/out.dl"));
+        assertEquals(OntologySerializationFormat.KRSS2,
+                OntologySerializationFormat.fromPathExtension("dir/out.krss2"));
+    }
 }
