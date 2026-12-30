@@ -84,6 +84,7 @@ jobs:
 
 The trusted companion runs from the default branch after the PR workflow completes:
 
+{% raw %}
 ```yaml
 name: Ontology CI annotate
 on:
@@ -111,6 +112,7 @@ jobs:
       expected_cli_version: '0.9.0'
       expected_release_check: true
 ```
+{% endraw %}
 
 Require the fixed check name **`Protégé MCP ontology gate`** in branch protection. The annotator publishes
 that check on the authenticated PR-head SHA; a `workflow_run` job's ordinary status belongs to the default

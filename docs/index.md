@@ -88,11 +88,11 @@ Everything an AI client does flows through Protégé's own model manager, so:
   mappings keep local import closures reproducible offline.
 - **Author, dry-run & execute SWRL rules and SQWRL queries.** Write SWRL rules in text syntax or
   structured atoms (including `data_range`, `swrl_rule` ChangeSets, all eight SWRLAPI built-in
-  libraries, SQWRL ring syntax `°`, and single-quoted labels for opaque-ID ontologies), validate and
-  preview pure inference deltas with `dry_run=true` or `draft_rules`, update rules atomically with
-  `update_rule`, and delegate execution/SQWRL/built-in discovery to an installed Protégé
-  `swrltab-plugin` / Drools via the extensible OSGi plugin bridge (`list_plugins`, `run_swrl_rules`,
-  `run_sqwrl_query`, `list_swrl_builtins`).
+  libraries, SQWRL ring syntax `°`, and single-quoted labels for opaque-ID ontologies), validate rules
+  statically or update them atomically with `update_rule`, and—when Protégé's `swrltab-plugin` /
+  Drools is installed—preview pure inference deltas (`dry_run=true`, `draft_rules`) and delegate rule
+  execution, SQWRL queries, and built-in discovery through the extensible OSGi plugin bridge
+  (`list_plugins`, `run_swrl_rules`, `run_sqwrl_query`, `list_swrl_builtins`).
 - **Package any RO-Crate 1.0–1.3 and compute portable RDFC identity.** Author, inspect, validate
   (including offline SHACL profile shapes and OWL term checks), and package standalone or OWL-bridged
   RO-Crates (`inspect_crate`, `manage_crate`, `validate_crate`) as `.zip` or RFC 8493 BagIt-ZIP
