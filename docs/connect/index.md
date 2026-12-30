@@ -32,8 +32,8 @@ http://127.0.0.1:8123/mcp
   another interface (see the table below), and the broker's per-window backends stay on loopback
   regardless.
 - Every request is guarded by **`Host` and `Origin` validation** (blocking DNS rebinding and
-  cross-origin browser requests). On loopback, **no token is required by default** for single-user
-  desktops. Shared multi-user machines are not supported; a non-loopback bind enforces the static
+  cross-origin browser requests). On loopback, **no token is required** on a single-user
+  desktop. Shared multi-user machines are not supported; a non-loopback bind enforces the static
   bearer token automatically. See [Authorization](#authorization).
 - It operates on the **active ontology** — whatever you have selected in Protégé — and its imports
   closure. Reads and edits flow through Protégé's shared `OWLModelManager`, so edits appear in the GUI
@@ -63,7 +63,7 @@ http://127.0.0.1:8123/mcp
 
 | Group | Setting | Meaning |
 | --- | --- | --- |
-| **Terminology Registries** | Registry origins, aliases, credentials & connection probes | Configure owner-only external ontology registry endpoints (`ols4` and `ontoportal`, including editable BioPortal and AgroPortal presets) and API keys stored under `~/.protege-mcp/providers/` so project policies reference aliases without embedding secrets — see [External terms](../tools/external-terms.html#owner-setup). |
+| **Terminology Registries** | Registry origins, aliases, credentials & connection probes | Configure owner-only external ontology registry endpoints (`ols4` and `ontoportal`, including editable BioPortal, AgroPortal, IndustryPortal, and MatPortal presets) and API keys stored under `~/.protege-mcp/providers/` so project policies reference aliases without embedding secrets — see [External terms](../tools/external-terms.html#owner-setup). |
 
 The **MCP Server** view (Window ▸ Views ▸ Miscellaneous views) lets you **start/stop** the server, see
 the **bound URL**, **auth mode**, and **bearer token**, **regenerate** the token, and copy a
@@ -108,7 +108,7 @@ open** — no per-window URLs to chase.
 
 ### Default: single-user loopback (no token required)
 
-When bound to loopback (`127.0.0.1`, `::1`, or `localhost`), Protégé MCP requires **no token by default** —
+When bound to loopback (`127.0.0.1`, `::1`, or `localhost`), Protégé MCP requires **no token** —
 point your MCP client directly at `http://127.0.0.1:8123/mcp` and start working immediately.
 
 Every request on `/mcp` and `/instances` is still protected by:
@@ -156,18 +156,17 @@ view at any time (this invalidates the old token immediately).
 
 ## Pick your client
 
-Ordered by popularity, with products from the same vendor grouped on a single page. On a single-user
-local machine (the default), connect directly to `http://127.0.0.1:8123/mcp` with no token or browser
-login required; add `Authorization: Bearer <TOKEN>` only if you enabled loopback bearer-token
-enforcement or bound a non-loopback interface.
+Products from the same vendor are grouped on a single page. On a single-user local machine (the
+default), connect directly to `http://127.0.0.1:8123/mcp` with no token or browser login required;
+add `Authorization: Bearer <TOKEN>` only if you bound a non-loopback interface.
 
 | Vendor / Client | Products covered | Guide |
 | --- | --- | --- |
 | **Claude** (Anthropic) | Claude Code (`claude`), Claude Desktop | [Claude](claude.html) |
-| **Cursor** | Cursor IDE, Cursor CLI | [Cursor](cursor.html) |
-| **VS Code & GitHub Copilot** (Microsoft / GitHub) | VS Code, GitHub Copilot CLI | [VS Code & GitHub Copilot](vs-code.html) |
 | **OpenAI Codex** (OpenAI) | Codex CLI (`codex`), Codex app & IDE extension | [OpenAI Codex](codex.html) |
 | **Google** | Antigravity (app & `agy` CLI), Gemini CLI (`gemini`) | [Google (Antigravity & Gemini CLI)](google.html) |
+| **Cursor** | Cursor IDE, Cursor CLI | [Cursor](cursor.html) |
+| **VS Code & GitHub Copilot** (Microsoft / GitHub) | VS Code, GitHub Copilot CLI | [VS Code & GitHub Copilot](vs-code.html) |
 | **OpenCode** | OpenCode CLI & desktop app (`opencode`) | [OpenCode](opencode.html) |
 | **Windsurf** (Cognition) | Windsurf IDE | [Windsurf](windsurf.html) |
 | **Cline** | Cline IDE extension & CLI | [Cline](cline.html) |

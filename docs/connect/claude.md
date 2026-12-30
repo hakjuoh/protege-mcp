@@ -22,7 +22,7 @@ local Protégé MCP server.
 ## Claude Code (`claude`)
 
 [Claude Code](https://docs.claude.com/en/docs/claude-code) connects natively over Streamable HTTP
-with no token required on loopback by default.
+with no token required on loopback.
 
 ### Loopback (default)
 

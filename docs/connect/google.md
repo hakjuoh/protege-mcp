@@ -1,7 +1,7 @@
 ---
 title: Google (Antigravity & Gemini CLI)
 parent: Connecting a client
-nav_order: 5
+nav_order: 3
 ---
 
 # Google (Antigravity & Gemini CLI)

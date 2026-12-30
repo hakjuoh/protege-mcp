@@ -1,7 +1,7 @@
 ---
 title: VS Code & GitHub Copilot
 parent: Connecting a client
-nav_order: 3
+nav_order: 5
 ---
 
 # VS Code & GitHub Copilot
