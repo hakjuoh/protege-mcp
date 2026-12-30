@@ -32,7 +32,8 @@ public enum Capability {
     public static Capability fromValue(String value) {
         return Arrays.stream(values()).filter(capability -> capability.value.equals(value))
                 .findFirst().orElseThrow(() ->
-                        new IllegalArgumentException("unknown capability scope: " + value));
+                        new IllegalArgumentException("unknown capability scope: " + value
+                                + " (valid scopes: " + String.join(", ", valuesSet()) + ")"));
     }
 
     public static Set<String> valuesSet() {

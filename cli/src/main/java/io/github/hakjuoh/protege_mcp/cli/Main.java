@@ -43,10 +43,6 @@ public final class Main {
                 err.println(CliSupport.usage());
                 return 2;
             }
-            if (args.length >= 2 && isKnownCommand(args[0]) && hasHelpFlag(args)) {
-                out.println(CliSupport.usage());
-                return 0;
-            }
             switch (args[0]) {
                 case "--version":
                 case "version":
@@ -64,18 +60,46 @@ public final class Main {
                     }
                     break;
                 case "validate-policy":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliValidateCommands.validatePolicy(args, out);
                 case "validate":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliValidateCommands.validate(args, out);
                 case "diff":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliDiffCommands.diff(args, out);
                 case "release":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliReleaseCommands.release(args, out);
                 case "crate":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliCrateCommand.crate(args, out);
                 case "template":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliTemplateCommands.template(args, out);
                 case "serve":
+                    if (wantsSubcommandHelp(args)) {
+                        out.println(CliSupport.subcommandUsage(args[0]));
+                        return 0;
+                    }
                     return CliServeCommand.serve(args, in, out);
                 default:
                     break;
@@ -91,14 +115,7 @@ public final class Main {
         }
     }
 
-    private static boolean isKnownCommand(String cmd) {
-        return switch (cmd) {
-            case "validate-policy", "validate", "diff", "release", "crate", "template", "serve" -> true;
-            default -> false;
-        };
-    }
-
-    private static boolean hasHelpFlag(String[] args) {
+    private static boolean wantsSubcommandHelp(String[] args) {
         for (int i = 1; i < args.length; i++) {
             if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                 return true;

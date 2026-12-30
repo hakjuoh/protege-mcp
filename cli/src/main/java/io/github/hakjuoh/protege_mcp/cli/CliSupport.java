@@ -119,6 +119,24 @@ final class CliSupport {
                         + "3 execution/infrastructure error.");
     }
 
+    static String subcommandUsage(String command) {
+        return switch (command) {
+            case "serve" -> String.join("\n",
+                    "Usage:",
+                    "  protege-mcp-cli serve --transport stdio --project FILE [--capabilities CAP,...] [--tool-profile PROFILE] [--output-schema full|compact|off]",
+                    "",
+                    "Options:",
+                    "  --transport stdio           Required transport (always offline and project-confined).",
+                    "  --project FILE              Path to .protege-mcp/project.yaml.",
+                    "  --capabilities CAP,...      Comma-separated public capability scopes:",
+                    "                              " + String.join(", ",
+                            io.github.hakjuoh.protege_mcp.core.auth.Capability.valuesSet()),
+                    "  --tool-profile PROFILE      full (default), authoring, qc-only, or read-only.",
+                    "  --output-schema MODE        full (default), compact, or off.");
+            default -> usage();
+        };
+    }
+
     static void printJson(PrintStream out, Map<String, Object> result) throws Exception {
         JSON.writeValue(out, result);
         out.println();

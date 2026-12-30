@@ -1509,4 +1509,41 @@ class MainTest {
                 "--output-sarif", jsonFile.toString()
         }, new PrintStream(out), new PrintStream(err)));
     }
+
+    @Test
+    void subcommandHelpAndUnknownCapabilityListValidScopes() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        assertEquals(0, Main.run(new String[] {"serve", "--help"},
+                new java.io.ByteArrayInputStream(new byte[0]),
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8)));
+        String serveHelp = out.toString(StandardCharsets.UTF_8);
+        assertTrue(serveHelp.contains("--capabilities"), () -> serveHelp);
+        assertTrue(serveHelp.contains("ontology:curate"), () -> serveHelp);
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
+
+        out.reset();
+        err.reset();
+        assertEquals(0, Main.run(new String[] {"validate", "-h"},
+                new java.io.ByteArrayInputStream(new byte[0]),
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8)));
+        assertTrue(out.toString(StandardCharsets.UTF_8).contains("validate --project"),
+                () -> out.toString(StandardCharsets.UTF_8));
+
+        out.reset();
+        err.reset();
+        assertEquals(2, Main.run(new String[] {"serve", "--transport", "stdio",
+                "--project", temp.resolve("project.yaml").toString(),
+                "--capabilities", "ontology:write"},
+                new java.io.ByteArrayInputStream(new byte[0]),
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8)));
+        String capErr = err.toString(StandardCharsets.UTF_8);
+        assertTrue(capErr.contains("unknown capability scope"), () -> capErr);
+        assertTrue(capErr.contains("valid scopes:"), () -> capErr);
+        assertTrue(capErr.contains("ontology:curate"), () -> capErr);
+        assertEquals("", out.toString(StandardCharsets.UTF_8));
+    }
 }
