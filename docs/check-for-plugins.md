@@ -20,7 +20,7 @@ the official registry with nothing to fill in:
   Protégé's default registry**, so pointing Protégé here shows protege-mcp **alongside** the full
   official catalog (Cellfie, ELK, OntoGraf, OWLViz, …) — you don't lose the standard plugins.
 - [`update.properties`](https://raw.githubusercontent.com/hakjuoh/protege-mcp/main/update.properties) — the update descriptor it points at
-  (`id` / `name` / `version` / `download` / `readme` / `author`), served from
+  (`id` / `name` / `version` / `download` / `readme` / `license` / `author`), served from
   `https://raw.githubusercontent.com/hakjuoh/protege-mcp/main/update.properties`. Its `download` URL
   is the jar attached to the matching [GitHub Release](https://github.com/hakjuoh/protege-mcp/releases/latest).
   The descriptor is authoritative and may intentionally lag the source version while the next release is
@@ -47,11 +47,12 @@ the official registry with nothing to fill in:
 3. **Install it.** Select it and confirm. Protégé downloads the jar named in `update.properties`
    (`download=…/releases/download/v<version>/protege-mcp-<version>.jar`) straight
    from the GitHub Release and drops it into your plugins directory.
-4. **Restart Protégé** on a **Java 17+** JVM (see [Requirements](https://github.com/hakjuoh/protege-mcp#requirements)). On
-   reload you get the **MCP Server** view and the **Settings ▸ MCP** tab.
+4. **Restart Protégé** on a **Java 17+** JVM (see [Requirements](installation.html#requirements)). On
+   reload you get the **MCP Server** view, the **Ontology Assistant** tab, and the **Settings ▸ MCP** /
+   **Settings ▸ Ontology Assistant** tabs.
 
 > **How the discovery chain is wired (all on GitHub).** The registry URL you paste serves
-> `protege-mcp.repository`; its single line points Protégé at the raw `update.properties` on `main`;
+> `protege-mcp.repository`; its first line points Protégé at the raw `update.properties` on `main`;
 > that descriptor's `download` points at the `protege-mcp-<version>.jar` asset on the matching
 > **GitHub Release**.
 > Registry list → update descriptor → release asset — three hops, all hosted by this repo, nothing
