@@ -335,6 +335,44 @@ class OntologyAccessSeamTest {
     }
 
     @Test
+    void mutationJoinBoundExpiresOnStartedBodyInsteadOfParkingForever() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        OntologyAccess.EdtGateway gateway = new OntologyAccess.EdtGateway() {
+            @Override
+            public boolean isDispatchThread() {
+                return false;
+            }
+
+            @Override
+            public void invokeLater(Runnable task) {
+                Thread worker = new Thread(task, "join-bound-model-thread-body");
+                worker.setDaemon(true);
+                worker.start();
+            }
+        };
+        OntologyAccess access = new OntologyAccess(bareKit(), 30_000L, gateway);
+        try {
+            McpAccessException thrown = assertThrows(McpAccessException.class, () ->
+                    access.computeMutation(mm -> {
+                        started.countDown();
+                        try {
+                            release.await();
+                        } catch (InterruptedException failure) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return 1;
+                    }, 25L, 100L));
+            assertTrue(started.await(2, TimeUnit.SECONDS), "the body started before the join bound");
+            assertTrue(thrown.getMessage().contains("joining"), thrown::getMessage);
+            assertTrue(thrown.getMessage().contains("100"), thrown::getMessage);
+            assertEquals(McpAccessException.Outcome.OUTCOME_UNKNOWN, thrown.outcome());
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void interruptedMutationCallerStillJoinsStartedBodyAndRestoresInterrupt() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

@@ -40,7 +40,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 /**
  * The shared read-only orchestrator behind {@code run_release_gate} and {@code prepare_release}. It runs
  * the strict project QC gate ({@link ProjectQcTools#run}), adds the release-only checks
- * (import provenance under ADR 0005 decision 2, version IRI, verified serialization round trip,
+ * (import provenance, version IRI, verified serialization round trip,
  * fingerprint stability, optional baseline comparison), aggregates every finding into ONE core
  * {@link GateResult}, and produces the deterministic manifest/report/crate <em>inputs</em>. It writes
  * nothing itself — {@code prepare_release} commits the material through {@link ArtifactStore}.
@@ -190,7 +190,7 @@ final class ReleaseGate {
 
     static Outcome evaluate(ToolContext ctx, McpSyncServerExchange exchange, Args args) {
         // Release surfaces are deny-by-default even when the interactive project policy permits
-        // network access (ADR 0005 decision 2). Only an explicit network=allow abstains from this
+ // network access. Only an explicit network=allow abstains from this
         // release-level denial, and it still cannot override policy/capability restrictions.
         String releaseNetwork = args.network() == null || args.network().isBlank()
                 ? "deny" : args.network().trim().toLowerCase(Locale.ROOT);
@@ -239,7 +239,7 @@ final class ReleaseGate {
                 && Objects.equals(policy.digest(), str(qc.get("policy_digest")))
                 && Objects.equals(preflightBefore, preflightAfter);
 
-        // Provenance (ADR 0005 decision 2): list every closure member with its document source.
+ // Provenance: list every closure member with its document source.
         List<Map<String, Object>> resolvedImports = provenance(cap.importReport);
         boolean networkAllowed = rules.importNetworkRule().allowed();
 
@@ -386,7 +386,7 @@ final class ReleaseGate {
                             + "loss: " + String.join("; ", releaseLossy.reasons()), null, details));
         }
 
-        // Optional baseline comparison (ASSERTED only; ADR 0004 defers inferred baseline diff).
+ // Optional baseline comparison (ASSERTED only; inferred baseline diff).
         Map<String, Object> baseline = new LinkedHashMap<>();
         Map<String, Object> baselineDiff = null;
         if (args.baselineManifest() == null) {
@@ -656,7 +656,7 @@ final class ReleaseGate {
                 return new BaselineResult(summary, null);
             }
             // Load the baseline document from the EXACT verified bytes with the network denied;
-            // asserted diff only (ADR 0004).
+ // asserted diff only.
             List<String> unresolved = new ArrayList<>();
             OWLOntology baselineOntology = DiffTools.loadDocument(primaryBytes, primaryAuthorized,
                     List.of(), unresolved,

@@ -26,7 +26,7 @@ import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
- * ADR 0004 decision 3: the CQ, invariant, SHACL, and rule-driven governance result cores publish
+ * * the CQ, invariant, SHACL, and rule-driven governance result cores publish
  * their COMPLETE per-row finding identities through the non-serialized
  * {@code QcStageResult.attributionIdentities} side channel, without changing any released JSON
  * result field (the reserved in-map key never leaks into a stage summary).

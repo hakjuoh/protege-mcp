@@ -30,7 +30,7 @@ import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 /**
  * semantic_diff mode=inferred|both orchestration: same-hop capture with a HermiT-backed reasoner
  * selection seam, off-EDT evaluation, and the single result-level compatibility block that fails
- * closed on missing inferred evidence (ADR 0004 decisions 1, 5, 7, 8).
+ * closed on missing inferred evidence.
  */
 class InferredDiffOrchestratorTest {
 
@@ -189,7 +189,7 @@ class InferredDiffOrchestratorTest {
         return (Map<String, Object>) map;
     }
 
-    // ------------------------------------------------------------------ module ownership (ADR 0004 d4)
+ // ------------------------------------------------------------------ module ownership 
 
     @Test
     void moduleOwnershipReportsATermMovingBetweenOwnedNamespaces(
@@ -285,7 +285,7 @@ class InferredDiffOrchestratorTest {
                 String.valueOf(merged.get("caveat")));
     }
 
-    // ------------------------------------------------------------------ stage deltas (ADR 0004 d3)
+ // ------------------------------------------------------------------ stage deltas 
 
     @Test
     void anInvariantViolatedOnTheRightSideOnlyEntersTheStageDelta() throws Exception {

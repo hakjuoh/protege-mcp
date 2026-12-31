@@ -428,7 +428,7 @@ The executable CLI supports:
 Exit codes are stable: `0` passed, `1` a loaded validation/gate failed, `2` configuration or usage error, and
 `3` execution or infrastructure error.
 
-The stdio surface contains 57 tools (including full 3-tool template parity and 3-tool RO-Crate parity
+The stdio surface contains 68 tools (including full 3-tool template parity and 3-tool RO-Crate parity
 with the live server — `export_ontology_template`, `inspect_ontology_template`, `preview_ontology_template`,
 `inspect_crate`, `manage_crate`, `validate_crate` — plus suite/coverage authoring, FOL alignment,
 missing-inference abduction, cross-framework bridge, project, release, SSSOM triage, CQ CRUD, SPARQL,
@@ -571,7 +571,7 @@ See [`TESTING.md`](TESTING.md), [`docs/performance.md`](docs/performance.md), an
   deferred.
 - Releases can be exported and verified, but there is no direct publishing adapter for commercial ontology or
   knowledge-graph platforms.
-- The headless stdio server intentionally exposes only the 57 project, release, RO-Crate, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
+- The headless stdio server intentionally exposes only the 68 project, release, RO-Crate, template, suite/coverage, FOL/abduction/bridge, triage, CQ, and core parity
   tools above, not the live 118-tool Swing/editor/Undo/UI/OSGi-plugin-bridge surface or its ephemeral job ids.
 - A non-loopback bind is explicit plain-HTTP opt-in and is not a supported multi-user deployment model.
 

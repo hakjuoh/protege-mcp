@@ -274,7 +274,7 @@ final class OntologyImportResolver {
         if (blocker.networkRestricted() || blocker.filesystemConfined()) {
             String unsafe = unsafeFolderCatalog(catalog, blocker);
             if (unsafe != null) {
-                // Attribute the confining posture to its actual source (ADR 0005 decision 5): when
+ // Attribute the confining posture to its actual source: when
                 // only the caller's own network=deny engaged the gate, the refusal must name the
                 // request instead of training the user to loosen the reviewed policy.
                 boolean requestConfined =

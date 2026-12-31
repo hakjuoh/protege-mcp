@@ -222,6 +222,36 @@ class EmbeddedHttpServerTest {
     }
 
     @Test
+    void startUsesBoundedExecutorPool() throws Exception {
+        host = new EmbeddedHttpServer();
+        host.start(0);
+        org.eclipse.jetty.util.thread.QueuedThreadPool pool = host.executorPool();
+        assertNotNull(pool, "start() must install an explicit worker pool, not Jetty's default");
+        assertEquals(16, pool.getMaxThreads(), "pool max threads are capped");
+        assertEquals(2, pool.getMinThreads());
+        assertEquals(60_000, pool.getIdleTimeout());
+        java.lang.reflect.Field queueField =
+                org.eclipse.jetty.util.thread.QueuedThreadPool.class.getDeclaredField("_jobs");
+        queueField.setAccessible(true);
+        java.util.concurrent.BlockingQueue<?> queue =
+                (java.util.concurrent.BlockingQueue<?>) queueField.get(pool);
+        assertTrue(queue instanceof java.util.concurrent.ArrayBlockingQueue,
+                "pool queue must be a bounded ArrayBlockingQueue");
+        assertEquals(256, ((java.util.concurrent.ArrayBlockingQueue<?>) queue).remainingCapacity()
+                + queue.size(), "pool queue capacity is bounded, not unbounded");
+        assertEquals("protege-mcp-http", pool.getName());
+    }
+
+    @Test
+    void executorPoolIsNullWhenStopped() throws Exception {
+        host = new EmbeddedHttpServer();
+        assertNull(host.executorPool(), "no pool before start");
+        host.start(0);
+        host.stop();
+        assertNull(host.executorPool(), "no pool after stop");
+    }
+
+    @Test
     void startSetsStopTimeout() throws Exception {
         host = new EmbeddedHttpServer();
         host.start(0);

@@ -30,7 +30,7 @@ import io.github.hakjuoh.protege_mcp.core.diff.InferredDiffService.Evaluation;
 import io.github.hakjuoh.protege_mcp.core.diff.InferredDiffService.Sigma;
 
 /**
- * inferred-diff-v1 grammar over real HermiT classification (ADR 0004 verification bullets). Each
+ * inferred-diff-v1 grammar over real HermiT classification . Each
  * side is evaluated into plain data and its reasoner disposed before comparison, matching the
  * one-live-instance discipline the plugin orchestration must keep.
  */

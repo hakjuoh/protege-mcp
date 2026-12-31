@@ -14,6 +14,7 @@ import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.util.thread.QueuedThreadPool;
 
 /**
  * A minimal embedded Jetty 12 (Jakarta Servlet 6 / {@code ee10}) host, bound to {@code 127.0.0.1}
@@ -104,7 +105,7 @@ public final class EmbeddedHttpServer {
             }
         }
 
-        Server candidateServer = new Server();
+        Server candidateServer = new Server(boundedPool("protege-mcp-http"));
         ServerConnector candidateConnector = new ServerConnector(candidateServer);
         try {
             candidateConnector.setHost(bindAddress);
@@ -164,6 +165,20 @@ public final class EmbeddedHttpServer {
         }
     }
 
+    /**
+     * Bounded worker pool for this host. Jetty's default {@code QueuedThreadPool} (max 200,
+     * unbounded queue) lets a long-lived SSE stream park a thread indefinitely and lets excess
+     * requests queue without limit; cap both so a burst of idle streams cannot starve the
+     * connector or grow memory without bound. Rejected tasks surface as 503s instead of being
+     * silently queued, which is the correct behaviour for a local single-user server.
+     */
+    static QueuedThreadPool boundedPool(String name) {
+        QueuedThreadPool pool = new QueuedThreadPool(16, 2, 60_000,
+                new java.util.concurrent.ArrayBlockingQueue<>(256));
+        pool.setName(name);
+        return pool;
+    }
+
     private static void stopCandidate(Server candidateServer) {
         try {
             candidateServer.stop();
@@ -208,6 +223,15 @@ public final class EmbeddedHttpServer {
 
     public synchronized boolean isRunning() {
         return server != null && server.isStarted();
+    }
+
+    /** The bounded worker pool backing a running server (for tests/diagnostics); {@code null} when stopped. */
+    public synchronized QueuedThreadPool executorPool() {
+        if (server == null || connector == null
+                || !(connector.getExecutor() instanceof QueuedThreadPool pool)) {
+            return null;
+        }
+        return pool;
     }
 
     /** Stop the host (best effort, bounded by the stop timeout). Must not be called on the EDT. */

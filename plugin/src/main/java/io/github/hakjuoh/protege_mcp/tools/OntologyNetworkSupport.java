@@ -277,7 +277,7 @@ final class OntologyNetworkSupport {
         }
 
         /**
-         * The attribution string for this rule's own denial source (ADR 0005 decision 3). Every
+ * The attribution string for this rule's own denial source. Every
          * released string is byte-identical for its released source; the invalid-policy and
          * restricted-no-policy cases previously misreported a missing capability / a phantom {@code
          * imports.network=deny} and now name their actual cause, and a request-level deny reports

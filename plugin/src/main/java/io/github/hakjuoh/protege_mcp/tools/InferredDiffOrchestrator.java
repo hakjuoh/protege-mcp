@@ -32,7 +32,7 @@ import io.github.hakjuoh.protege_mcp.core.qc.PolicyGovernanceService;
 import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
 
 /**
- * Plugin orchestration for {@code semantic_diff mode=inferred|both} (ADR 0004): captures the
+ * Plugin orchestration for {@code semantic_diff mode=inferred|both}: captures the
  * selected (or requested) reasoner recipe and both flattened sides in one model-thread hop, then
  * evaluates them OFF the EDT on a daemon thread under one total budget, with at most ONE live
  * reasoner instance at a time — the captured configuration object is shared, and some factories
@@ -41,7 +41,7 @@ import io.github.hakjuoh.protege_mcp.core.qc.InvariantQcService;
  */
 final class InferredDiffOrchestrator {
 
-    /** Reported/checked disjointness candidates (ADR 0004: capped, disclosed truncation). */
+ /** Reported/checked disjointness candidates. */
     static final int DISJOINTNESS_REPORT_CAP = 500;
     /**
      * Per-side verdict superset bound. Verdicts must be taken while a side's reasoner is alive —
@@ -59,7 +59,7 @@ final class InferredDiffOrchestrator {
     /**
      * Everything the single model-thread hop must capture for the off-EDT evaluation. Beside the
      * shared Σ (the entailment categories' signature), the two PER-SIDE named signatures back the
-     * module-ownership policy delta (ADR 0004 decision 4) and the live prefix map backs the
+ * module-ownership policy delta and the live prefix map backs the
      * stage-delta SPARQL snapshots, so no later model hop is needed.
      */
     record Captured(OWLOntology leftFlattened, OWLOntology rightFlattened,
@@ -69,7 +69,7 @@ final class InferredDiffOrchestrator {
 
     /**
      * Model-thread capture. {@code reasonerName} selects among the installed Protégé reasoner
-     * factories (ADR 0004 decision 9); {@code null} uses the current selection. Throws
+ * factories; {@code null} uses the current selection. Throws
      * {@link ToolArgException} when {@code mode=inferred|both} has no usable reasoner.
      */
     static Captured capture(OWLModelManager mm, OWLOntology left, OWLOntology right,
@@ -79,7 +79,7 @@ final class InferredDiffOrchestrator {
                 left.getOntologyID(), left.getImportsClosure());
         OWLOntology rightFlat = SparqlTools.buildSnapshotOntology(OwlManagers.create(),
                 right.getOntologyID(), right.getImportsClosure());
-        // Σ per the requested scope (ADR 0004 decision 2): the intersection of the two sides'
+ // Σ per the requested scope: the intersection of the two sides'
         // named class/individual signatures — root-document-scoped signatures for
         // include_imports=false (classification still sees each side's whole closure), closure
         // signatures otherwise. Document-scoped signatures avoid the closure-wide
@@ -171,14 +171,14 @@ final class InferredDiffOrchestrator {
      * Off-EDT evaluation under one total budget covering ALL reasoner interaction. Returns
      * {@code {inferred: <category map or {error}>, reasoner: <parity metadata>}}; never throws for
      * reasoner/timeout failures — those surface as the errored inferred section the classification
-     * then treats as missing evidence (ADR 0004 decisions 5 and 8).
+ * then treats as missing evidence .
      */
     static Map<String, Object> run(Captured captured, int timeoutMs, int limit) {
         return run(captured, timeoutMs, limit, null);
     }
 
     /**
-     * As above, additionally evaluating policy-required stage deltas (ADR 0004 decision 3) under
+ * As above, additionally evaluating policy-required stage deltas under
      * the SAME total budget when {@code plan} is non-null; the result then also carries a
      * {@code stage_deltas} section, which fails closed per stage (and as a whole on abandonment).
      */
@@ -309,7 +309,7 @@ final class InferredDiffOrchestrator {
                 try {
                     // Sub-budget (a quarter of what remains): an oversized candidate matrix on
                     // this side must starve only this side's DISJOINTNESS verdicts — never the
-                    // other side's categories — mirroring ADR 0004's disjointness-runs-last rule
+ // other side's categories — mirroring disjointness-runs-last rule
                     // across the sequential-side capture.
                     long remaining = deadlineNanos - System.nanoTime();
                     long subDeadline = System.nanoTime() + Math.max(remaining / 4,
@@ -424,8 +424,7 @@ final class InferredDiffOrchestrator {
     }
 
     /**
-     * Member-level entered/left finding-identity deltas per policy-required stage (ADR 0004
-     * decision 3): each stage's result cores are evaluated against BOTH captured flattened sides
+ * Member-level entered/left finding-identity deltas per policy-required stage : each stage's result cores are evaluated against BOTH captured flattened sides
      * and their complete per-row identity sets — the same strings the QC stages publish through
      * the attribution side channels — are set-diffed. Fail-closed per stage: a side whose checks
      * cannot execute with the requested data (an inference-dependent CQ or invariant, an
@@ -583,7 +582,7 @@ final class InferredDiffOrchestrator {
     }
 
     /**
-     * The module-ownership policy delta (ADR 0004 decision 4). Delegates to the shared core
+ * The module-ownership policy delta. Delegates to the shared core
      * implementation over {@code modules[].owned_namespaces}.
      */
     static Map<String, Object> moduleOwnership(Set<String> leftSignature,
@@ -593,7 +592,7 @@ final class InferredDiffOrchestrator {
     }
 
     /**
-     * The single result-level compatibility block (ADR 0004 decisions 7-8): fails closed on
+ * The single result-level compatibility block: fails closed on
      * errored inferred evidence or consistency/satisfiability changes.
      */
     static Map<String, Object> mergedCompatibility(Map<String, Object> assertedCompatibility,

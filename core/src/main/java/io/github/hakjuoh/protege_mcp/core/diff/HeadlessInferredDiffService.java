@@ -567,7 +567,7 @@ public final class HeadlessInferredDiffService {
         return new SideIdentities(identities, null);
     }
 
-    /** Shared errored inferred-section builder (ADR 0004). */
+ /** Shared errored inferred-section builder. */
     public static Map<String, Object> erroredSection(String message, boolean withStageDeltas) {
         Map<String, Object> inferred = new LinkedHashMap<>();
         inferred.put("entailment_set", InferredDiffService.ENTAILMENT_SET);
@@ -667,7 +667,7 @@ public final class HeadlessInferredDiffService {
         return namespace == null ? null : String.join(", ", owners.get(namespace));
     }
 
-    /** Shared fail-closed result-level compatibility merge (ADR 0004 decisions 7–8). */
+ /** Shared fail-closed result-level compatibility merge. */
     public static Map<String, Object> mergedCompatibility(Map<String, Object> assertedCompatibility,
             Map<String, Object> inferred, Map<String, Object> stageDeltas) {
         Map<String, Object> merged = new LinkedHashMap<>();

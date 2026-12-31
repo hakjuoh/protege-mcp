@@ -19,7 +19,7 @@ import io.github.hakjuoh.protege_mcp.server.AuthenticatedPrincipal;
 import io.github.hakjuoh.protege_mcp.testing.ProjectPolicyFixtures;
 
 /**
- * The request-level {@code network=deny|allow} composition matrix (ADR 0005 decision 3):
+ * The request-level {@code network=deny|allow} composition matrix:
  * request × policy(none/allow/deny/invalid) × capability × local-admin profile × compatibility
  * preference, pinning the effective permission AND the denial-source attribution for every
  * combination. {@code allow} must be a byte-level no-op everywhere; {@code deny} always denies but

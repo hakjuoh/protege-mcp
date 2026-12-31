@@ -46,7 +46,7 @@ final class DirectAccessPolicy {
     /**
      * The single most-authoritative source of a network denial, carried on every composed
      * {@link NetworkRule} so blockers and catalog gates attribute a refusal to its actual cause
-     * (ADR 0005 decision 3). Administrative sources outrank the request argument: a caller who also
+     * Administrative sources outrank the request argument: a caller who also
      * passed {@code network=deny} would still be denied after removing it, so the denial names the
      * constraint that actually holds. {@code REQUEST} is stored only when the base posture was
      * unconditionally open (allowed with no host allowlist): over an allowlisted-allow base the
@@ -233,7 +233,7 @@ final class DirectAccessPolicy {
             return true;
         }
         if ("allow".equals(normalized)) {
-            // ADR 0005 decision 3: allow merely abstains from denying. It never overrides a policy
+            // allow merely abstains from denying. It never overrides a policy
             // deny, an invalid-policy fail-closed posture, a missing capability, or a restricted
             // no-policy state; under an unrestricted no-policy profile it is a no-op affirmation.
             return false;
@@ -313,7 +313,7 @@ final class DirectAccessPolicy {
 
         /**
          * Compose the optional request-level {@code network=deny|allow} argument into these rules
-         * (ADR 0005 decision 3, most-restrictive-wins). {@code deny} denies every network fetch this
+         * {@code deny} denies every network fetch this
          * request would make; {@code allow} (and an absent argument) changes nothing.
          */
         Rules withRequestNetwork(String requested) {
@@ -562,7 +562,7 @@ final class DirectAccessPolicy {
             if (!requestNetworkDeny || !base.allowed()) {
                 // Either no request-level deny, or an administrative source already denies — the
                 // administrative denial is the one that holds even without the request argument, so
-                // its attribution stands (most-authoritative denial, ADR 0005 decision 3).
+                // its attribution stands (most-authoritative denial).
                 return base;
             }
             // REQUEST is attributed only when the base posture was unconditionally open. Over an

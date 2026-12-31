@@ -160,7 +160,7 @@ public final class DiffTools implements DiffToolApi {
             Map<String, Object> stageDeltas, InferredDiffOrchestrator.StagePlan plan) { }
 
     /**
-     * Resolve the policy-driven categories (ADR 0004 decisions 3-4). Without {@code policy_path}
+ * Resolve the policy-driven categories. Without {@code policy_path}
      * both are present-but-unavailable with a reason; a policy that failed to resolve, load, or
      * validate errors BOTH categories fail-closed (never silently absent) — the errored stage
      * deltas then force {@code potentially_breaking} through the merged compatibility block. Only
@@ -220,10 +220,8 @@ public final class DiffTools implements DiffToolApi {
     /**
      * Assemble the inferred/both result. {@code mode=both} keeps every asserted section
      * byte-identical to {@code mode=asserted} except the {@code mode} field itself and the single
-     * result-level {@code compatibility} block, which incorporates the inferred inputs (ADR 0004
-     * decisions 7-8); {@code mode=inferred} carries only the envelope plus the inferred sections.
-     * {@code module_ownership} and {@code stage_deltas} are the policy-driven categories (ADR 0004
-     * decisions 3-4) — top-level beside {@code inferred}, never entailment-grammar members.
+ * result-level {@code compatibility} block, which incorporates the inferred inputs ; {@code mode=inferred} carries only the envelope plus the inferred sections.
+ * {@code module_ownership} and {@code stage_deltas} are the policy-driven categories  — top-level beside {@code inferred}, never entailment-grammar members.
      */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> assembleInferred(String mode, Map<String, Object> asserted,

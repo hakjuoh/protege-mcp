@@ -20,13 +20,11 @@ import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
 /**
- * The {@code inferred-diff-v1} entailment set (ADR 0004): a finite, deterministic, per-category
+ * The {@code inferred-diff-v1} entailment set: a finite, deterministic, per-category
  * fail-closed inferred comparison between two ontology sides, each classified by a caller-supplied
  * reasoner over a caller-flattened single ontology.
  *
- * <p>Call sequence, preserving the caller's one-live-reasoner-at-a-time discipline (ADR 0004
- * decision 1 — the captured reasoner configuration object is shared and may be mutated in place by
- * factories):
+ * <p>Call sequence, preserving the caller's one-live-reasoner-at-a-time discipline:
  *
  * <ol>
  *   <li>{@code left = evaluate(leftOntology, leftReasoner, sigma, budget)} — then dispose the left
@@ -54,7 +52,7 @@ public final class InferredDiffService {
     /** The grammar identifier; changing category membership or semantics requires a new one. */
     public static final String ENTAILMENT_SET = "inferred-diff-v1";
 
-    /** Machine-readable exclusions (ADR 0004 decision 2): never implicit. */
+    /** Machine-readable exclusions: never implicit. */
     public static final List<String> EXCLUDED_CATEGORIES = List.of(
             "property_hierarchies", "property_characteristics", "property_assertions");
 
@@ -125,7 +123,7 @@ public final class InferredDiffService {
      * Evaluate one side. {@code flattened} must be the single, caller-flattened ontology the
      * reasoner classified; {@code sigmaIris} is the shared named signature Σ for the hierarchy,
      * equivalence, and type categories (satisfiability deliberately ignores Σ and uses the side's
-     * full signature — ADR 0004 decision 2). An inconsistent side records only that fact; the
+     * full signature. An inconsistent side records only that fact; the
      * member-level categories are left empty and {@link #compare} suppresses them with a caveat.
      */
     public static Evaluation evaluate(OWLOntology flattened, OWLReasoner reasoner,
@@ -169,8 +167,8 @@ public final class InferredDiffService {
 
         // The taxonomy is captured over the side's FULL named signature and only restricted to Σ
         // when comparing: filtering direct supers to Σ here would lose entailments whose witness
-        // path runs through a non-Σ intermediate class — exactly the closure-invariance ADR 0004
-        // decision 2 requires.
+        // path runs through a non-Σ intermediate class — exactly the closure-invariance
+        // property the comparison requires.
         Map<String, Set<String>> directSupers = new TreeMap<>();
         Map<String, Set<String>> equivalents = new TreeMap<>();
         try {
@@ -360,7 +358,7 @@ public final class InferredDiffService {
         result.put("categories_suppressed", suppressed);
         if (suppressed || consistencyError != null) {
             // Name every category whose evidence is missing, so the fail-closed classification
-            // caveat can enumerate them (ADR 0004 decision 8).
+            // caveat can enumerate them.
             TreeSet<String> errored = new TreeSet<>();
             if (consistencyError != null) {
                 errored.add("consistency");
@@ -483,7 +481,7 @@ public final class InferredDiffService {
     /**
      * Reachability closure over direct-super edges plus bidirectional equivalence edges: the
      * entailed strict named subsumption relation is fully determined by the direct taxonomy, so no
-     * further reasoner calls are needed (ADR 0004 decision 2). Reflexive members are removed.
+ * further reasoner calls are needed. Reflexive members are removed.
      */
     private static Map<String, Set<String>> reachability(Evaluation side) {
         Map<String, Set<String>> edges = new TreeMap<>();

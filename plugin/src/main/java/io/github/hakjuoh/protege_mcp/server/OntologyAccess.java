@@ -29,6 +29,9 @@ public final class OntologyAccess {
     private static final int FINISHED = 2;
     private static final int CANCELLED = 3;
 
+    /** Max time a caller waits for an already-started mutation body before reporting outcome-unknown. */
+    static final long DEFAULT_MUTATION_JOIN_MILLIS = 120_000L;
+
     private final OWLEditorKit editorKit;
     private final long timeoutMillis;
     private final EdtGateway edt;
@@ -76,13 +79,28 @@ public final class OntologyAccess {
      * lease, audit ticket, or response. If the queue wait expires before execution starts, the body
      * is cancelled with effects prevented. Once execution starts, the caller retains its resources
      * and receives the body's actual result instead of an outcome-unknown timeout.
+     *
+     * <p>The join is also bounded: a started body that outlives {@link #DEFAULT_MUTATION_JOIN_MILLIS}
+     * surfaces as an outcome-unknown {@link McpAccessException} rather than parking the caller (and
+     * the HTTP thread behind it) forever, while the body is left to finish on the EDT.
      */
     public <T> T computeMutation(Function<OWLModelManager, T> fn, long startBoundMillis) {
-        return dispatch(fn, startBoundMillis, true);
+        return computeMutation(fn, startBoundMillis, DEFAULT_MUTATION_JOIN_MILLIS);
+    }
+
+    /** Test seam: {@link #computeMutation(Function, long)} with an explicit join bound. */
+    <T> T computeMutation(Function<OWLModelManager, T> fn, long startBoundMillis,
+            long joinBoundMillis) {
+        return dispatch(fn, startBoundMillis, true, joinBoundMillis);
     }
 
     private <T> T dispatch(Function<OWLModelManager, T> fn, long boundMillis,
             boolean joinStarted) {
+        return dispatch(fn, boundMillis, joinStarted, 0L);
+    }
+
+    private <T> T dispatch(Function<OWLModelManager, T> fn, long boundMillis,
+            boolean joinStarted, long joinBoundMillis) {
         OWLModelManager mm = editorKit.getModelManager();
         if (edt.isDispatchThread()) {
             return fn.apply(mm);
@@ -115,7 +133,7 @@ public final class OntologyAccess {
             if (!latch.await(boundMillis, TimeUnit.MILLISECONDS)) {
                 boolean prevented = state.compareAndSet(QUEUED, CANCELLED);
                 if (joinStarted && !prevented) {
-                    awaitUninterruptibly(latch);
+                    joinStartedBody(latch, joinBoundMillis, failure);
                 } else {
                     throw abandoned("Timed out after " + boundMillis
                             + " ms waiting for the Protege UI thread (the application may be "
@@ -125,7 +143,7 @@ public final class OntologyAccess {
         } catch (InterruptedException e) {
             boolean prevented = state.compareAndSet(QUEUED, CANCELLED);
             if (joinStarted && !prevented) {
-                awaitUninterruptibly(latch);
+                joinStartedBody(latch, joinBoundMillis, failure);
                 Thread.currentThread().interrupt();
             } else {
                 Thread.currentThread().interrupt();
@@ -139,14 +157,41 @@ public final class OntologyAccess {
         return result.get();
     }
 
-    private static void awaitUninterruptibly(CountDownLatch latch) {
+    /**
+     * Wait for an already-started body, honouring {@code joinBoundMillis} when positive. A body
+     * that outlives the bound throws an outcome-unknown exception (the body is left to finish on
+     * the EDT — it cannot be cancelled once started) instead of parking the caller forever.
+     * Interrupts during the join are remembered and restored, not swallowed.
+     */
+    private static void joinStartedBody(CountDownLatch latch, long joinBoundMillis,
+            AtomicReference<RuntimeException> failure) {
         boolean interrupted = false;
-        while (true) {
-            try {
-                latch.await();
-                break;
-            } catch (InterruptedException retry) {
-                interrupted = true;
+        if (joinBoundMillis > 0) {
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(joinBoundMillis);
+            while (true) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    throw abandoned("Timed out after " + joinBoundMillis
+                            + " ms joining a mutation that had already started on the Protege UI "
+                            + "thread; the caller must not assume its effects were prevented.",
+                            false, failure.get());
+                }
+                try {
+                    if (latch.await(remaining, TimeUnit.NANOSECONDS)) {
+                        break;
+                    }
+                } catch (InterruptedException retry) {
+                    interrupted = true;
+                }
+            }
+        } else {
+            while (true) {
+                try {
+                    latch.await();
+                    break;
+                } catch (InterruptedException retry) {
+                    interrupted = true;
+                }
             }
         }
         if (interrupted) Thread.currentThread().interrupt();
