@@ -219,6 +219,10 @@ public final class SemanticDiffService {
             rendered.add(Map.entry(axiom.toString(), axiom));
         }
         rendered.sort(Map.Entry.comparingByKey());
+        Map<String, Integer> countsByAxiomType = new TreeMap<>();
+        for (Map.Entry<String, OWLAxiom> entry : rendered) {
+            countsByAxiomType.merge(entry.getValue().getAxiomType().getName(), 1, Integer::sum);
+        }
         Map<String, List<Map<String, Object>>> grouped = new TreeMap<>();
         int listed = 0;
         for (Map.Entry<String, OWLAxiom> entry : rendered) {
@@ -235,6 +239,7 @@ public final class SemanticDiffService {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("count", axioms.size());
+        result.put("counts_by_axiom_type", countsByAxiomType);
         result.put("groups", grouped);
         result.put("truncated", axioms.size() > Math.max(limit, 0));
         return result;

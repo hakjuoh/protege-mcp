@@ -553,6 +553,8 @@ class SemanticDiffServiceTest {
         Map<String, Object> cappedAdded = (Map<String, Object>)
                 ((Map<String, Object>) capped.get("asserted_axioms")).get("added");
         assertEquals(3, cappedAdded.get("count"), "count reports the full added-set size");
+        assertEquals(Map.of("SubClassOf", 3), cappedAdded.get("counts_by_axiom_type"),
+                "counts_by_axiom_type reports exact untruncated counts even when groups is capped");
         assertEquals(Boolean.TRUE, cappedAdded.get("truncated"));
         assertEquals(2, ((Map<String, List<?>>) cappedAdded.get("groups")).get("SubClassOf").size(),
                 "listing stops at the limit");

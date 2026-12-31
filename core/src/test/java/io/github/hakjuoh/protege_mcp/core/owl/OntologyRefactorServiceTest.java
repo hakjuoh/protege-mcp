@@ -2,6 +2,7 @@ package io.github.hakjuoh.protege_mcp.core.owl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -872,5 +873,115 @@ class OntologyRefactorServiceTest {
                 df, TransferAction.DELETE, List.of(src), null,
                 new TransferFilter(Set.of(), Set.of(), Set.of(), Profiles.OWL2_DL, false),
                 new OntologyRefactorService.TransferOptions(true, false, false, false)));
+    }
+
+    @Test
+    void transferAxiomsUnionFiltersAndIncludeAllSourceDeclarations() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology src = om.createOntology(IRI.create("http://example.org/union-src"));
+        OWLOntology tgt = om.createOntology(IRI.create("http://example.org/union-tgt"));
+
+        OWLClass a = df.getOWLClass(IRI.create(NS + "A"));
+        OWLClass b = df.getOWLClass(IRI.create(NS + "B"));
+        OWLClass orphan = df.getOWLClass(IRI.create(NS + "Orphan"));
+        OWLObjectProperty p = df.getOWLObjectProperty(IRI.create(NS + "rel"));
+        OWLAnnotationProperty exProp = df.getOWLAnnotationProperty(IRI.create(NS + "example"));
+
+        om.addAxiom(src, df.getOWLDeclarationAxiom(a));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(b));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(orphan));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(p));
+        om.addAxiom(src, df.getOWLDeclarationAxiom(exProp));
+
+        OWLSubClassOfAxiom namedSub = df.getOWLSubClassOfAxiom(a, b);
+        OWLSubClassOfAxiom restrictionSub = df.getOWLSubClassOfAxiom(a, df.getOWLObjectSomeValuesFrom(p, b));
+        OWLAnnotationAssertionAxiom aLabel = df.getOWLAnnotationAssertionAxiom(
+                df.getRDFSLabel(), a.getIRI(), df.getOWLLiteral("Class A", "en"));
+        OWLAnnotationAssertionAxiom aExample = df.getOWLAnnotationAssertionAxiom(
+                exProp, a.getIRI(), df.getOWLLiteral("Example", "en"));
+        om.addAxiom(src, namedSub);
+        om.addAxiom(src, restrictionSub);
+        om.addAxiom(src, aLabel);
+        om.addAxiom(src, aExample);
+
+        // Union: (named SubClassOf) OR (rdfs:label AnnotationAssertion), preserving ALL source declarations
+        TransferFilter clauseNamedSub = new TransferFilter(
+                OntologyRefactorService.resolveAxiomTypes(List.of("SubClassOf")),
+                Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                OntologyRefactorService.ClassExpressionKind.NAMED_ONLY,
+                Set.of(), null, false, false);
+        TransferFilter clauseLabels = new TransferFilter(
+                Set.of(), Set.of(), Set.of(), Set.of(),
+                Set.of(df.getRDFSLabel().getIRI()), Set.of(), null,
+                OntologyRefactorService.ClassExpressionKind.ANY,
+                Set.of(), null, false, false);
+
+        var unionRes = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.COPY, List.of(src), tgt,
+                TransferFilter.union(List.of(clauseNamedSub, clauseLabels), false),
+                new OntologyRefactorService.TransferOptions(false, false, false, false, true));
+
+        assertEquals(2, unionRes.matchedAxioms(), "namedSub + aLabel");
+        assertEquals(5, unionRes.declarationsAdded(), "all 5 source-declared entities including Orphan");
+        om.applyChanges(unionRes.changes());
+        assertTrue(tgt.containsAxiom(namedSub));
+        assertTrue(tgt.containsAxiom(aLabel));
+        assertFalse(tgt.containsAxiom(restrictionSub));
+        assertFalse(tgt.containsAxiom(aExample));
+        assertTrue(tgt.containsAxiom(df.getOWLDeclarationAxiom(orphan)),
+                "Orphan declaration preserved even though no axioms matched Orphan");
+
+        // Top-level invert composes with union filters
+        var invertedUnion = OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                TransferFilter.union(List.of(clauseNamedSub, clauseLabels), true),
+                OntologyRefactorService.TransferOptions.DEFAULT);
+        assertEquals(src.getAxiomCount() - 2, invertedUnion.matchedAxioms());
+
+        // Fail-closed validation: cannot mix top-level filter criteria with filters[], nor delete with include_all_source_declarations
+        assertThrows(IllegalArgumentException.class, () -> OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                new TransferFilter(
+                        OntologyRefactorService.resolveAxiomTypes(List.of("SubClassOf")),
+                        Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null,
+                        OntologyRefactorService.ClassExpressionKind.ANY,
+                        Set.of(), null, false, false, List.of(clauseLabels)),
+                OntologyRefactorService.TransferOptions.DEFAULT));
+        assertThrows(IllegalArgumentException.class, () -> OntologyRefactorService.planTransferAxioms(
+                df, TransferAction.DELETE, List.of(src), null,
+                TransferFilter.union(List.of(clauseLabels), false),
+                new OntologyRefactorService.TransferOptions(false, false, false, false, true)));
+    }
+
+    @Test
+    void convertIrisToLabelsWithAddLabelsFalseMintsOpaqueIrisWithoutSyntheticLabels() throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology ont = om.createOntology(IRI.create("http://example.org/opaque-no-labels"));
+        OWLClass pump = df.getOWLClass(IRI.create(NS + "CentrifugalPump"));
+        OWLClass valve = df.getOWLClass(IRI.create(NS + "CheckValve"));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(pump));
+        om.addAxiom(ont, df.getOWLDeclarationAxiom(valve));
+        om.addAxiom(ont, df.getOWLSubClassOfAxiom(pump, valve));
+
+        var cfg = new OntologyRefactorService.ConvertIrisConfig(
+                "http://example.org/opaque/", "E_",
+                OntologyRefactorService.IdGenerator.SEQUENTIAL, 1, 4,
+                df.getRDFSLabel(), "en", OntologyRefactorService.WordSeparator.SPACE,
+                false, false, Set.of(), NS, false);
+        var plan = OntologyRefactorService.planConvertIrisToLabels(
+                om, df, Set.of(ont), Set.of(ont), cfg);
+
+        assertEquals(2, plan.mappings().size());
+        for (OntologyRefactorService.RenameMapping m : plan.mappings()) {
+            assertNull(m.label(), "add_labels=false must not record or emit synthetic labels");
+            assertTrue(m.newIri().startsWith("http://example.org/opaque/E_"));
+        }
+        om.applyChanges(plan.changes());
+        assertEquals(0, ont.getAxioms(AxiomType.ANNOTATION_ASSERTION).size(),
+                "no synthetic rdfs:label assertions should be injected when add_labels=false");
+        assertEquals(1, ont.getAxioms(AxiomType.SUBCLASS_OF).size(),
+                "logical axioms must still be rewritten to opaque IRIs");
     }
 }

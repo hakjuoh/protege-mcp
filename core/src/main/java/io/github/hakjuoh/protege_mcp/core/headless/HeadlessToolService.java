@@ -199,6 +199,12 @@ public final class HeadlessToolService {
                         sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
                 case "compile_bridge_module" -> HeadlessReasoningAndBridgeHandler.compileBridgeModule(
                         sessionWorkspace, sessionWorkspace.reasonerFactory(), args);
+                case "extract_module" -> HeadlessRefactorAndModuleHandler.extractModule(
+                        sessionWorkspace, args);
+                case "transfer_axioms" -> HeadlessRefactorAndModuleHandler.transferAxioms(
+                        sessionWorkspace, args);
+                case "rename_entities" -> HeadlessRefactorAndModuleHandler.renameEntities(
+                        sessionWorkspace, args);
                 default -> throw new IllegalArgumentException("Unknown headless tool: " + tool);
             };
             result = canonicalResult(tool, rawResult, mutation);
@@ -536,7 +542,9 @@ public final class HeadlessToolService {
                 case "list_mappings" -> SssomToolService.list(store, validation, entities,
                         mappingLimit(args), string(args, "cursor"));
                 case "validate_mappings" -> SssomToolService.validate(store, validation, entities,
-                        mappingLimit(args), string(args, "cursor"));
+                        mappingLimit(args), string(args, "cursor"),
+                        io.github.hakjuoh.protege_mcp.sssom.SssomEntityCheckSide.parse(
+                                string(args, "entity_check_side")));
                 case "add_mapping" -> SssomToolService.add(store,
                         requiredString(args, "expected_mapping_revision"),
                         stringMap(args.get("mapping"), "mapping"), initialMetadata(args),

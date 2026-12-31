@@ -77,9 +77,17 @@ public final class SssomToolService {
     public static Map<String, Object> validate(SssomMappingStore store,
             SssomValidationPolicy policy, SssomEntityIndex entities,
             int limit, String cursor) throws IOException {
+        return validate(store, policy, entities, limit, cursor, SssomEntityCheckSide.BOTH);
+    }
+
+    public static Map<String, Object> validate(SssomMappingStore store,
+            SssomValidationPolicy policy, SssomEntityIndex entities,
+            int limit, String cursor, SssomEntityCheckSide entityCheckSide) throws IOException {
+        SssomEntityCheckSide checkSide = entityCheckSide == null
+                ? SssomEntityCheckSide.BOTH : entityCheckSide;
         int pageSize = pageSize(limit);
-        SssomMappingStore.Snapshot snapshot = store.read(policy, entities);
-        String findingsRevision = findingsRevision(snapshot);
+        SssomMappingStore.Snapshot snapshot = store.read(policy, entities, checkSide);
+        String findingsRevision = findingsRevision(snapshot, checkSide);
         int offset = cursorOffset(cursor, "findings", findingsRevision);
         List<SssomFinding> findings = snapshot.validation().findings();
         if (offset > findings.size()) {
@@ -89,6 +97,7 @@ public final class SssomToolService {
         List<Map<String, Object>> items = findings.subList(offset, end).stream()
                 .map(SssomToolService::findingJson).toList();
         Map<String, Object> result = snapshotJson(snapshot);
+        result.put("entity_check_side", checkSide.wireName());
         result.put("findings", items);
         result.put("returned", items.size());
         if (end < findings.size()) {
@@ -275,9 +284,11 @@ public final class SssomToolService {
     }
 
     /** Bind validation pagination to its complete deterministic result set, not just store bytes. */
-    private static String findingsRevision(SssomMappingStore.Snapshot snapshot) {
+    private static String findingsRevision(SssomMappingStore.Snapshot snapshot,
+            SssomEntityCheckSide checkSide) {
         MessageDigest digest = Digests.newSha256();
         update(digest, snapshot.mappingRevision());
+        update(digest, checkSide.wireName());
         update(digest, Boolean.toString(snapshot.validation().valid()));
         update(digest, Long.toString(snapshot.validation().errorCount()));
         update(digest, Long.toString(snapshot.validation().warningCount()));

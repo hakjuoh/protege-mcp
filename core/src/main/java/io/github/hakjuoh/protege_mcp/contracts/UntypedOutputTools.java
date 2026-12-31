@@ -14,7 +14,6 @@ public final class UntypedOutputTools {
             "deprecate_entity", "move_class", "delete_entity", "set_ontology_id",
             "add_import", "set_prefix", "remove_prefix", "remove_import",
             "add_ontology_annotation", "remove_ontology_annotation",
-            "extract_module",
             "list_rules", "add_rule", "remove_rule", "inspect_imports",
             "validate_catalog", "write_catalog",
             "analyze_change_impact",

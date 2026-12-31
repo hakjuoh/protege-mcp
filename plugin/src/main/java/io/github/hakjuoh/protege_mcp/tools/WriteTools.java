@@ -419,6 +419,7 @@ public final class WriteTools implements WorkspaceEditToolApi {
 
     private static CallToolResult saveOntologyResult(ToolContext ctx, McpSyncServerExchange ex,
             Map<String, Object> a) {
+                    String ontologyIri = Tools.optString(a, "ontology_iri");
                     String configuredPath = Tools.optString(a, "path");
                     boolean all = Tools.optBool(a, "all", false);
                     boolean verifyRoundTrip = Tools.optBool(a, "verify_round_trip", false);
@@ -438,10 +439,10 @@ public final class WriteTools implements WorkspaceEditToolApi {
                     if (onLossy == null) {
                         return Tools.error("'on_lossy' must be 'warn' (default) or 'fail'.");
                     }
-                    if (all && (configuredPath != null || requestedFormat != null)) {
+                    if (all && (ontologyIri != null || configuredPath != null || requestedFormat != null)) {
                         return Tools.error(
                                 "'all' saves every dirty ontology to its own existing document and"
-                                    + " cannot be combined with 'path' or 'format'.");
+                                    + " cannot be combined with 'ontology_iri', 'path', or 'format'.");
                     }
                     if (policyBootstrap && configuredPath == null) {
                         return Tools.error(
@@ -520,7 +521,8 @@ public final class WriteTools implements WorkspaceEditToolApi {
                         // Argument-less saves and all=true write back to documents already open in
                         // Protégé: derived targets, not caller-selected paths. Authorize each one
                         // before confirmation or serialization.
-                        List<String> targets = ctx.access().compute(mm -> saveTargets(mm, all));
+                        List<String> targets = ctx.access().compute(
+                                mm -> OntologySaveService.saveTargets(mm, all, ontologyIri));
                         for (String target : targets) {
                             accessRules.implicitPath(java.nio.file.Path.of(target), true);
                         }
@@ -530,7 +532,7 @@ public final class WriteTools implements WorkspaceEditToolApi {
                     if (all) {
                         if (verifyRoundTrip || atomic || backup) {
                             return Tools.error(
-                                    "Verified/atomic/backup save currently targets one active "
+                                    "Verified/atomic/backup save currently targets one "
                                             + "ontology; it cannot be combined with all=true.");
                         }
                         final List<String> authorizedAll = authorizedImplicit;
@@ -544,14 +546,17 @@ public final class WriteTools implements WorkspaceEditToolApi {
                                 },
                                 SAVE_TIMEOUT_MS);
                     }
+                    String targetDesc = ontologyIri != null
+                            ? "ontology <" + ontologyIri + ">"
+                            : "the active ontology";
                     String summary =
                             path != null
-                                    ? "save the active ontology to " + path
-                                    : "save the active ontology to disk";
+                                    ? "save " + targetDesc + " to " + path
+                                    : "save " + targetDesc + " to disk";
                     if (verifyRoundTrip || atomic || backup) {
                         return OntologySaveService.verifiedSave(
                                 ctx, ex, summary, path, atomic, backup, onLossy,
-                                bootstrapNote, requestedFormat, authorizedImplicit);
+                                bootstrapNote, requestedFormat, authorizedImplicit, ontologyIri);
                     }
                     final String lossyMode = onLossy;
                     final Map<String, Object> bootstrapInfo = bootstrapNote;
@@ -564,9 +569,10 @@ public final class WriteTools implements WorkspaceEditToolApi {
                             mm -> {
                                 if (path == null) {
                                     OntologySaveService.requireAuthorizedTargets(
-                                            mm, false, authorizedPlain);
+                                            mm, false, ontologyIri, authorizedPlain);
                                 }
-                                return saveOntology(mm, path, lossyMode, bootstrapInfo, finalFormat);
+                                return OntologySaveService.saveOntology(
+                                        mm, path, lossyMode, bootstrapInfo, finalFormat, ontologyIri);
                             },
                             SAVE_TIMEOUT_MS);
     }

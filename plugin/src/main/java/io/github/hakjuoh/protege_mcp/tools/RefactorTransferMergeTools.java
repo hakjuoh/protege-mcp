@@ -244,7 +244,9 @@ final class RefactorTransferMergeTools {
         out.put("matched_axioms", res.matchedAxioms());
         out.put("axioms_removed", res.axiomsRemoved());
         out.put("axioms_added", res.axiomsAdded());
-        if (options.includeDeclarations() || res.declarationsAdded() > 0) {
+        if (options.includeDeclarations()
+                || options.includeAllSourceDeclarations()
+                || res.declarationsAdded() > 0) {
             out.put("declarations_added", res.declarationsAdded());
         }
         if (options.stripAxiomAnnotations() || res.axiomAnnotationsStripped() > 0) {
@@ -533,37 +535,60 @@ final class RefactorTransferMergeTools {
     private static OntologyRefactorService.TransferFilter parseTransferFilter(
             OWLModelManager mm, Map<String, Object> a) {
         try {
-            Set<AxiomType<?>> types = OntologyRefactorService.resolveAxiomTypes(
-                    Tools.stringList(a, "axiom_types"));
-            Set<AxiomType<?>> excludeTypes = OntologyRefactorService.resolveAxiomTypes(
-                    Tools.stringList(a, "exclude_axiom_types"));
-            Set<IRI> referenced = RefactorToolSupport.resolveEntityIris(
-                    mm, Tools.stringList(a, "referenced_entities"));
-            Set<IRI> defined = RefactorToolSupport.resolveEntityIris(
-                    mm, Tools.stringList(a, "defined_entities"));
-            Set<IRI> annotationProps = RefactorToolSupport.resolveAnnotationPropertyIris(
-                    mm, Tools.stringList(a, "annotation_properties"));
-            Set<IRI> excludeAnnotationProps = RefactorToolSupport.resolveAnnotationPropertyIris(
-                    mm, Tools.stringList(a, "exclude_annotation_properties"));
-            String annotationLang = Tools.optString(a, "annotation_lang");
-            if (annotationLang == null && a.get("annotation_lang") != null) {
-                annotationLang = "none";
+            OntologyRefactorService.TransferFilter base = parseSingleFilterClause(
+                    mm, a, Tools.optBool(a, "include_all", false), Tools.optBool(a, "invert", false));
+            List<Map<String, Object>> rawClauses = Tools.objList(a, "filters");
+            if (rawClauses.isEmpty()) {
+                Object rawFilters = a.get("filters");
+                if (rawFilters instanceof List<?> list && list.isEmpty()) {
+                    throw new ToolArgException("'filters' must contain at least one filter clause.");
+                }
+                return base;
             }
-            OntologyRefactorService.ClassExpressionKind classExprKind =
-                    OntologyRefactorService.ClassExpressionKind.parse(
-                            Tools.optString(a, "class_expression_kind"));
-            Set<EntityType<?>> subjectEntityTypes = parseSubjectEntityTypes(a);
-            Profiles profile = OntologyRefactorService.resolveProfile(
-                    Tools.optString(a, "profile_violations"));
-            boolean includeAll = Tools.optBool(a, "include_all", false);
-            boolean invert = Tools.optBool(a, "invert", false);
+            List<OntologyRefactorService.TransferFilter> clauses = new ArrayList<>(rawClauses.size());
+            for (Map<String, Object> clauseMap : rawClauses) {
+                clauses.add(parseSingleFilterClause(mm, clauseMap, false, false));
+            }
             return new OntologyRefactorService.TransferFilter(
-                    types, excludeTypes, referenced, defined,
-                    annotationProps, excludeAnnotationProps, annotationLang,
-                    classExprKind, subjectEntityTypes, profile, includeAll, invert);
+                    base.axiomTypes(), base.excludeAxiomTypes(),
+                    base.referencedEntities(), base.definedEntities(),
+                    base.annotationProperties(), base.excludeAnnotationProperties(),
+                    base.annotationLang(), base.classExpressionKind(),
+                    base.subjectEntityTypes(), base.profileViolations(),
+                    base.includeAll(), base.invert(), clauses);
         } catch (IllegalArgumentException e) {
             throw new ToolArgException(e.getMessage());
         }
+    }
+
+    private static OntologyRefactorService.TransferFilter parseSingleFilterClause(
+            OWLModelManager mm, Map<String, Object> a, boolean includeAll, boolean invert) {
+        Set<AxiomType<?>> types = OntologyRefactorService.resolveAxiomTypes(
+                Tools.stringList(a, "axiom_types"));
+        Set<AxiomType<?>> excludeTypes = OntologyRefactorService.resolveAxiomTypes(
+                Tools.stringList(a, "exclude_axiom_types"));
+        Set<IRI> referenced = RefactorToolSupport.resolveEntityIris(
+                mm, Tools.stringList(a, "referenced_entities"));
+        Set<IRI> defined = RefactorToolSupport.resolveEntityIris(
+                mm, Tools.stringList(a, "defined_entities"));
+        Set<IRI> annotationProps = RefactorToolSupport.resolveAnnotationPropertyIris(
+                mm, Tools.stringList(a, "annotation_properties"));
+        Set<IRI> excludeAnnotationProps = RefactorToolSupport.resolveAnnotationPropertyIris(
+                mm, Tools.stringList(a, "exclude_annotation_properties"));
+        String annotationLang = Tools.optString(a, "annotation_lang");
+        if (annotationLang == null && a.get("annotation_lang") != null) {
+            annotationLang = "none";
+        }
+        OntologyRefactorService.ClassExpressionKind classExprKind =
+                OntologyRefactorService.ClassExpressionKind.parse(
+                        Tools.optString(a, "class_expression_kind"));
+        Set<EntityType<?>> subjectEntityTypes = parseSubjectEntityTypes(a);
+        Profiles profile = OntologyRefactorService.resolveProfile(
+                Tools.optString(a, "profile_violations"));
+        return new OntologyRefactorService.TransferFilter(
+                types, excludeTypes, referenced, defined,
+                annotationProps, excludeAnnotationProps, annotationLang,
+                classExprKind, subjectEntityTypes, profile, includeAll, invert);
     }
 
     private static OntologyRefactorService.TransferOptions parseTransferOptions(Map<String, Object> a) {
@@ -571,7 +596,8 @@ final class RefactorTransferMergeTools {
                 Tools.optBool(a, "strip_axiom_annotations", false),
                 Tools.optBool(a, "include_declarations", false),
                 Tools.optBool(a, "copy_ontology_annotations", false),
-                Tools.optBool(a, "copy_imports", false));
+                Tools.optBool(a, "copy_imports", false),
+                Tools.optBool(a, "include_all_source_declarations", false));
     }
 
     private static boolean resolveCopyPrefixes(

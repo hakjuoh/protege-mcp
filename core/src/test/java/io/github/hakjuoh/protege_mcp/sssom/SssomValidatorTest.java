@@ -815,6 +815,40 @@ class SssomValidatorTest {
                 SssomEntityIndex.unavailable()));
     }
 
+    @Test
+    void entityCheckSideControlsMissingAndDeprecatedEndpointValidation() {
+        MappingRecord rec = record("urn:m:ext", "ex:ExternalColumn", "skos:exactMatch", "ex:ValidTarget", Map.of());
+        MappingRecord badTarget = record("urn:m:bad", "ex:ExternalColumn2", "skos:exactMatch", "ex:MissingTarget", Map.of());
+        SssomValidationPolicy policy = new SssomValidationPolicy(Set.of(), Set.of(), Set.of(), false,
+                Set.of("missing_source", "missing_target", "deprecated_source", "deprecated_target"),
+                Map.of(), List.of(), PREFIXES);
+        SssomEntityIndex entities = new SssomEntityIndex(
+                Set.of("https://example.org/ValidTarget"), Set.of());
+
+        SssomValidator.Report both = SssomValidator.validate(
+                document(rec), policy, entities, SssomEntityCheckSide.BOTH);
+        assertFalse(both.valid());
+        assertCode(both, "missing_source", "error");
+        assertNoCode(both, "missing_target");
+
+        SssomValidator.Report targetOnlyOk = SssomValidator.validate(
+                document(rec), policy, entities, SssomEntityCheckSide.TARGET_ONLY);
+        assertTrue(targetOnlyOk.valid(), () -> targetOnlyOk.findings().toString());
+        assertNoCode(targetOnlyOk, "missing_source");
+        assertNoCode(targetOnlyOk, "missing_target");
+
+        SssomValidator.Report targetOnlyFail = SssomValidator.validate(
+                document(badTarget), policy, entities, SssomEntityCheckSide.TARGET_ONLY);
+        assertFalse(targetOnlyFail.valid());
+        assertNoCode(targetOnlyFail, "missing_source");
+        assertCode(targetOnlyFail, "missing_target", "error");
+
+        SssomValidator.Report none = SssomValidator.validate(
+                document(badTarget), policy, SssomEntityIndex.unavailable(), SssomEntityCheckSide.NONE);
+        assertTrue(none.valid(), () -> none.findings().toString());
+        assertNoCode(none, "entity_index_unavailable");
+    }
+
     private static SssomDocument document(MappingRecord... records) {
         List<String> columns = new ArrayList<>(SssomDocument.REQUIRED_COLUMNS);
         for (MappingRecord record : records) {

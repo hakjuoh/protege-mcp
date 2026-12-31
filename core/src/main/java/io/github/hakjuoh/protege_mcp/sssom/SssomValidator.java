@@ -100,11 +100,18 @@ public final class SssomValidator {
 
     public static Report validate(SssomDocument document, SssomValidationPolicy policy,
             SssomEntityIndex entities) {
+        return validate(document, policy, entities, SssomEntityCheckSide.BOTH);
+    }
+
+    public static Report validate(SssomDocument document, SssomValidationPolicy policy,
+            SssomEntityIndex entities, SssomEntityCheckSide entityCheckSide) {
         if (document == null) throw new IllegalArgumentException("SSSOM document is required");
         SssomValidationPolicy rules = policy == null
                 ? SssomValidationPolicy.structural() : policy;
         SssomEntityIndex entityIndex = entities == null
                 ? SssomEntityIndex.unavailable() : entities;
+        SssomEntityCheckSide checkSide = entityCheckSide == null
+                ? SssomEntityCheckSide.BOTH : entityCheckSide;
         SssomDocument canonical = document.canonical(rules.approvedPrefixes());
         Set<String> rowDefinedColumns = canonical.rowDefinedColumns();
         Findings findings = new Findings();
@@ -114,14 +121,14 @@ public final class SssomValidator {
 
         validateMetadata(canonical, prefixes, findings);
         validateExtensions(canonical, prefixes, findings);
-        if (!entityIndex.available() && requiresEntityIndex(rules)) {
+        if (!entityIndex.available() && requiresEntityIndex(rules, checkSide)) {
             findings.error("entity_index_unavailable", null, null,
                     "Required missing/deprecated entity validation has no captured entity index.");
         }
         for (MappingRecord record : canonical.records()) {
             byId.computeIfAbsent(record.mappingId(), ignored -> new ArrayList<>()).add(record);
             validateRecord(canonical, rowDefinedColumns, record, rules, entityIndex,
-                    prefixes, directional, findings);
+                    checkSide, prefixes, directional, findings);
         }
         validateIdCollisions(byId, findings);
         validateExactConflicts(canonical, rowDefinedColumns, prefixes, findings);
@@ -140,7 +147,18 @@ public final class SssomValidator {
     static void validateRecord(SssomDocument document, Set<String> rowDefinedColumns,
             MappingRecord record,
             SssomValidationPolicy rules,
-            SssomEntityIndex entities, Map<String, String> prefixes, List<Edge> directional,
+            SssomEntityIndex entities,
+            Map<String, String> prefixes, List<Edge> directional,
+            Findings findings) {
+        validateRecord(document, rowDefinedColumns, record, rules, entities,
+                SssomEntityCheckSide.BOTH, prefixes, directional, findings);
+    }
+
+    static void validateRecord(SssomDocument document, Set<String> rowDefinedColumns,
+            MappingRecord record,
+            SssomValidationPolicy rules,
+            SssomEntityIndex entities, SssomEntityCheckSide checkSide,
+            Map<String, String> prefixes, List<Edge> directional,
             Findings findings) {
         String id = record.mappingId();
         if (id.isBlank() || expand(id, prefixes, true) == null) {
@@ -165,10 +183,10 @@ public final class SssomValidator {
         validateDate(record, "publication_date", findings);
         validateFormulaCells(record, findings);
         if (entities.available()) {
-            if (!specialEndpoint(subject)) {
+            if (checkSide.checkSource() && !specialEndpoint(subject)) {
                 validateEntity(subject, record.subjectId(), true, record, entities, rules, findings);
             }
-            if (!specialEndpoint(object)) {
+            if (checkSide.checkTarget() && !specialEndpoint(object)) {
                 validateEntity(object, record.objectId(), false, record, entities, rules, findings);
             }
         }
@@ -968,9 +986,14 @@ public final class SssomValidator {
         return "Not".equals(record.value("predicate_modifier").trim());
     }
 
-    private static boolean requiresEntityIndex(SssomValidationPolicy policy) {
-        return policy.requiredFindings().stream().anyMatch(code -> code.startsWith("missing_")
-                || code.startsWith("deprecated_"));
+    private static boolean requiresEntityIndex(SssomValidationPolicy policy,
+            SssomEntityCheckSide checkSide) {
+        if (checkSide == SssomEntityCheckSide.NONE) {
+            return false;
+        }
+        return policy.requiredFindings().stream().anyMatch(code ->
+                (checkSide.checkSource() && ("missing_source".equals(code) || "deprecated_source".equals(code)))
+                || (checkSide.checkTarget() && ("missing_target".equals(code) || "deprecated_target".equals(code))));
     }
 
     private static boolean validAbsoluteIri(String value) {

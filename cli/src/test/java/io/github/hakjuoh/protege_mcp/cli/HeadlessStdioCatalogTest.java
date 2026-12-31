@@ -101,10 +101,13 @@ class HeadlessStdioCatalogTest {
                         () -> "outputSchema should be omitted under OutputSchemaProfile.OFF: "
                                 + tool.path("name").asText());
             }
-            assertEquals(65, advertised.size());
+            assertEquals(68, advertised.size());
             assertTrue(advertised.contains("commit_change_set"));
             assertTrue(advertised.contains("undo_change"));
             assertTrue(advertised.contains("save_ontology"));
+            assertTrue(advertised.contains("extract_module"));
+            assertTrue(advertised.contains("transfer_axioms"));
+            assertTrue(advertised.contains("rename_entities"));
             assertTrue(advertised.contains("inspect_crate"));
             assertTrue(advertised.contains("manage_crate"));
             assertTrue(advertised.contains("validate_crate"));

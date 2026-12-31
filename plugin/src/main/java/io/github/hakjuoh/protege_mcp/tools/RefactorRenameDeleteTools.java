@@ -564,17 +564,34 @@ final class RefactorRenameDeleteTools {
                         default -> throw new ToolArgException("Unknown word_separator '"
                                 + sepRaw + "'. Use space or raw.");
                     };
+            boolean addLabels = Tools.optBool(a, "add_labels", true);
             boolean skipIfLabeled = Tools.optBool(a, "skip_if_labeled", false);
             boolean includeOpaque = Tools.optBool(a, "include_already_opaque", false);
             var cfg = new OntologyRefactorService.ConvertIrisConfig(
                     idPrefix, idPrefixToken, gen, idStart, idDigits, labelProp, lang,
-                    sep, skipIfLabeled, includeOpaque, entityTypes, nsFilter);
+                    sep, skipIfLabeled, includeOpaque, entityTypes, nsFilter, addLabels);
             return OntologyRefactorService.planConvertIrisToLabels(
                     mm.getOWLOntologyManager(), mm.getOWLDataFactory(),
                     targets, collisionScope, cfg);
         } catch (IllegalArgumentException e) {
             throw new ToolArgException(e.getMessage());
         }
+    }
+
+    static int effectiveMappingsLimit(Map<String, Object> a) {
+        if (Tools.optBool(a, "include_all_mappings", false)) {
+            return io.github.hakjuoh.protege_mcp.contracts.api.OntologyRefactorToolApi.MAX_MAPPINGS_LIMIT;
+        }
+        Object raw = a.get("mappings_limit");
+        if (raw == null) {
+            return RefactorToolSupport.PREVIEW_SAMPLE_LIMIT;
+        }
+        int limit = Tools.optInt(a, "mappings_limit", RefactorToolSupport.PREVIEW_SAMPLE_LIMIT);
+        if (limit < 0 || limit > io.github.hakjuoh.protege_mcp.contracts.api.OntologyRefactorToolApi.MAX_MAPPINGS_LIMIT) {
+            throw new ToolArgException("'mappings_limit' must be between 0 and "
+                    + io.github.hakjuoh.protege_mcp.contracts.api.OntologyRefactorToolApi.MAX_MAPPINGS_LIMIT + ".");
+        }
+        return limit;
     }
 
     static ChangePlanner.Plan planRenameEntities(OWLModelManager mm, Map<String, Object> a) {
@@ -585,6 +602,7 @@ final class RefactorRenameDeleteTools {
     static CallToolResult previewRenameEntities(ToolContext ctx, Map<String, Object> a) {
         String mode = normalizeRenameMode(a);
         String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
+        int mappingsLimit = effectiveMappingsLimit(a);
         record BatchMeta(Map<String, Object> extra, List<Map<String, String>> renamedPairs,
                 boolean committable) {}
         BatchMeta meta = ctx.access().compute(mm -> {
@@ -596,7 +614,7 @@ final class RefactorRenameDeleteTools {
                 pair.put("old_iri", m.oldIri());
                 pair.put("new_iri", m.newIri());
                 pairs.add(pair);
-                if (sample.size() < RefactorToolSupport.PREVIEW_SAMPLE_LIMIT) {
+                if (sample.size() < mappingsLimit) {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("old_iri", m.oldIri());
                     row.put("new_iri", m.newIri());
@@ -614,6 +632,7 @@ final class RefactorRenameDeleteTools {
             extra.put("collisions", res.collisions());
             extra.put("affected_ontologies", res.affectedOntologies());
             extra.put("mappings_sample", sample);
+            extra.put("mappings_truncated", res.mappings().size() > sample.size());
             boolean committable = !RefactorToolSupport.hasOntologyAnnotationChanges(res.changes());
             if (!committable) {
                 extra.put("committable", false);
@@ -655,13 +674,14 @@ final class RefactorRenameDeleteTools {
     static CallToolResult applyRenameEntities(OWLModelManager mm, Map<String, Object> a) {
         String mode = normalizeRenameMode(a);
         String scope = RefactorToolSupport.normalizeScope(Tools.optString(a, "scope"));
+        int mappingsLimit = effectiveMappingsLimit(a);
         OntologyRefactorService.BatchRenameResult res = computeBatchRename(mm, a);
         if (!res.changes().isEmpty()) {
             mm.applyChanges(res.changes());
         }
         List<Map<String, Object>> sample = new ArrayList<>();
         for (OntologyRefactorService.RenameMapping m : res.mappings()) {
-            if (sample.size() >= RefactorToolSupport.PREVIEW_SAMPLE_LIMIT) {
+            if (sample.size() >= mappingsLimit) {
                 break;
             }
             Map<String, Object> row = new LinkedHashMap<>();
@@ -680,6 +700,7 @@ final class RefactorRenameDeleteTools {
                 .put("collisions", res.collisions())
                 .put("affected_ontologies", res.affectedOntologies())
                 .put("mappings_sample", sample)
+                .put("mappings_truncated", res.mappings().size() > sample.size())
                 .put("note", res.changes().isEmpty()
                         ? "No matching entities required renaming."
                         : "Renamed " + res.mappings().size() + " entity/entities in one undoable transaction.")

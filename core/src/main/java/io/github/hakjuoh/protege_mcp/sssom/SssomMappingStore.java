@@ -72,7 +72,13 @@ public final class SssomMappingStore {
 
     /** Read one stable snapshot. Invalid content is returned with findings and is never normalized. */
     public Snapshot read(SssomValidationPolicy policy, SssomEntityIndex entities) throws IOException {
-        Loaded loaded = load(target, policy, entities);
+        return read(policy, entities, SssomEntityCheckSide.BOTH);
+    }
+
+    /** Read one stable snapshot with explicit entity-check side control. */
+    public Snapshot read(SssomValidationPolicy policy, SssomEntityIndex entities,
+            SssomEntityCheckSide entityCheckSide) throws IOException {
+        Loaded loaded = load(target, policy, entities, entityCheckSide);
         return loaded.snapshot();
     }
 
@@ -855,6 +861,12 @@ public final class SssomMappingStore {
 
     private Loaded load(Path path, SssomValidationPolicy policy, SssomEntityIndex entities)
             throws IOException {
+        return load(path, policy, entities, SssomEntityCheckSide.BOTH);
+    }
+
+    private Loaded load(Path path, SssomValidationPolicy policy, SssomEntityIndex entities,
+            SssomEntityCheckSide entityCheckSide)
+            throws IOException {
         Baseline before = baseline(path);
         SssomParser.StableRead stable = before.exists ? SssomParser.readStable(path) : null;
         SssomDocument document = stable == null ? SssomDocument.empty() : stable.document();
@@ -864,7 +876,7 @@ public final class SssomMappingStore {
                     "mapping store changed while it was being read", true);
         }
         SssomValidator.Report report = before.exists
-                ? SssomValidator.validate(document, policy, entities)
+                ? SssomValidator.validate(document, policy, entities, entityCheckSide)
                 : new SssomValidator.Report(document.canonical(policy == null
                         ? Map.of() : policy.approvedPrefixes()), List.of(), false);
         byte[] canonical = SssomParser.render(report.document());

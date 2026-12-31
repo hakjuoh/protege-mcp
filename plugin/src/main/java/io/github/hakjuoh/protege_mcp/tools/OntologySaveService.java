@@ -1,5 +1,7 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
+import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprint;
+import io.github.hakjuoh.protege_mcp.contracts.OntologyFingerprints;
 import io.github.hakjuoh.protege_mcp.core.owl.FormatCompatibility;
 import io.github.hakjuoh.protege_mcp.core.owl.OntologySerializationFormat;
 import io.github.hakjuoh.protege_mcp.core.owl.WorkspaceScope;
@@ -90,10 +92,27 @@ final class OntologySaveService {
         return refusal.result();
     }
 
+    static OWLOntology resolveTargetOntology(OWLModelManager mm, String ontologyIri) {
+        if (ontologyIri == null || ontologyIri.isBlank()) {
+            return mm.getActiveOntology();
+        }
+        OWLOntology found = OntologyDocumentTools.findLoadedOntology(mm, ontologyIri.trim());
+        if (found == null) {
+            throw new ToolArgException(
+                    "No loaded ontology matches ontology_iri='" + ontologyIri
+                            + "'. See list_ontologies for loaded ontology ids.");
+        }
+        return found;
+    }
+
     static List<String> saveTargets(OWLModelManager mm, boolean all) {
+        return saveTargets(mm, all, null);
+    }
+
+    static List<String> saveTargets(OWLModelManager mm, boolean all, String ontologyIri) {
         List<String> targets = new ArrayList<>();
         Collection<OWLOntology> ontologies =
-                all ? mm.getDirtyOntologies() : List.of(mm.getActiveOntology());
+                all ? mm.getDirtyOntologies() : List.of(resolveTargetOntology(mm, ontologyIri));
         for (OWLOntology ontology : ontologies) {
             IRI document = mm.getOWLOntologyManager().getOntologyDocumentIRI(ontology);
             if (isFileDocument(document)) {
@@ -111,10 +130,18 @@ final class OntologySaveService {
      */
     static void requireAuthorizedTargets(
             OWLModelManager mm, boolean all, java.util.Collection<String> authorized) {
+        requireAuthorizedTargets(mm, all, null, authorized);
+    }
+
+    static void requireAuthorizedTargets(
+            OWLModelManager mm,
+            boolean all,
+            String ontologyIri,
+            java.util.Collection<String> authorized) {
         if (authorized == null) {
             return;
         }
-        for (String live : saveTargets(mm, all)) {
+        for (String live : saveTargets(mm, all, ontologyIri)) {
             if (!authorized.contains(live)) {
                 throw new ToolArgException(
                         "The save target changed after it was authorized ("
@@ -170,7 +197,19 @@ final class OntologySaveService {
             String onLossy,
             Map<String, Object> policyBootstrap,
             OntologySerializationFormat requestedFormat) {
-        OWLOntology ont = mm.getActiveOntology();
+        return saveOntology(mm, path, onLossy, policyBootstrap, requestedFormat, null);
+    }
+
+    static CallToolResult saveOntology(
+            OWLModelManager mm,
+            String path,
+            String onLossy,
+            Map<String, Object> policyBootstrap,
+            OntologySerializationFormat requestedFormat,
+            String ontologyIri) {
+        OWLOntology ont = resolveTargetOntology(mm, ontologyIri);
+        String explicitTargetLabel = (ontologyIri != null && !ontologyIri.isBlank())
+                ? ReadTools.ontologyLabel(ont) : null;
         OWLOntologyManager om = mm.getOWLOntologyManager();
         OWLDocumentFormat current = om.getOntologyFormat(ont);
 
@@ -240,6 +279,7 @@ final class OntologySaveService {
             Tools.Json ok =
                     Tools.json()
                             .put("saved", true)
+                            .putIfNotNull("ontology", explicitTargetLabel)
                             .put("path", file.toString())
                             .put("format", format.getClass().getSimpleName())
                             .putIfNotNull("policy_bootstrap", policyBootstrap);
@@ -286,6 +326,7 @@ final class OntologySaveService {
             Tools.Json ok =
                     Tools.json()
                             .put("saved", true)
+                            .putIfNotNull("ontology", explicitTargetLabel)
                             .put("path", file.toString())
                             .put("format", format.getClass().getSimpleName())
                             .putIfNotNull("policy_bootstrap", policyBootstrap);
@@ -296,6 +337,7 @@ final class OntologySaveService {
         Tools.Json ok =
                 Tools.json()
                         .put("saved", true)
+                        .putIfNotNull("ontology", explicitTargetLabel)
                         .put("path", file.toString())
                         .putIfNotNull("policy_bootstrap", policyBootstrap);
         attachLossy(ok, obo, lossy);
@@ -352,6 +394,23 @@ final class OntologySaveService {
             Map<String, Object> policyBootstrap,
             OntologySerializationFormat requestedFormat,
             java.util.List<String> authorizedImplicit) {
+        return verifiedSave(
+                ctx, exchange, summary, path, atomic, backup, onLossy, policyBootstrap,
+                requestedFormat, authorizedImplicit, null);
+    }
+
+    static CallToolResult verifiedSave(
+            ToolContext ctx,
+            io.modelcontextprotocol.server.McpSyncServerExchange exchange,
+            String summary,
+            String path,
+            boolean atomic,
+            boolean backup,
+            String onLossy,
+            Map<String, Object> policyBootstrap,
+            OntologySerializationFormat requestedFormat,
+            java.util.List<String> authorizedImplicit,
+            String ontologyIri) {
         CallToolResult denied = WriteAccessPolicy.check(ctx, exchange, summary);
         if (denied != null) {
             return denied;
@@ -370,7 +429,8 @@ final class OntologySaveService {
                                                 path,
                                                 policy.policy().digest(),
                                                 requestedFormat,
-                                                authorizedImplicit),
+                                                authorizedImplicit,
+                                                ontologyIri),
                                 SAVE_TIMEOUT_MS);
         // Format safeguards: predict serialization loss on the Protégé-free
         // snapshot BEFORE prepare touches the target. Verified save is already fail-closed (a lossy
@@ -407,8 +467,19 @@ final class OntologySaveService {
                                                             mm,
                                                             policy.policy().digest())
                                                     .revision();
-                                    if (!captured.revision.equals(live)
-                                            || mm.getActiveOntology() != captured.activeIdentity) {
+                                    boolean targetUnloaded =
+                                            !mm.getOntologies().contains(captured.targetIdentity);
+                                    boolean conflict = targetUnloaded;
+                                    if (!conflict) {
+                                        if (captured.explicitTargetLabel == null) {
+                                            conflict = !captured.revision.equals(live)
+                                                    || mm.getActiveOntology() != captured.targetIdentity;
+                                        } else {
+                                            conflict = !captured.targetFingerprint.equals(
+                                                    OntologyFingerprints.compute(captured.targetIdentity));
+                                        }
+                                    }
+                                    if (conflict) {
                                         return Tools.json()
                                                 .put("saved", false)
                                                 .put("error_code", "revision_conflict")
@@ -422,29 +493,19 @@ final class OntologySaveService {
                                                 .put("path", captured.target.toString())
                                                 .result();
                                     }
-                                    // Mirror OWLModelManagerImpl.save's notification order so
-                                    // save-aware listeners
-                                    // (workspace modified indicator, VCS presenters, save hooks)
-                                    // Treat a verified save exactly like File ▸ Save. IOListeners
-                                    // heard before-save in the CAPTURE hop (before the snapshot, so
-                                    // listener edits are in the installed artifact); here the
-                                    // ontology goes clean, then ONTOLOGY_SAVED and after-save fire.
-                                    // The IOListener legs are reachable only through the impl-side
-                                    // IOListenerManager interface. A model manager that does not
-                                    // implement it simply skips them.
-                                    OWLOntology active = mm.getActiveOntology();
+                                    OWLOntology targetOnt = captured.targetIdentity;
                                     VerifiedOntologyWriter.Install install =
                                             prepared.install(atomic, backup);
                                     OWLOntologyManager manager = mm.getOWLOntologyManager();
-                                    manager.setOntologyFormat(active, captured.format);
+                                    manager.setOntologyFormat(targetOnt, captured.format);
                                     manager.setOntologyDocumentIRI(
-                                            active, IRI.create(captured.target.toFile()));
-                                    mm.setClean(active);
+                                            targetOnt, IRI.create(captured.target.toFile()));
+                                    mm.setClean(targetOnt);
                                     mm.fireEvent(EventType.ONTOLOGY_SAVED);
                                     if (mm instanceof IOListenerManager) {
                                         ((IOListenerManager) mm)
                                                 .fireAfterSaveEvent(
-                                                        active.getOntologyID(),
+                                                        targetOnt.getOntologyID(),
                                                         captured.target.toFile().toURI());
                                     }
                                     ctx.revisions().invalidate();
@@ -458,6 +519,9 @@ final class OntologySaveService {
                                             Tools.json()
                                                     .put("saved", true)
                                                     .put("verified", true)
+                                                    .putIfNotNull(
+                                                            "ontology",
+                                                            captured.explicitTargetLabel)
                                                     .put("path", captured.target.toString())
                                                     .put(
                                                             "format",
@@ -497,14 +561,17 @@ final class OntologySaveService {
             String configuredPath,
             String policyDigest,
             OntologySerializationFormat requestedFormat,
-            java.util.List<String> authorizedImplicit) {
+            java.util.List<String> authorizedImplicit,
+            String ontologyIri) {
         if (configuredPath == null) {
-            requireAuthorizedTargets(mm, false, authorizedImplicit);
+            requireAuthorizedTargets(mm, false, ontologyIri, authorizedImplicit);
         }
-        OWLOntology active = mm.getActiveOntology();
+        OWLOntology targetOnt = resolveTargetOntology(mm, ontologyIri);
+        String explicitTargetLabel = (ontologyIri != null && !ontologyIri.isBlank())
+                ? ReadTools.ontologyLabel(targetOnt) : null;
         OWLOntologyManager manager = mm.getOWLOntologyManager();
         File target;
-        OWLDocumentFormat current = manager.getOntologyFormat(active);
+        OWLDocumentFormat current = manager.getOntologyFormat(targetOnt);
         OWLDocumentFormat format;
         if (configuredPath != null) {
             target = new File(configuredPath).getAbsoluteFile();
@@ -512,7 +579,7 @@ final class OntologySaveService {
                     ? requestedFormat.createFormat()
                     : formatForPath(configuredPath, current);
         } else {
-            IRI document = manager.getOntologyDocumentIRI(active);
+            IRI document = manager.getOntologyDocumentIRI(targetOnt);
             if (!isFileDocument(document)) {
                 throw new ToolArgException(
                         "This ontology has not been saved to a file yet; pass path.");
@@ -536,27 +603,25 @@ final class OntologySaveService {
             format.asPrefixOWLOntologyFormat()
                     .copyPrefixesFrom(current.asPrefixOWLOntologyFormat());
         }
-        // Fire before-save BEFORE the revision fingerprint and the axiom snapshot, mirroring plain
-        // save (which fires it before serializing): a beforeSave IOListener that mutates the
-        // ontology — e.g. stamps modification metadata — must have its edits snapshotted,
-        // serialized, verified, and covered by the final revision check (a listener mutating AGAIN
-        // later correctly yields revision_conflict). Consequently beforeSave can fire for a save
-        // that later refuses (revision conflict / read-only flip / verify failure) — the same
-        // tolerance plain save requires of listeners when the write itself throws.
         if (mm instanceof IOListenerManager) {
-            ((IOListenerManager) mm).fireBeforeSaveEvent(active.getOntologyID(), target.toURI());
+            ((IOListenerManager) mm).fireBeforeSaveEvent(targetOnt.getOntologyID(), target.toURI());
         }
         var revision = ctx.revisions().current(mm, policyDigest).revision();
+        OntologyFingerprint targetFp = OntologyFingerprints.compute(targetOnt);
         return new VerifiedSaveCapture(
-                active,
+                targetOnt,
+                explicitTargetLabel,
+                targetFp,
                 target.toPath(),
                 format,
-                VerifiedOntologyWriter.snapshot(active, format),
+                VerifiedOntologyWriter.snapshot(targetOnt, format),
                 revision);
     }
 
     private record VerifiedSaveCapture(
-            OWLOntology activeIdentity,
+            OWLOntology targetIdentity,
+            String explicitTargetLabel,
+            OntologyFingerprint targetFingerprint,
             java.nio.file.Path target,
             OWLDocumentFormat format,
             VerifiedOntologyWriter.Snapshot snapshot,

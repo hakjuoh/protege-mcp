@@ -140,4 +140,23 @@ class ModuleToolsTest {
                 ModuleType.STAR);
         assertEquals(0, signature(module).size(), "an empty seed extracts nothing");
     }
+
+    @Test
+    void localityModuleExtractorCollectsAndCopiesSourcePrefixes() throws OWLOntologyCreationException {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        OWLOntology src = m.createOntology(IRI.create("http://example.org/mod-src"));
+        var srcFmt = new org.semanticweb.owlapi.formats.TurtleDocumentFormat();
+        srcFmt.setPrefix("dom:", NS);
+        m.setOntologyFormat(src, srcFmt);
+
+        var collected = io.github.hakjuoh.protege_mcp.core.owl.LocalityModuleExtractor
+                .collectSourcePrefixes(m, src, Collections.singleton(src));
+        assertEquals(NS, collected.get("dom:"));
+
+        var targetFmt = new org.semanticweb.owlapi.formats.TurtleDocumentFormat();
+        int copied = io.github.hakjuoh.protege_mcp.core.owl.LocalityModuleExtractor
+                .copyPrefixesToFormat(collected, targetFmt);
+        assertTrue(copied >= 1);
+        assertEquals(NS, targetFmt.getPrefix("dom:"));
+    }
 }

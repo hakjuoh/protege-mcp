@@ -257,8 +257,9 @@ final class OntologyRenameRefactorer {
                 skipped++;
                 continue;
             }
-            String label = localNameToLabel(local, sep);
-            if (label.isBlank()) {
+            boolean addLabels = config.addLabels();
+            String label = addLabels ? localNameToLabel(local, sep) : null;
+            if (addLabels && (label == null || label.isBlank())) {
                 skipped++;
                 continue;
             }
@@ -289,26 +290,28 @@ final class OntologyRenameRefactorer {
             }
             mappings.add(new RenameMapping(oldIri.toString(), newIri.toString(), label));
 
-            boolean alreadyLabeled = config.skipIfLabeled() && hasAnnotation(targets, oldIri, labelProp);
-            if (!alreadyLabeled) {
-                newIriToLabel.put(newIri, label);
-                Set<OWLOntology> labelTargets = new LinkedHashSet<>();
-                for (OWLOntology ont : targets) {
-                    for (OWLEntity entity : group) {
-                        if (ont.isDeclared(entity)) {
-                            labelTargets.add(ont);
-                        }
-                    }
-                }
-                if (labelTargets.isEmpty()) {
+            if (addLabels) {
+                boolean alreadyLabeled = config.skipIfLabeled() && hasAnnotation(targets, oldIri, labelProp);
+                if (!alreadyLabeled) {
+                    newIriToLabel.put(newIri, label);
+                    Set<OWLOntology> labelTargets = new LinkedHashSet<>();
                     for (OWLOntology ont : targets) {
-                        if (ont.containsEntityInSignature(oldIri)) {
-                            labelTargets.add(ont);
-                            break;
+                        for (OWLEntity entity : group) {
+                            if (ont.isDeclared(entity)) {
+                                labelTargets.add(ont);
+                            }
                         }
                     }
+                    if (labelTargets.isEmpty()) {
+                        for (OWLOntology ont : targets) {
+                            if (ont.containsEntityInSignature(oldIri)) {
+                                labelTargets.add(ont);
+                                break;
+                            }
+                        }
+                    }
+                    newIriToTargetOntologies.put(newIri, labelTargets);
                 }
-                newIriToTargetOntologies.put(newIri, labelTargets);
             }
         }
 

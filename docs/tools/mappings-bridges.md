@@ -301,6 +301,7 @@ Findings are deterministically ordered and paged against one mapping revision.
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path`, `policy_path` | string | conditional | — | Path selection as described above. |
+| `entity_check_side` | string (`both` \| `target_only` \| `source_only` \| `none`) | no | `both` | Which mapping endpoints to check against the captured ontology closure (`target_only` skips `missing_source`/`deprecated_source` checks on external `subject_id`s). |
 | `limit` | integer (1–200) | no | `50` | Maximum findings returned. |
 | `cursor` | string | no | — | Opaque revision-bound continuation cursor. |
 
@@ -308,6 +309,7 @@ Findings are deterministically ordered and paged against one mapping revision.
 
 - `path`, `exists`, `mapping_revision`, `canonical_bytes`, `record_count`: store identity and size.
 - `valid`, `error_count`, `warning_count`, `findings_truncated`: complete validation summary.
+- `entity_check_side`: string — entity-closure validation side applied (`both`, `target_only`, `source_only`, or `none`).
 - `findings`: page of `severity`, `code`, optional `mapping_id`/`column`, and `message` objects.
 - `returned`: number of findings in this page.
 - `next_cursor`: optional cursor for the next page.

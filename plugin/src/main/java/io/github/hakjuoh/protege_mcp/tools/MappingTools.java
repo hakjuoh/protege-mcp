@@ -20,6 +20,7 @@ import io.github.hakjuoh.protege_mcp.contracts.api.SssomToolApi;
 import io.github.hakjuoh.protege_mcp.policy.ProjectPolicy;
 import io.github.hakjuoh.protege_mcp.core.workspace.WorkspaceFingerprints;
 import io.github.hakjuoh.protege_mcp.sssom.SssomAlignmentTriageService;
+import io.github.hakjuoh.protege_mcp.sssom.SssomEntityCheckSide;
 import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndex;
 import io.github.hakjuoh.protege_mcp.sssom.SssomEntityIndexes;
 import io.github.hakjuoh.protege_mcp.sssom.SssomMappingStore;
@@ -172,7 +173,8 @@ public final class MappingTools implements SssomToolApi {
                 case "list_mappings" -> SssomToolService.list(store, resolved.validation,
                         resolved.entities, limit(args), Tools.optString(args, "cursor"));
                 case "validate_mappings" -> SssomToolService.validate(store, resolved.validation,
-                        resolved.entities, limit(args), Tools.optString(args, "cursor"));
+                        resolved.entities, limit(args), Tools.optString(args, "cursor"),
+                        SssomEntityCheckSide.parse(Tools.optString(args, "entity_check_side")));
                 case "add_mapping" -> SssomToolService.add(store,
                         Tools.reqString(args, "expected_mapping_revision"),
                         stringMap(args.get("mapping"), "mapping"), initialMetadata(args),

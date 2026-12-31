@@ -22,7 +22,9 @@ import io.github.hakjuoh.protege_mcp.contracts.api.DiffToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.FolAlignmentToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.MaterializationToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.MissingInferenceToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.ModuleToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.OntologyLoadToolApi;
+import io.github.hakjuoh.protege_mcp.contracts.api.OntologyRefactorToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.ProjectPolicyToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.ReadToolApi;
 import io.github.hakjuoh.protege_mcp.contracts.api.ReasonerCapabilityToolApi;
@@ -310,6 +312,18 @@ public final class HeadlessToolCatalog {
         definitions.add(annotatedDefinition(
                 AnnotatedToolScanner.scanOne(WorkspaceEditToolApi.class,
                         BuiltInTool.SAVE_ONTOLOGY, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(ModuleToolApi.class,
+                        BuiltInTool.EXTRACT_MODULE, SchemaViews.Base.class),
+                false, true));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(OntologyRefactorToolApi.class,
+                        BuiltInTool.TRANSFER_AXIOMS, SchemaViews.Base.class),
+                false, false));
+        definitions.add(annotatedDefinition(
+                AnnotatedToolScanner.scanOne(OntologyRefactorToolApi.class,
+                        BuiltInTool.RENAME_ENTITIES, SchemaViews.Base.class),
                 false, false));
         definitions.add(annotatedDefinition(
                 AnnotatedToolScanner.scanOne(CoverageAuditToolApi.class,

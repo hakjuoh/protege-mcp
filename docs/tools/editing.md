@@ -556,11 +556,14 @@ Renames one or more entities across the active ontology, its imports closure, or
 | `id_generator` | string | no | `sequential` | `iris_to_labels`: `sequential` or `uuid`. |
 | `id_start` | integer | no | `1` | `iris_to_labels`: starting counter for sequential IDs. |
 | `id_digits` | integer | no | `7` | `iris_to_labels`: zero-padded width for sequential IDs. |
+| `add_labels` | boolean | no | `true` | `iris_to_labels`: write extracted local names as `label_property` annotations. Set `false` to mint opaque IRIs without injecting synthetic label annotations. |
 | `label_property` | string | no | `rdfs:label` | `iris_to_labels`: annotation property for extracted labels. |
 | `lang` | string | no | — | `iris_to_labels`: optional BCP-47 language tag for generated labels. |
 | `word_separator` | string | no | `space` | `iris_to_labels`: split camelCase/`_`/`-` into `space`-separated words or keep `raw`. |
 | `skip_if_labeled` | boolean | no | `false` | `iris_to_labels`: skip adding a label when `label_property` is already present. |
 | `include_already_opaque` | boolean | no | `false` | `iris_to_labels`: also re-mint entities whose local names already look like opaque IDs. |
+| `include_all_mappings` | boolean | no | `false` | Return all `old_iri -> new_iri` mappings (up to 5000) in `mappings_sample` instead of truncating at 20. |
+| `mappings_limit` | integer | no | `20` | Maximum `old_iri -> new_iri` rows to include in `mappings_sample` (0–5000; overridden by `include_all_mappings=true`). |
 | `preview` | boolean | no | `false` | Dry-run with isolated preflight and cached change-set preview. |
 | `include_impact` / `gates` / `timeout_ms` / `ttl_seconds` / `policy_path` | mixed | no | — | Standard change-set preview options when `preview=true`. |
 
@@ -574,7 +577,8 @@ Renames one or more entities across the active ontology, its imports closure, or
 - `skipped`: number of entities skipped (e.g. already opaque).
 - `collisions`: array of collision warnings.
 - `affected_ontologies`: array of affected ontology labels.
-- `mappings_sample`: array of up to 20 `{old_iri, new_iri, label}` objects.
+- `mappings_sample`: array of `{old_iri, new_iri, label}` objects (up to `mappings_limit` or 5000 when `include_all_mappings=true`; `label` is `null` when `add_labels=false`).
+- `mappings_truncated`: boolean — `true` when `mappings_sample` was truncated below `renamed_entities`.
 - `note`: summary note.
 - When `preview=true`: also includes `change_set_id`, `base_revision`, `normalized_changes`, `include_impact`, `operations`, `summary`, `preflight`, `committable_reasons`, `expires_at`, `committable`, `satisfiability_checked`, `policy_loaded`, `snapshot_consistent`, `live_mutated`.
 

@@ -44,9 +44,10 @@ public interface WorkspaceEditToolApi {
     @McpTool(
             tool = BuiltInTool.SAVE_ONTOLOGY,
             title = "Save Ontology",
-            description = "Save the active (or all dirty) ontology to a file path with optional "
-                    + "format conversion, lossy-format checks, verified round-trip serialization, "
-                    + ".bak backup, and atomic replacement.",
+            description = "Save the active ontology (or a specific loaded ontology via "
+                    + "ontology_iri, or all dirty ontologies via all=true) to a file path with "
+                    + "optional format conversion, lossy-format checks, verified round-trip "
+                    + "serialization, .bak backup, and atomic replacement.",
             readOnly = false,
             destructive = true,
             idempotent = false,
@@ -64,6 +65,11 @@ public interface WorkspaceEditToolApi {
     }
 
     record SaveOntologyInput(
+            @JsonProperty("ontology_iri")
+            @Param(minLength = 1, maxLength = 2048,
+                    description = "Optional loaded ontology IRI or version IRI to save without switching the active ontology (cannot be combined with all=true).")
+            String ontologyIri,
+
             @Param(description = "Optional project-confined file path to save to (save-as).")
             String path,
 
@@ -227,6 +233,9 @@ public interface WorkspaceEditToolApi {
             @Param(description = "Skipped ontologies that lacked a file path or failed to save.")
             @Items(anyOf = {String.class, Map.class}, jsonDepth = 2)
             List<Object> skipped,
+
+            @Param(description = "Target ontology IRI or label when ontology_iri was specified.")
+            String ontology,
 
             @Param(description = "Target file path written.")
             String path,

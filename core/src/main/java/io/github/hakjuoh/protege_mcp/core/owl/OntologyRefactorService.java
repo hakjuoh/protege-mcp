@@ -184,7 +184,26 @@ public final class OntologyRefactorService {
             boolean skipIfLabeled,
             boolean includeAlreadyOpaque,
             Set<EntityType<?>> entityTypes,
-            String namespaceFilter) {
+            String namespaceFilter,
+            boolean addLabels) {
+
+        public ConvertIrisConfig(
+                String idPrefix,
+                String idPrefixToken,
+                IdGenerator idGenerator,
+                long idStart,
+                int idDigits,
+                OWLAnnotationProperty labelProperty,
+                String lang,
+                WordSeparator wordSeparator,
+                boolean skipIfLabeled,
+                boolean includeAlreadyOpaque,
+                Set<EntityType<?>> entityTypes,
+                String namespaceFilter) {
+            this(idPrefix, idPrefixToken, idGenerator, idStart, idDigits, labelProperty, lang,
+                    wordSeparator, skipIfLabeled, includeAlreadyOpaque, entityTypes, namespaceFilter,
+                    true);
+        }
     }
 
     public record OntologyIdChangeResult(
@@ -243,7 +262,31 @@ public final class OntologyRefactorService {
             Set<EntityType<?>> subjectEntityTypes,
             Profiles profileViolations,
             boolean includeAll,
-            boolean invert) {
+            boolean invert,
+            List<TransferFilter> filters) {
+
+        public TransferFilter {
+            filters = filters == null ? List.of() : List.copyOf(filters);
+        }
+
+        public TransferFilter(
+                Set<AxiomType<?>> axiomTypes,
+                Set<AxiomType<?>> excludeAxiomTypes,
+                Set<IRI> referencedEntities,
+                Set<IRI> definedEntities,
+                Set<IRI> annotationProperties,
+                Set<IRI> excludeAnnotationProperties,
+                String annotationLang,
+                ClassExpressionKind classExpressionKind,
+                Set<EntityType<?>> subjectEntityTypes,
+                Profiles profileViolations,
+                boolean includeAll,
+                boolean invert) {
+            this(axiomTypes, excludeAxiomTypes, referencedEntities, definedEntities,
+                    annotationProperties, excludeAnnotationProperties, annotationLang,
+                    classExpressionKind, subjectEntityTypes, profileViolations,
+                    includeAll, invert, List.of());
+        }
 
         public TransferFilter(
                 Set<AxiomType<?>> axiomTypes,
@@ -253,7 +296,14 @@ public final class OntologyRefactorService {
                 boolean includeAll) {
             this(axiomTypes, Set.of(), referencedEntities, definedEntities,
                     Set.of(), Set.of(), null, ClassExpressionKind.ANY, Set.of(),
-                    profileViolations, includeAll, false);
+                    profileViolations, includeAll, false, List.of());
+        }
+
+        public static TransferFilter union(List<TransferFilter> clauses, boolean invert) {
+            return new TransferFilter(
+                    Set.of(), Set.of(), Set.of(), Set.of(),
+                    Set.of(), Set.of(), null, ClassExpressionKind.ANY, Set.of(),
+                    null, false, invert, clauses == null ? List.of() : List.copyOf(clauses));
         }
     }
 
@@ -261,10 +311,19 @@ public final class OntologyRefactorService {
             boolean stripAxiomAnnotations,
             boolean includeDeclarations,
             boolean copyOntologyAnnotations,
-            boolean copyImports) {
+            boolean copyImports,
+            boolean includeAllSourceDeclarations) {
+
+        public TransferOptions(
+                boolean stripAxiomAnnotations,
+                boolean includeDeclarations,
+                boolean copyOntologyAnnotations,
+                boolean copyImports) {
+            this(stripAxiomAnnotations, includeDeclarations, copyOntologyAnnotations, copyImports, false);
+        }
 
         public static final TransferOptions DEFAULT =
-                new TransferOptions(false, false, false, false);
+                new TransferOptions(false, false, false, false, false);
     }
 
     public record TransferResult(

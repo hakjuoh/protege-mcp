@@ -4,17 +4,22 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.semanticweb.owlapi.model.AddAxiom;
+import org.semanticweb.owlapi.model.AddImport;
+import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.RemoveAxiom;
+import org.semanticweb.owlapi.model.RemoveImport;
+import org.semanticweb.owlapi.model.RemoveOntologyAnnotation;
 
 import io.github.hakjuoh.protege_mcp.core.owl.HeadlessEntitySupport;
 
@@ -37,15 +42,28 @@ final class HeadlessSessionHistory {
             String label,
             OWLOntologyID ontologyId,
             List<OWLAxiom> addedAxioms,
-            List<OWLAxiom> removedAxioms) {
+            List<OWLAxiom> removedAxioms,
+            List<OWLOntologyChange> rawChanges) {
 
         Transaction {
-            addedAxioms = List.copyOf(addedAxioms);
-            removedAxioms = List.copyOf(removedAxioms);
+            addedAxioms = addedAxioms == null ? List.of() : List.copyOf(addedAxioms);
+            removedAxioms = removedAxioms == null ? List.of() : List.copyOf(removedAxioms);
+            rawChanges = rawChanges == null ? List.of() : List.copyOf(rawChanges);
+        }
+
+        Transaction(String label, OWLOntologyID ontologyId,
+                List<OWLAxiom> addedAxioms, List<OWLAxiom> removedAxioms) {
+            this(label, ontologyId, addedAxioms, removedAxioms, List.of());
+        }
+
+        static Transaction ofChanges(String label, List<OWLOntologyChange> changes) {
+            return new Transaction(label, null, List.of(), List.of(), changes);
         }
 
         int changeCount() {
-            return addedAxioms.size() + removedAxioms.size();
+            return !rawChanges.isEmpty()
+                    ? rawChanges.size()
+                    : addedAxioms.size() + removedAxioms.size();
         }
     }
 
@@ -55,7 +73,12 @@ final class HeadlessSessionHistory {
             long axiomsAfter,
             int undoDepth,
             boolean canUndo,
-            boolean canRedo) {
+            boolean canRedo,
+            Set<OWLOntologyID> affectedOntologyIds) {
+        StepOutcome {
+            affectedOntologyIds = affectedOntologyIds == null
+                    ? Set.of() : Set.copyOf(affectedOntologyIds);
+        }
     }
 
     void record(Transaction transaction) {
@@ -102,19 +125,31 @@ final class HeadlessSessionHistory {
         }
         Transaction top = undoStack.peek();
         List<Map<String, Object>> sample = new ArrayList<>();
-        for (OWLAxiom ax : top.addedAxioms()) {
-            if (sample.size() >= PEEK_SAMPLE_LIMIT) break;
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("op", "remove");
-            row.put("axiom", HeadlessEntitySupport.axiomJson(ax, closure));
-            sample.add(row);
-        }
-        for (OWLAxiom ax : top.removedAxioms()) {
-            if (sample.size() >= PEEK_SAMPLE_LIMIT) break;
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("op", "add");
-            row.put("axiom", HeadlessEntitySupport.axiomJson(ax, closure));
-            sample.add(row);
+        if (!top.rawChanges().isEmpty()) {
+            for (int i = top.rawChanges().size() - 1; i >= 0 && sample.size() < PEEK_SAMPLE_LIMIT; i--) {
+                OWLOntologyChange c = top.rawChanges().get(i);
+                if (c.isAxiomChange()) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("op", c.isAddAxiom() ? "remove" : "add");
+                    row.put("axiom", HeadlessEntitySupport.axiomJson(c.getAxiom(), closure));
+                    sample.add(row);
+                }
+            }
+        } else {
+            for (OWLAxiom ax : top.addedAxioms()) {
+                if (sample.size() >= PEEK_SAMPLE_LIMIT) break;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("op", "remove");
+                row.put("axiom", HeadlessEntitySupport.axiomJson(ax, closure));
+                sample.add(row);
+            }
+            for (OWLAxiom ax : top.removedAxioms()) {
+                if (sample.size() >= PEEK_SAMPLE_LIMIT) break;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("op", "add");
+                row.put("axiom", HeadlessEntitySupport.axiomJson(ax, closure));
+                sample.add(row);
+            }
         }
         Map<String, Object> next = new LinkedHashMap<>();
         next.put("label", top.label());
@@ -129,17 +164,29 @@ final class HeadlessSessionHistory {
             return null;
         }
         Transaction tx = undoStack.peek();
-        OWLOntology target = resolveTarget(manager, active, tx.ontologyId());
         long before = totalAxioms(manager);
+        Set<OWLOntologyID> affected = new LinkedHashSet<>();
         List<OWLOntologyChange> inverse = new ArrayList<>(tx.changeCount());
-        for (OWLAxiom ax : tx.addedAxioms()) {
-            if (target.containsAxiom(ax)) {
-                inverse.add(new RemoveAxiom(target, ax));
+        if (!tx.rawChanges().isEmpty()) {
+            for (int i = tx.rawChanges().size() - 1; i >= 0; i--) {
+                OWLOntologyChange rev = invertChange(manager, tx.rawChanges().get(i));
+                if (rev != null) {
+                    inverse.add(rev);
+                    affected.add(rev.getOntology().getOntologyID());
+                }
             }
-        }
-        for (OWLAxiom ax : tx.removedAxioms()) {
-            if (!target.containsAxiom(ax)) {
-                inverse.add(new AddAxiom(target, ax));
+        } else {
+            OWLOntology target = resolveTarget(manager, active, tx.ontologyId());
+            affected.add(target.getOntologyID());
+            for (OWLAxiom ax : tx.addedAxioms()) {
+                if (target.containsAxiom(ax)) {
+                    inverse.add(new RemoveAxiom(target, ax));
+                }
+            }
+            for (OWLAxiom ax : tx.removedAxioms()) {
+                if (!target.containsAxiom(ax)) {
+                    inverse.add(new AddAxiom(target, ax));
+                }
             }
         }
         if (!inverse.isEmpty()) {
@@ -149,7 +196,7 @@ final class HeadlessSessionHistory {
         redoStack.push(tx);
         long after = totalAxioms(manager);
         return new StepOutcome(tx.label(), before, after, undoStack.size(),
-                !undoStack.isEmpty(), !redoStack.isEmpty());
+                !undoStack.isEmpty(), !redoStack.isEmpty(), affected);
     }
 
     StepOutcome redo(OWLOntologyManager manager, OWLOntology active) {
@@ -157,17 +204,29 @@ final class HeadlessSessionHistory {
             return null;
         }
         Transaction tx = redoStack.peek();
-        OWLOntology target = resolveTarget(manager, active, tx.ontologyId());
         long before = totalAxioms(manager);
+        Set<OWLOntologyID> affected = new LinkedHashSet<>();
         List<OWLOntologyChange> forward = new ArrayList<>(tx.changeCount());
-        for (OWLAxiom ax : tx.addedAxioms()) {
-            if (!target.containsAxiom(ax)) {
-                forward.add(new AddAxiom(target, ax));
+        if (!tx.rawChanges().isEmpty()) {
+            for (OWLOntologyChange c : tx.rawChanges()) {
+                OWLOntologyChange replay = replayChange(manager, c);
+                if (replay != null) {
+                    forward.add(replay);
+                    affected.add(replay.getOntology().getOntologyID());
+                }
             }
-        }
-        for (OWLAxiom ax : tx.removedAxioms()) {
-            if (target.containsAxiom(ax)) {
-                forward.add(new RemoveAxiom(target, ax));
+        } else {
+            OWLOntology target = resolveTarget(manager, active, tx.ontologyId());
+            affected.add(target.getOntologyID());
+            for (OWLAxiom ax : tx.addedAxioms()) {
+                if (!target.containsAxiom(ax)) {
+                    forward.add(new AddAxiom(target, ax));
+                }
+            }
+            for (OWLAxiom ax : tx.removedAxioms()) {
+                if (target.containsAxiom(ax)) {
+                    forward.add(new RemoveAxiom(target, ax));
+                }
             }
         }
         if (!forward.isEmpty()) {
@@ -177,7 +236,63 @@ final class HeadlessSessionHistory {
         undoStack.push(tx);
         long after = totalAxioms(manager);
         return new StepOutcome(tx.label(), before, after, undoStack.size(),
-                !undoStack.isEmpty(), !redoStack.isEmpty());
+                !undoStack.isEmpty(), !redoStack.isEmpty(), affected);
+    }
+
+    private static OWLOntologyChange invertChange(OWLOntologyManager manager, OWLOntologyChange c) {
+        OWLOntology ont = c.getOntology();
+        if (ont == null || !manager.contains(ont)) {
+            return null;
+        }
+        if (c instanceof AddAxiom add) {
+            return ont.containsAxiom(add.getAxiom()) ? new RemoveAxiom(ont, add.getAxiom()) : null;
+        }
+        if (c instanceof RemoveAxiom rem) {
+            return !ont.containsAxiom(rem.getAxiom()) ? new AddAxiom(ont, rem.getAxiom()) : null;
+        }
+        if (c instanceof AddOntologyAnnotation add) {
+            return ont.getAnnotations().contains(add.getAnnotation())
+                    ? new RemoveOntologyAnnotation(ont, add.getAnnotation()) : null;
+        }
+        if (c instanceof RemoveOntologyAnnotation rem) {
+            return !ont.getAnnotations().contains(rem.getAnnotation())
+                    ? new AddOntologyAnnotation(ont, rem.getAnnotation()) : null;
+        }
+        if (c instanceof AddImport add) {
+            return ont.getImportsDeclarations().contains(add.getImportDeclaration())
+                    ? new RemoveImport(ont, add.getImportDeclaration()) : null;
+        }
+        if (c instanceof RemoveImport rem) {
+            return !ont.getImportsDeclarations().contains(rem.getImportDeclaration())
+                    ? new AddImport(ont, rem.getImportDeclaration()) : null;
+        }
+        return null;
+    }
+
+    private static OWLOntologyChange replayChange(OWLOntologyManager manager, OWLOntologyChange c) {
+        OWLOntology ont = c.getOntology();
+        if (ont == null || !manager.contains(ont)) {
+            return null;
+        }
+        if (c instanceof AddAxiom add) {
+            return !ont.containsAxiom(add.getAxiom()) ? add : null;
+        }
+        if (c instanceof RemoveAxiom rem) {
+            return ont.containsAxiom(rem.getAxiom()) ? rem : null;
+        }
+        if (c instanceof AddOntologyAnnotation add) {
+            return !ont.getAnnotations().contains(add.getAnnotation()) ? add : null;
+        }
+        if (c instanceof RemoveOntologyAnnotation rem) {
+            return ont.getAnnotations().contains(rem.getAnnotation()) ? rem : null;
+        }
+        if (c instanceof AddImport add) {
+            return !ont.getImportsDeclarations().contains(add.getImportDeclaration()) ? add : null;
+        }
+        if (c instanceof RemoveImport rem) {
+            return ont.getImportsDeclarations().contains(rem.getImportDeclaration()) ? rem : null;
+        }
+        return null;
     }
 
     private static OWLOntology resolveTarget(OWLOntologyManager manager, OWLOntology active,

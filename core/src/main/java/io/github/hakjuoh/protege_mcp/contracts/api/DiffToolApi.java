@@ -87,6 +87,10 @@ public interface DiffToolApi {
             @Param(required = true, description = "Total axioms in this delta side.")
             int count,
 
+            @JsonProperty("counts_by_axiom_type")
+            @Param(required = true, description = "Exact untruncated axiom counts grouped by OWLAPI axiom type name.")
+            Map<String, Integer> countsByAxiomType,
+
             @Param(required = true, description = "Axiom rows grouped by OWLAPI axiom type.")
             Map<String, List<DiffAxiomRowOutput>> groups,
 

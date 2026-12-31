@@ -166,6 +166,10 @@ final class OntologyTransferMergeRefactorer {
                 throw new IllegalArgumentException(
                         "'include_declarations' applies to copy or move actions, not delete.");
             }
+            if (options.includeAllSourceDeclarations()) {
+                throw new IllegalArgumentException(
+                        "'include_all_source_declarations' applies to copy or move actions, not delete.");
+            }
             if (options.copyOntologyAnnotations()) {
                 throw new IllegalArgumentException(
                         "'copy_ontology_annotations' applies to copy or move actions, not delete.");
@@ -175,7 +179,36 @@ final class OntologyTransferMergeRefactorer {
                         "'copy_imports' applies to copy or move actions, not delete.");
             }
         }
-        boolean hasSpecificFilter = hasSpecificFilter(filter);
+        List<TransferFilter> unionClauses = (filter != null && filter.filters() != null)
+                ? filter.filters() : List.of();
+        boolean hasDirect = hasDirectCriteria(filter);
+        if (!unionClauses.isEmpty()) {
+            if (hasDirect) {
+                throw new IllegalArgumentException(
+                        "'filters' cannot be combined with top-level filter criteria; place all"
+                                + " criteria inside 'filters' clauses.");
+            }
+            if (filter.includeAll()) {
+                throw new IllegalArgumentException(
+                        "'filters' cannot be combined with 'include_all'.");
+            }
+            for (int i = 0; i < unionClauses.size(); i++) {
+                TransferFilter clause = unionClauses.get(i);
+                if (clause == null) {
+                    throw new IllegalArgumentException("filters[" + i + "] must not be null.");
+                }
+                if (clause.includeAll() || clause.invert() || !clause.filters().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "filters[" + i + "] must contain only direct filter criteria (no"
+                                    + " include_all, invert, or nested filters).");
+                }
+                if (!hasDirectCriteria(clause)) {
+                    throw new IllegalArgumentException(
+                            "filters[" + i + "] must specify at least one filter criterion.");
+                }
+            }
+        }
+        boolean hasSpecificFilter = hasDirect || !unionClauses.isEmpty();
         if (filter != null && filter.invert()) {
             if (filter.includeAll()) {
                 throw new IllegalArgumentException("'invert' cannot be combined with 'include_all'.");
@@ -188,8 +221,8 @@ final class OntologyTransferMergeRefactorer {
             throw new IllegalArgumentException("Specify at least one filter (axiom_types,"
                     + " exclude_axiom_types, referenced_entities, defined_entities,"
                     + " annotation_properties, exclude_annotation_properties, annotation_lang,"
-                    + " class_expression_kind, subject_entity_types, or profile_violations),"
-                    + " or set include_all=true explicitly.");
+                    + " class_expression_kind, subject_entity_types, profile_violations, or"
+                    + " filters), or set include_all=true explicitly.");
         }
 
         OWLDataFactory df = dfOrNull != null
@@ -213,15 +246,25 @@ final class OntologyTransferMergeRefactorer {
         int matchedCount = 0;
         int axiomAnnotationsStripped = 0;
         List<String> sourceLabels = new ArrayList<>();
+        Set<Profiles> requiredProfiles = collectProfiles(filter);
 
         for (OWLOntology src : sources) {
             sourceLabels.add(OntologyRefactorSupport.ontologyLabel(src));
-            Set<OWLAxiom> profileViolatingAxioms = null;
-            if (filter.profileViolations() != null) {
-                profileViolatingAxioms = ProfileQcService.ownedViolatingAxioms(src, filter.profileViolations());
+            Map<Profiles, Set<OWLAxiom>> violationsByProfile = requiredProfiles.isEmpty()
+                    ? Map.of() : new LinkedHashMap<>();
+            for (Profiles profile : requiredProfiles) {
+                violationsByProfile.put(profile, ProfileQcService.ownedViolatingAxioms(src, profile));
+            }
+            if (action != TransferAction.DELETE && options.includeAllSourceDeclarations()
+                    && (targetOrNull == null || !src.equals(targetOrNull))) {
+                for (OWLDeclarationAxiom decl : src.getAxioms(AxiomType.DECLARATION)) {
+                    if (!decl.getEntity().isBuiltIn()) {
+                        entitiesNeedingDeclarations.add(decl.getEntity());
+                    }
+                }
             }
             for (OWLAxiom ax : OntologyRefactorSupport.sortedAxioms(src.getAxioms())) {
-                if (!matchesTransferFilter(ax, filter, profileViolatingAxioms, sourceEntityIndex)) {
+                if (!matchesTransferFilter(ax, filter, violationsByProfile, sourceEntityIndex)) {
                     continue;
                 }
                 matchedCount++;
@@ -254,7 +297,8 @@ final class OntologyTransferMergeRefactorer {
         }
 
         int declarationsAdded = 0;
-        if (action != TransferAction.DELETE && options.includeDeclarations()) {
+        if (action != TransferAction.DELETE
+                && (options.includeDeclarations() || options.includeAllSourceDeclarations())) {
             List<OWLDeclarationAxiom> declAxioms = new ArrayList<>();
             for (OWLEntity entity : entitiesNeedingDeclarations) {
                 if (!entity.isBuiltIn() && !declaredInTarget.contains(entity)) {
@@ -415,7 +459,7 @@ final class OntologyTransferMergeRefactorer {
                 List.copyOf(sourceLabels));
     }
 
-    private static boolean hasSpecificFilter(TransferFilter filter) {
+    private static boolean hasDirectCriteria(TransferFilter filter) {
         if (filter == null) {
             return false;
         }
@@ -433,10 +477,39 @@ final class OntologyTransferMergeRefactorer {
                 || filter.profileViolations() != null;
     }
 
+    private static Set<Profiles> collectProfiles(TransferFilter filter) {
+        if (filter == null) {
+            return Set.of();
+        }
+        Set<Profiles> profiles = new LinkedHashSet<>();
+        if (filter.profileViolations() != null) {
+            profiles.add(filter.profileViolations());
+        }
+        for (TransferFilter clause : filter.filters()) {
+            if (clause != null && clause.profileViolations() != null) {
+                profiles.add(clause.profileViolations());
+            }
+        }
+        return profiles;
+    }
+
     private static boolean needsSourceEntityIndex(TransferFilter filter, TransferOptions options) {
-        return options.includeDeclarations()
-                || (filter != null && filter.subjectEntityTypes() != null
-                        && !filter.subjectEntityTypes().isEmpty());
+        if (options.includeDeclarations()) {
+            return true;
+        }
+        if (filter == null) {
+            return false;
+        }
+        if (filter.subjectEntityTypes() != null && !filter.subjectEntityTypes().isEmpty()) {
+            return true;
+        }
+        for (TransferFilter clause : filter.filters()) {
+            if (clause != null && clause.subjectEntityTypes() != null
+                    && !clause.subjectEntityTypes().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<IRI, Set<OWLEntity>> buildSourceEntityIndex(List<OWLOntology> sources) {
@@ -491,10 +564,25 @@ final class OntologyTransferMergeRefactorer {
     private static boolean matchesTransferFilter(
             OWLAxiom ax,
             TransferFilter filter,
-            Set<OWLAxiom> profileViolatingAxioms,
+            Map<Profiles, Set<OWLAxiom>> violationsByProfile,
             Map<IRI, Set<OWLEntity>> sourceEntityIndex) {
-        boolean matched = matchesCriteria(ax, filter, profileViolatingAxioms, sourceEntityIndex);
-        return filter.invert() ? !matched : matched;
+        boolean matched;
+        if (filter != null && !filter.filters().isEmpty()) {
+            matched = false;
+            for (TransferFilter clause : filter.filters()) {
+                Set<OWLAxiom> violations = clause.profileViolations() == null
+                        ? null : violationsByProfile.get(clause.profileViolations());
+                if (matchesCriteria(ax, clause, violations, sourceEntityIndex)) {
+                    matched = true;
+                    break;
+                }
+            }
+        } else {
+            Set<OWLAxiom> violations = (filter == null || filter.profileViolations() == null)
+                    ? null : violationsByProfile.get(filter.profileViolations());
+            matched = matchesCriteria(ax, filter, violations, sourceEntityIndex);
+        }
+        return filter != null && filter.invert() ? !matched : matched;
     }
 
     private static boolean matchesCriteria(

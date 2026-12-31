@@ -13926,8 +13926,8 @@
       "readOnlyHint" : false,
       "title" : "Save Ontology"
     },
-    "description" : "Save the active (or all dirty) ontology to a file path with optional format conversion, lossy-format checks, verified round-trip serialization, .bak backup, and atomic replacement.",
-    "documented_result_fields" : [ "saved", "path", "format", "lossy_format_warning", "obo_compatibility", "policy_bootstrap", "verified", "bytes", "sha256", "round_trip", "atomic", "backup_path", "revision", "error_code", "base_revision", "current_revision", "skipped", "message" ],
+    "description" : "Save the active ontology (or a specific loaded ontology via ontology_iri, or all dirty ontologies via all=true) to a file path with optional format conversion, lossy-format checks, verified round-trip serialization, .bak backup, and atomic replacement.",
+    "documented_result_fields" : [ "saved", "ontology", "path", "format", "lossy_format_warning", "obo_compatibility", "policy_bootstrap", "verified", "bytes", "sha256", "round_trip", "atomic", "backup_path", "revision", "error_code", "base_revision", "current_revision", "skipped", "message" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -13952,6 +13952,12 @@
         "on_lossy" : {
           "description" : "How to handle lossy serialization formats: warn (default) or fail.",
           "enum" : [ "warn", "fail" ],
+          "type" : "string"
+        },
+        "ontology_iri" : {
+          "description" : "Optional loaded ontology IRI or version IRI to save without switching the active ontology (cannot be combined with all=true).",
+          "maxLength" : 2048,
+          "minLength" : 1,
           "type" : "string"
         },
         "path" : {
@@ -14928,6 +14934,10 @@
             },
             "description" : "OBO format compatibility audit report.",
             "type" : "object"
+          },
+          "ontology" : {
+            "description" : "Target ontology IRI or label when ontology_iri was specified.",
+            "type" : "string"
           },
           "path" : {
             "description" : "Target file path written.",
@@ -16693,6 +16703,10 @@
             },
             "description" : "OBO format compatibility audit report.",
             "type" : "object"
+          },
+          "ontology" : {
+            "description" : "Target ontology IRI or label when ontology_iri was specified.",
+            "type" : "string"
           },
           "path" : {
             "description" : "Target file path written.",
@@ -42176,12 +42190,16 @@
       "readOnlyHint" : false,
       "title" : "Rename Entities"
     },
-    "description" : "Rename one or more entities across the active ontology, its imports closure, or all loaded ontologies. Supports mode='explicit' (renames: [{entity, new_iri}]), mode='search_replace' (substring or regex IRI rewriting), and mode='iris_to_labels' (converting meaningful IRI local names into label annotations and minting sequential or UUID opaque IRIs). Pass preview=true to inspect mappings, collisions, and a committable ChangeSet without mutating.",
-    "documented_result_fields" : [ "preview", "mode", "scope", "renamed_entities", "changes", "skipped", "collisions", "affected_ontologies", "mappings_sample", "note" ],
+    "description" : "Rename one or more entities across the active ontology, its imports closure, or all loaded ontologies. Supports mode='explicit' (renames: [{entity, new_iri}]), mode='search_replace' (substring or regex IRI rewriting), and mode='iris_to_labels' (converting meaningful IRI local names into label annotations and minting sequential or UUID opaque IRIs, or minting opaque IRIs without injecting labels via add_labels=false). Pass include_all_mappings=true or mappings_limit to return the full old_iri -> new_iri map; pass preview=true to inspect mappings, collisions, and a committable ChangeSet without mutating.",
+    "documented_result_fields" : [ "preview", "mode", "scope", "renamed_entities", "changes", "skipped", "collisions", "affected_ontologies", "mappings_sample", "mappings_truncated", "note" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "add_labels" : {
+          "description" : "iris_to_labels: write extracted local names as label_property annotations (default true). Set false to mint opaque IRIs without injecting synthetic label annotations.",
+          "type" : "boolean"
+        },
         "entity_types" : {
           "description" : "Optional list of OWL entity types to rename (defaults to all entity types).",
           "items" : {
@@ -42241,6 +42259,10 @@
           "minimum" : 1,
           "type" : "integer"
         },
+        "include_all_mappings" : {
+          "description" : "Return all old_iri -> new_iri mappings (up to 5000) in mappings_sample instead of truncating at 20 (default false).",
+          "type" : "boolean"
+        },
         "include_already_opaque" : {
           "description" : "iris_to_labels: also re-mint entities whose local names already look like opaque IDs (default false).",
           "type" : "boolean"
@@ -42263,6 +42285,12 @@
           "maxLength" : 64,
           "minLength" : 1,
           "type" : "string"
+        },
+        "mappings_limit" : {
+          "description" : "Maximum old_iri -> new_iri rows to include in mappings_sample (default 20, max 5000; overridden by include_all_mappings=true).",
+          "maximum" : 5000,
+          "minimum" : 0,
+          "type" : "integer"
         },
         "match_target" : {
           "description" : "search_replace: match against full iri (default) or local_name only.",
@@ -42556,7 +42584,7 @@
             "type" : "boolean"
           },
           "mappings_sample" : {
-            "description" : "Sample old_iri -> new_iri rename mappings.",
+            "description" : "Old IRI -> new IRI rename mappings (up to mappings_limit or 5000 when include_all_mappings=true).",
             "items" : {
               "additionalProperties" : false,
               "properties" : {
@@ -42568,7 +42596,7 @@
                   }, {
                     "type" : "null"
                   } ],
-                  "description" : "Extracted label written in iris_to_labels mode."
+                  "description" : "Extracted label written in iris_to_labels mode (null when add_labels=false)."
                 },
                 "new_iri" : {
                   "description" : "Replacement entity IRI.",
@@ -42585,8 +42613,12 @@
               },
               "type" : "object"
             },
-            "maxItems" : 100,
+            "maxItems" : 5000,
             "type" : "array"
+          },
+          "mappings_truncated" : {
+            "description" : "True when mappings_sample was truncated below renamed_entities.",
+            "type" : "boolean"
           },
           "mode" : {
             "description" : "Rename mode applied.",
@@ -45971,7 +46003,7 @@
             "type" : "boolean"
           },
           "mappings_sample" : {
-            "description" : "Sample old_iri -> new_iri rename mappings.",
+            "description" : "Old IRI -> new IRI rename mappings (up to mappings_limit or 5000 when include_all_mappings=true).",
             "items" : {
               "additionalProperties" : false,
               "properties" : {
@@ -45983,7 +46015,7 @@
                   }, {
                     "type" : "null"
                   } ],
-                  "description" : "Extracted label written in iris_to_labels mode."
+                  "description" : "Extracted label written in iris_to_labels mode (null when add_labels=false)."
                 },
                 "new_iri" : {
                   "description" : "Replacement entity IRI.",
@@ -46000,8 +46032,12 @@
               },
               "type" : "object"
             },
-            "maxItems" : 100,
+            "maxItems" : 5000,
             "type" : "array"
+          },
+          "mappings_truncated" : {
+            "description" : "True when mappings_sample was truncated below renamed_entities.",
+            "type" : "boolean"
           },
           "mode" : {
             "description" : "Rename mode applied.",
@@ -63301,7 +63337,7 @@
       "readOnlyHint" : false,
       "title" : "Transfer Axioms"
     },
-    "description" : "Copy, move, or delete axioms selected by axiom type/exclusion, annotation properties/language, class-expression structure (named vs anonymous/restriction/GCI), subject entity types, referenced or defined entities, or OWL 2 profile violations between loaded workspace ontologies (or into a newly created ontology). Supports filter inversion, stripping axiom-level annotations, auto-including entity declarations, and copying prefixes, ontology header annotations, and imports. Pass preview=true for a read-only dry-run (and committable ChangeSet when targeting existing ontologies with axiom-only changes).",
+    "description" : "Copy, move, or delete axioms selected by axiom type/exclusion, annotation properties/language, class-expression structure (named vs anonymous/restriction/GCI), subject entity types, referenced or defined entities, OWL 2 profile violations, or OR-combined union filter clauses (filters[]) between loaded workspace ontologies (or into a newly created ontology). Supports filter inversion, stripping axiom-level annotations, auto-including referenced or all source entity declarations, and copying prefixes, ontology header annotations, and imports. Pass preview=true for a read-only dry-run (and committable ChangeSet when targeting existing ontologies with axiom-only changes).",
     "documented_result_fields" : [ "preview", "action", "source_ontologies", "target_ontology", "created_new_ontology", "matched_axioms", "axioms_removed", "axioms_added", "changes", "declarations_added", "axiom_annotations_stripped", "annotations_added", "imports_added", "prefixes_copied", "axioms_sample", "note", "new_ontology_iri" ],
     "icons" : null,
     "input_schema" : {
@@ -63389,6 +63425,109 @@
           "maxItems" : 64,
           "type" : "array"
         },
+        "filters" : {
+          "description" : "Optional list of filter clauses combined with OR (union) semantics; each clause AND-combines its own criteria. Cannot be combined with top-level filter criteria or include_all=true; composes with top-level invert.",
+          "items" : {
+            "additionalProperties" : false,
+            "properties" : {
+              "annotation_lang" : {
+                "description" : "Optional literal language filter: BCP-47 tag (e.g. 'en') or 'none'/empty for untagged literals.",
+                "maxLength" : 64,
+                "minLength" : 0,
+                "type" : "string"
+              },
+              "annotation_properties" : {
+                "description" : "Optional annotation property IRIs/names: match only AnnotationAssertion axioms whose own property is in this list.",
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              },
+              "axiom_types" : {
+                "description" : "Optional OWLAPI axiom type names or groups (logical, tbox, abox, rbox, annotations) to match.",
+                "items" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "class_expression_kind" : {
+                "description" : "Filter by class-expression structure: any (default), named_only, anonymous_only, gci_only, or no_anonymous.",
+                "enum" : [ "any", "named_only", "anonymous_only", "gci_only", "no_anonymous" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "defined_entities" : {
+                "description" : "Optional entity IRIs/names: match defining axioms whose subject is one of these entities.",
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "exclude_annotation_properties" : {
+                "description" : "Optional annotation property IRIs/names: exclude AnnotationAssertion axioms whose own property is in this list.",
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 128,
+                "type" : "array"
+              },
+              "exclude_axiom_types" : {
+                "description" : "Optional OWLAPI axiom type names or groups to exclude.",
+                "items" : {
+                  "maxLength" : 128,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 64,
+                "type" : "array"
+              },
+              "profile_violations" : {
+                "description" : "Match axioms that violate the selected OWL 2 profile.",
+                "enum" : [ "OWL2_EL", "OWL2_QL", "OWL2_RL", "OWL2_DL" ],
+                "maxLength" : 64,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "referenced_entities" : {
+                "description" : "Optional entity IRIs/names: match axioms referencing any of these entities.",
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 500,
+                "type" : "array"
+              },
+              "subject_entity_types" : {
+                "description" : "Optional OWL entity types for declarations, defining axioms, and AnnotationAssertion subjects.",
+                "items" : {
+                  "description" : "Subject entity type filter.",
+                  "enum" : [ "class", "object_property", "data_property", "annotation_property", "individual", "datatype" ],
+                  "maxLength" : 64,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 16,
+                "type" : "array"
+              }
+            },
+            "type" : "object"
+          },
+          "maxItems" : 32,
+          "type" : "array"
+        },
         "gates" : {
           "description" : "When preview=true without policy_path: optional preflight QC stages.",
           "items" : {
@@ -63401,6 +63540,10 @@
         },
         "include_all" : {
           "description" : "Explicitly allow matching all axioms when no filter is supplied (default false).",
+          "type" : "boolean"
+        },
+        "include_all_source_declarations" : {
+          "description" : "For copy/move: also add missing Declaration axioms to the target for all non-built-in entities declared in the source ontologies, preserving the full source signature even for entities with no matched axioms (default false).",
           "type" : "boolean"
         },
         "include_declarations" : {
@@ -63725,7 +63868,7 @@
             "type" : "boolean"
           },
           "declarations_added" : {
-            "description" : "Count of extra Declaration axioms added when include_declarations=true.",
+            "description" : "Count of extra Declaration axioms added when include_declarations=true or include_all_source_declarations=true.",
             "maximum" : 10000000,
             "minimum" : 0,
             "type" : "integer"
@@ -67164,7 +67307,7 @@
             "type" : "boolean"
           },
           "declarations_added" : {
-            "description" : "Count of extra Declaration axioms added when include_declarations=true.",
+            "description" : "Count of extra Declaration axioms added when include_declarations=true or include_all_source_declarations=true.",
             "maximum" : 10000000,
             "minimum" : 0,
             "type" : "integer"
@@ -75283,37 +75426,52 @@
       "readOnlyHint" : false,
       "title" : "Extract Module"
     },
-    "description" : "Extract a locality-based MODULE — a self-contained subset of the ontology that preserves everything the seed terms entail — using syntactic locality (STAR, BOT, or TOP). By default the module is loaded as a new ontology in the Protégé workspace; pass 'path' to save it to a file instead.",
-    "documented_result_fields" : [ "module", "module_type", "source", "seeds", "axioms", "entities" ],
+    "description" : "Extract a locality-based MODULE — a self-contained subset of the ontology that preserves everything the seed terms entail — using syntactic locality (STAR, BOT, or TOP). By default the module is loaded as a new ontology in the workspace with source prefix bindings inherited; pass 'path' to save it to a file instead.",
+    "documented_result_fields" : [ "module", "module_type", "source", "seeds", "axioms", "entities", "prefixes_copied" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
       "properties" : {
+        "copy_prefixes" : {
+          "description" : "Copy prefix bindings from the source ontology/closure into the extracted module's document format (default true).",
+          "type" : "boolean"
+        },
         "iri" : {
           "description" : "IRI for the new module ontology (optional; anonymous if omitted).",
+          "maxLength" : 2048,
+          "minLength" : 1,
           "type" : "string"
         },
         "module_type" : {
           "description" : "STAR (default) | BOT | TOP.",
+          "enum" : [ "STAR", "BOT", "TOP" ],
           "type" : "string"
         },
         "path" : {
           "description" : "File to save the module to (save instead of loading into the workspace); format inferred from the extension.",
+          "maxLength" : 4096,
+          "minLength" : 1,
           "type" : "string"
         },
         "signature" : {
           "description" : "Seed entities: names or full IRIs (classes, properties, individuals). A punned IRI contributes every sense.",
           "items" : {
+            "maxLength" : 2048,
+            "minLength" : 1,
             "type" : "string"
           },
+          "maxItems" : 5000,
           "type" : "array"
         },
         "source" : {
           "description" : "imports_closure (default) | active — which axioms to extract from.",
+          "enum" : [ "imports_closure", "active" ],
           "type" : "string"
         },
         "timeout_ms" : {
           "description" : "Time budget in ms for the on-EDT phases (default 60000).",
+          "maximum" : 3600000,
+          "minimum" : 1,
           "type" : "integer"
         }
       },
@@ -75353,8 +75511,120 @@
         "type" : "object"
       },
       "io.github.hakjuoh.protege-mcp/successSchema" : {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "additionalProperties" : false,
+        "properties" : {
+          "axioms" : {
+            "description" : "Number of axioms in the extracted module.",
+            "maximum" : 10000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "entities" : {
+            "description" : "Number of distinct OWL entities in the extracted module signature.",
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "format" : {
+            "description" : "OWL serialization format used when path was supplied.",
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "loaded" : {
+            "description" : "Delivery target when loaded into the workspace ('workspace').",
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "module" : {
+            "additionalProperties" : false,
+            "description" : "Extracted module ontology coordinates.",
+            "properties" : {
+              "anonymous" : {
+                "description" : "True when the extracted module has no explicit ontology IRI.",
+                "type" : "boolean"
+              },
+              "iri" : {
+                "anyOf" : [ {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ],
+                "description" : "Module ontology IRI, or null if anonymous."
+              }
+            },
+            "required" : [ "anonymous" ],
+            "type" : "object"
+          },
+          "module_type" : {
+            "description" : "Syntactic locality module type applied (STAR, BOT, or TOP).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "Informational note.",
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Target file path written when path was supplied.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "prefixes_copied" : {
+            "description" : "Number of prefix bindings copied from the source scope when copy_prefixes=true.",
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "saved" : {
+            "description" : "True when saved directly to a file via path.",
+            "type" : "boolean"
+          },
+          "seeds" : {
+            "additionalProperties" : false,
+            "description" : "Seed resolution summary.",
+            "properties" : {
+              "requested" : {
+                "description" : "Count of requested seed references.",
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "resolved" : {
+                "description" : "Count of resolved seed entities.",
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unresolved" : {
+                "description" : "Seed references that did not resolve to any entity in scope.",
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 5000,
+                "type" : "array"
+              }
+            },
+            "required" : [ "requested", "resolved", "unresolved" ],
+            "type" : "object"
+          },
+          "source" : {
+            "description" : "Source axiom scope used (imports_closure or active).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "module", "module_type", "source", "seeds", "axioms", "entities" ],
         "type" : "object"
       }
     },
@@ -75362,8 +75632,120 @@
     "output_schema" : {
       "additionalProperties" : true,
       "anyOf" : [ {
-        "additionalProperties" : true,
-        "description" : "Open structured result; individual tool contracts may narrow this schema.",
+        "additionalProperties" : false,
+        "properties" : {
+          "axioms" : {
+            "description" : "Number of axioms in the extracted module.",
+            "maximum" : 10000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "entities" : {
+            "description" : "Number of distinct OWL entities in the extracted module signature.",
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "format" : {
+            "description" : "OWL serialization format used when path was supplied.",
+            "maxLength" : 128,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "loaded" : {
+            "description" : "Delivery target when loaded into the workspace ('workspace').",
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "module" : {
+            "additionalProperties" : false,
+            "description" : "Extracted module ontology coordinates.",
+            "properties" : {
+              "anonymous" : {
+                "description" : "True when the extracted module has no explicit ontology IRI.",
+                "type" : "boolean"
+              },
+              "iri" : {
+                "anyOf" : [ {
+                  "maxLength" : 4096,
+                  "minLength" : 0,
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ],
+                "description" : "Module ontology IRI, or null if anonymous."
+              }
+            },
+            "required" : [ "anonymous" ],
+            "type" : "object"
+          },
+          "module_type" : {
+            "description" : "Syntactic locality module type applied (STAR, BOT, or TOP).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "Informational note.",
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Target file path written when path was supplied.",
+            "maxLength" : 4096,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "prefixes_copied" : {
+            "description" : "Number of prefix bindings copied from the source scope when copy_prefixes=true.",
+            "maximum" : 10000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "saved" : {
+            "description" : "True when saved directly to a file via path.",
+            "type" : "boolean"
+          },
+          "seeds" : {
+            "additionalProperties" : false,
+            "description" : "Seed resolution summary.",
+            "properties" : {
+              "requested" : {
+                "description" : "Count of requested seed references.",
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "resolved" : {
+                "description" : "Count of resolved seed entities.",
+                "maximum" : 100000,
+                "minimum" : 0,
+                "type" : "integer"
+              },
+              "unresolved" : {
+                "description" : "Seed references that did not resolve to any entity in scope.",
+                "items" : {
+                  "maxLength" : 2048,
+                  "minLength" : 0,
+                  "type" : "string"
+                },
+                "maxItems" : 5000,
+                "type" : "array"
+              }
+            },
+            "required" : [ "requested", "resolved", "unresolved" ],
+            "type" : "object"
+          },
+          "source" : {
+            "description" : "Source axiom scope used (imports_closure or active).",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "module", "module_type", "source", "seeds", "axioms", "entities" ],
         "type" : "object"
       }, {
         "additionalProperties" : false,
@@ -83131,6 +83513,13 @@
                     "description" : "Total axioms in this delta side.",
                     "type" : "integer"
                   },
+                  "counts_by_axiom_type" : {
+                    "additionalProperties" : {
+                      "type" : "integer"
+                    },
+                    "description" : "Exact untruncated axiom counts grouped by OWLAPI axiom type name.",
+                    "type" : "object"
+                  },
                   "groups" : {
                     "additionalProperties" : {
                       "items" : {
@@ -83161,7 +83550,7 @@
                     "type" : "boolean"
                   }
                 },
-                "required" : [ "count", "groups", "truncated" ],
+                "required" : [ "count", "counts_by_axiom_type", "groups", "truncated" ],
                 "type" : "object"
               },
               "removed" : {
@@ -83172,6 +83561,13 @@
                     "description" : "Total axioms in this delta side.",
                     "type" : "integer"
                   },
+                  "counts_by_axiom_type" : {
+                    "additionalProperties" : {
+                      "type" : "integer"
+                    },
+                    "description" : "Exact untruncated axiom counts grouped by OWLAPI axiom type name.",
+                    "type" : "object"
+                  },
                   "groups" : {
                     "additionalProperties" : {
                       "items" : {
@@ -83202,7 +83598,7 @@
                     "type" : "boolean"
                   }
                 },
-                "required" : [ "count", "groups", "truncated" ],
+                "required" : [ "count", "counts_by_axiom_type", "groups", "truncated" ],
                 "type" : "object"
               }
             },
@@ -89359,6 +89755,13 @@
                     "description" : "Total axioms in this delta side.",
                     "type" : "integer"
                   },
+                  "counts_by_axiom_type" : {
+                    "additionalProperties" : {
+                      "type" : "integer"
+                    },
+                    "description" : "Exact untruncated axiom counts grouped by OWLAPI axiom type name.",
+                    "type" : "object"
+                  },
                   "groups" : {
                     "additionalProperties" : {
                       "items" : {
@@ -89389,7 +89792,7 @@
                     "type" : "boolean"
                   }
                 },
-                "required" : [ "count", "groups", "truncated" ],
+                "required" : [ "count", "counts_by_axiom_type", "groups", "truncated" ],
                 "type" : "object"
               },
               "removed" : {
@@ -89400,6 +89803,13 @@
                     "description" : "Total axioms in this delta side.",
                     "type" : "integer"
                   },
+                  "counts_by_axiom_type" : {
+                    "additionalProperties" : {
+                      "type" : "integer"
+                    },
+                    "description" : "Exact untruncated axiom counts grouped by OWLAPI axiom type name.",
+                    "type" : "object"
+                  },
                   "groups" : {
                     "additionalProperties" : {
                       "items" : {
@@ -89430,7 +89840,7 @@
                     "type" : "boolean"
                   }
                 },
-                "required" : [ "count", "groups", "truncated" ],
+                "required" : [ "count", "counts_by_axiom_type", "groups", "truncated" ],
                 "type" : "object"
               }
             },
@@ -135413,7 +135823,7 @@
       "title" : "Validate Mappings"
     },
     "description" : "Validate the canonical SSSOM mapping sidecar against structural and effective project-governance rules. Findings are deterministic and revision-bound; the operation writes nothing.",
-    "documented_result_fields" : [ "path", "exists", "mapping_revision", "canonical_bytes", "record_count", "valid", "error_count", "warning_count", "findings_truncated", "findings", "returned", "next_cursor" ],
+    "documented_result_fields" : [ "path", "exists", "mapping_revision", "canonical_bytes", "record_count", "valid", "error_count", "warning_count", "findings_truncated", "entity_check_side", "findings", "returned", "next_cursor" ],
     "icons" : null,
     "input_schema" : {
       "additionalProperties" : false,
@@ -135422,6 +135832,11 @@
           "description" : "Opaque pagination cursor returned by a previous page.",
           "maxLength" : 512,
           "minLength" : 1,
+          "type" : "string"
+        },
+        "entity_check_side" : {
+          "description" : "Which mapping endpoints to verify against the captured ontology closure: both (default), target_only (skip missing/deprecated checks on external subject_ids), source_only, or none.",
+          "enum" : [ "both", "target_only", "source_only", "none" ],
           "type" : "string"
         },
         "limit" : {
@@ -135485,6 +135900,11 @@
             "maximum" : 67108864,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "entity_check_side" : {
+            "description" : "Entity-closure validation side applied.",
+            "enum" : [ "both", "target_only", "source_only", "none" ],
+            "type" : "string"
           },
           "error_count" : {
             "description" : "Total validation error count.",
@@ -135595,6 +136015,11 @@
             "maximum" : 67108864,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "entity_check_side" : {
+            "description" : "Entity-closure validation side applied.",
+            "enum" : [ "both", "target_only", "source_only", "none" ],
+            "type" : "string"
           },
           "error_count" : {
             "description" : "Total validation error count.",

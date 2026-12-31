@@ -1,6 +1,7 @@
 package io.github.hakjuoh.protege_mcp.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -321,5 +322,63 @@ class WriteToolsVerifiedSaveTest {
         CallToolResult ntRes = verifiedSave(ctx, temp.resolve("saved.nt").toString());
         assertEquals(Boolean.TRUE, structured(ntRes).get("saved"), () -> structured(ntRes).toString());
         assertEquals(Boolean.TRUE, structured(ntRes).get("verified"));
+    }
+
+    @Test
+    void saveOntologyByOntologyIriSavesNonActiveOntologyWithoutSwitchingFocus(@TempDir Path temp)
+            throws Exception {
+        OWLOntologyManager om = OWLManager.createOWLOntologyManager();
+        OWLDataFactory df = om.getOWLDataFactory();
+        OWLOntology active = om.createOntology(IRI.create("http://example.org/active"));
+        om.addAxiom(active, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("http://example.org/active#ActiveOnly"))));
+        OWLOntology secondary = om.createOntology(IRI.create("http://example.org/secondary"));
+        om.addAxiom(secondary, df.getOWLDeclarationAxiom(df.getOWLClass(IRI.create("http://example.org/secondary#SecondaryOnly"))));
+
+        OWLModelManager mm = (OWLModelManager) java.lang.reflect.Proxy.newProxyInstance(
+                OWLModelManager.class.getClassLoader(),
+                new Class<?>[] { OWLModelManager.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getActiveOntology" -> active;
+                    case "getOntologies" -> Set.of(active, secondary);
+                    case "getOWLOntologyManager" -> om;
+                    case "getOWLDataFactory" -> df;
+                    case "save" -> {
+                        OWLOntology target = (OWLOntology) args[0];
+                        om.saveOntology(target);
+                        yield null;
+                    }
+                    case "setClean", "fireEvent", "addListener", "removeListener" -> null;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        // 1. Plain save of secondary ontology via ontology_iri
+        Path plainOut = temp.resolve("secondary-plain.ttl");
+        CallToolResult plainRes = OntologySaveService.saveOntology(
+                mm, plainOut.toString(), "warn", null, null, "http://example.org/secondary");
+        Map<String, Object> plainMap = structured(plainRes);
+        assertEquals(Boolean.TRUE, plainMap.get("saved"), () -> plainMap.toString());
+        assertEquals("http://example.org/secondary", plainMap.get("ontology"));
+        assertSame(active, mm.getActiveOntology(), "active ontology must remain unchanged");
+        String plainContent = Files.readString(plainOut);
+        assertTrue(plainContent.contains("SecondaryOnly"));
+        assertFalse(plainContent.contains("ActiveOnly"));
+
+        // 2. Verified round-trip save of secondary ontology via ontology_iri
+        ToolContext ctx = new ToolContext(HeadlessAccess.over(mm),
+                new McpServerController(new OntologyAccess(null)));
+        Path verifiedOut = temp.resolve("secondary-verified.ttl");
+        CallToolResult verRes = OntologySaveService.verifiedSave(
+                ctx, null, "save secondary", verifiedOut.toString(), true, false, "warn",
+                null, null, null, "http://example.org/secondary");
+        Map<String, Object> verMap = structured(verRes);
+        assertEquals(Boolean.TRUE, verMap.get("saved"), () -> verMap.toString());
+        assertEquals(Boolean.TRUE, verMap.get("verified"));
+        assertEquals("http://example.org/secondary", verMap.get("ontology"));
+        assertSame(active, mm.getActiveOntology());
+
+        // 3. Unknown ontology_iri fails closed
+        assertThrows(ToolArgException.class, () -> OntologySaveService.saveOntology(
+                mm, temp.resolve("missing.ttl").toString(), "warn", null, null,
+                "http://example.org/does-not-exist"));
     }
 }

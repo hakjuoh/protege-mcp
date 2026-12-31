@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -21,18 +20,16 @@ import org.semanticweb.owlapi.model.OWLOntologyID;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLOntologyStorageException;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.base.Optional;
 
-import io.github.hakjuoh.protege_mcp.contracts.schema.McpTool;
-import io.github.hakjuoh.protege_mcp.contracts.schema.Param;
-import io.github.hakjuoh.protege_mcp.core.auth.BuiltInTool;
+import io.github.hakjuoh.protege_mcp.contracts.api.ModuleToolApi;
+import io.github.hakjuoh.protege_mcp.core.owl.LocalityModuleExtractor;
+import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 
 import uk.ac.manchester.cs.owlapi.modularity.ModuleType;
 import uk.ac.manchester.cs.owlapi.modularity.SyntacticLocalityModuleExtractor;
-import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
 
 /**
  * Signature-based module extraction: {@code extract_module} pulls a self-contained subset of the
@@ -42,19 +39,14 @@ import io.github.hakjuoh.protege_mcp.core.owl.OwlManagers;
  * shareable slice, run live over the current imports closure instead of a CLI pipeline.
  *
  * <p>The heavy part — the STAR extractor's fixpoint iteration — runs <em>off the EDT</em>, mirroring
- * {@link GovernanceTools}: phase&nbsp;1 (bounded, on the model thread) resolves the seed signature and
- * copies the source closure into a private, Protégé-free ontology; phase&nbsp;2 (off the EDT) extracts
- * the module; phase&nbsp;3 delivers it — either as a new workspace ontology (on the EDT) or saved to a
- * file (off the EDT, via a private manager). {@code timeout_ms} bounds the caller's wait for the
- * on-EDT phases; it cannot interrupt the extraction itself.
- *
- * <p>Producing a module is treated as a write — both delivery modes are gated by the read-only switch
- * and the write-confirmation dialog (a file export truncates whatever is at {@code path}, so it is gated
- * like {@code save_ontology}/{@code write_catalog}, not left ungated). The extractor's own axioms are
- * shared, immutable OWL API objects, so a module built in a private manager can be re-homed into
- * Protégé's manager without copying.
+ * {@link GovernanceTools}: phase&nbsp;1 (bounded, on the model thread) resolves the seed signature,
+ * collects source prefix bindings, and copies the source closure into a private, Protégé-free
+ * ontology; phase&nbsp;2 (off the EDT) extracts the module; phase&nbsp;3 delivers it — either as a
+ * new workspace ontology (on the EDT) or saved to a file (off the EDT, via a private manager).
+ * {@code timeout_ms} bounds the caller's wait for the on-EDT phases; it cannot interrupt the
+ * extraction itself.
  */
-public final class ModuleTools {
+public final class ModuleTools implements ModuleToolApi {
 
     private final ToolContext ctx;
 
@@ -66,132 +58,97 @@ public final class ModuleTools {
         tools.registerAnnotated(new ModuleTools(ctx));
     }
 
-    record ExtractModuleInput(
-            @Param(required = true,
-                    description = "Seed entities: names or full IRIs (classes, properties, individuals). A punned IRI contributes every sense.")
-            List<String> signature,
-
-            @JsonProperty("module_type")
-            @Param(description = "STAR (default) | BOT | TOP.")
-            String moduleType,
-
-            @Param(description = "imports_closure (default) | active — which axioms to extract from.")
-            String source,
-
-            @Param(description = "IRI for the new module ontology (optional; anonymous if omitted).")
-            String iri,
-
-            @Param(description = "File to save the module to (save instead of loading into the workspace); format inferred from the extension.")
-            String path,
-
-            @JsonProperty("timeout_ms")
-            @Param(description = "Time budget in ms for the on-EDT phases (default 60000).")
-            Integer timeoutMs) {
-    }
-
-    @McpTool(
-            tool = BuiltInTool.EXTRACT_MODULE,
-            title = "Extract Module",
-            description = "Extract a locality-based MODULE — a self-contained subset of the "
-                    + "ontology that preserves everything the seed terms entail — using syntactic "
-                    + "locality (STAR, BOT, or TOP). By default the module is loaded as a new "
-                    + "ontology in the Prot\u00e9g\u00e9 workspace; pass 'path' to save it to a "
-                    + "file instead.",
-            readOnly = false,
-            destructive = false,
-            idempotent = false,
-            openWorld = false)
-    public CallToolResult extractModule(ExtractModuleInput input) {
+    @Override
+    public ExtractModuleOutput extractModule(ExtractModuleInput input) {
         McpSyncServerExchange ex = ToolRegistry.currentExchange();
         Map<String, Object> a = Tools.toArgMap(input);
-                    List<String> seeds = Tools.stringList(a, "signature");
-                    if (seeds.isEmpty()) {
-                        return Tools.error("Provide at least one seed entity in 'signature' (a name or "
-                                + "full IRI of a class, property or individual to build the module around).");
-                    }
-                    ModuleType moduleType = moduleType(Tools.optString(a, "module_type"));
-                    boolean fromClosure = fromClosure(Tools.optString(a, "source"));
-                    String iriStr = Tools.optString(a, "iri");
-                    String path = Tools.optString(a, "path");
-                    if (path != null) {
-                        path = DirectAccessPolicy.resolve(ctx, ex).writePath(path).toString();
-                        // Fail fast on an unrecognized extension — BEFORE the confirmation dialog,
-                        // the closure snapshot and the (potentially minutes-long) extraction, not
-                        // after them in saveModuleToFile.
-                        WriteTools.formatForPath(path, null);
-                    }
-                    int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
-                    boolean loadIntoWorkspace = path == null;
+        return Tools.unwrap(extractModuleResult(ctx, ex, a), ExtractModuleOutput.class);
+    }
 
-                    // extract_module produces state (a new workspace ontology, or a written file) — gate
-                    // it like every other write tool: read-only mode blocks it and the write-confirmation
-                    // dialog applies. A file export truncates whatever is at 'path', so it must be gated
-                    // too (not just the workspace-load branch).
-                    CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, loadIntoWorkspace
-                            ? "extract_module into a new workspace ontology"
-                            : "extract_module export to " + path);
-                    if (denied != null) {
-                        return denied;
-                    }
+    private static CallToolResult extractModuleResult(
+            ToolContext ctx, McpSyncServerExchange ex, Map<String, Object> a) {
+        List<String> seeds = Tools.stringList(a, "signature");
+        if (seeds.isEmpty()) {
+            return Tools.error("Provide at least one seed entity in 'signature' (a name or "
+                    + "full IRI of a class, property or individual to build the module around).");
+        }
+        ModuleType moduleType = moduleType(Tools.optString(a, "module_type"));
+        boolean fromClosure = fromClosure(Tools.optString(a, "source"));
+        boolean copyPrefixes = Tools.optBool(a, "copy_prefixes", true);
+        String iriStr = Tools.optString(a, "iri");
+        String path = Tools.optString(a, "path");
+        if (path != null) {
+            path = DirectAccessPolicy.resolve(ctx, ex).writePath(path).toString();
+            // Fail fast on an unrecognized extension — BEFORE the confirmation dialog,
+            // the closure snapshot and the (potentially minutes-long) extraction, not
+            // after them in saveModuleToFile.
+            WriteTools.formatForPath(path, null);
+        }
+        int timeout = Tools.optPositiveInt(a, "timeout_ms", 60_000);
+        boolean loadIntoWorkspace = path == null;
 
-                    // Phase 1 (model thread, bounded): resolve seeds + snapshot the source axioms.
-                    final int boundMs = timeout;
-                    Prep prep = ctx.access().compute(mm -> prepare(mm, seeds, fromClosure), boundMs);
-                    if (prep.signature.isEmpty()) {
-                        return Tools.error("None of the seed(s) " + seeds + " resolved to an entity in "
-                                + "the " + (fromClosure ? "imports closure" : "active ontology")
-                                + ". Pass entity display names or full IRIs that exist there.");
-                    }
+        CallToolResult denied = WriteTools.checkWriteAllowed(ctx, ex, loadIntoWorkspace
+                ? "extract_module into a new workspace ontology"
+                : "extract_module export to " + path);
+        if (denied != null) {
+            return denied;
+        }
 
-                    // Phase 2 (off the EDT): the locality extraction (STAR's fixpoint is the heavy part).
-                    Set<OWLAxiom> moduleAxioms = extract(prep.source, prep.signature, moduleType);
-                    IRI moduleIri = iriStr == null ? null : IRI.create(iriStr);
+        // Phase 1 (model thread, bounded): resolve seeds + snapshot source axioms & prefixes.
+        final int boundMs = timeout;
+        Prep prep = ctx.access().compute(mm -> prepare(mm, seeds, fromClosure, copyPrefixes), boundMs);
+        if (prep.signature.isEmpty()) {
+            return Tools.error("None of the seed(s) " + seeds + " resolved to an entity in "
+                    + "the " + (fromClosure ? "imports closure" : "active ontology")
+                    + ". Pass entity display names or full IRIs that exist there.");
+        }
 
-                    if (!loadIntoWorkspace) {
-                        return saveModuleToFile(moduleAxioms, moduleIri, path, seeds, prep, moduleType,
-                                fromClosure);
-                    }
-                    return ctx.access().compute(mm -> loadModule(mm, moduleAxioms, moduleIri, seeds, prep,
-                            moduleType, fromClosure), boundMs);
+        // Phase 2 (off the EDT): the locality extraction (STAR's fixpoint is the heavy part).
+        Set<OWLAxiom> moduleAxioms = extract(prep.source, prep.signature, moduleType);
+        IRI moduleIri = iriStr == null ? null : IRI.create(iriStr);
+
+        if (!loadIntoWorkspace) {
+            return saveModuleToFile(moduleAxioms, moduleIri, path, seeds, prep, moduleType,
+                    fromClosure, copyPrefixes);
+        }
+        return ctx.access().compute(mm -> loadModule(mm, moduleAxioms, moduleIri, seeds, prep,
+                moduleType, fromClosure, copyPrefixes), boundMs);
     }
 
     // ================================================================== phase 1 (model thread)
 
-    /** The private source ontology to extract from, the resolved seed signature, and unresolved seeds. */
+    /** The private source ontology, resolved seeds, unresolved seeds, and captured source prefixes. */
     private static final class Prep {
         final OWLOntology source;
         final Set<OWLEntity> signature;
         final List<String> unresolved;
+        final Map<String, String> sourcePrefixes;
 
-        Prep(OWLOntology source, Set<OWLEntity> signature, List<String> unresolved) {
+        Prep(OWLOntology source, Set<OWLEntity> signature, List<String> unresolved,
+                Map<String, String> sourcePrefixes) {
             this.source = source;
             this.signature = signature;
             this.unresolved = unresolved;
+            this.sourcePrefixes = sourcePrefixes;
         }
     }
 
-    /**
-     * Resolve the seed signature (finder is EDT-only) and copy the source scope's axioms into a private,
-     * Protégé-free ontology the off-EDT extractor can read safely. A seed that resolves to nothing is
-     * recorded as unresolved rather than minted (extraction seeds must already exist).
-     */
-    private static Prep prepare(OWLModelManager mm, List<String> seeds, boolean fromClosure) {
+    private static Prep prepare(
+            OWLModelManager mm, List<String> seeds, boolean fromClosure, boolean copyPrefixes) {
         OWLOntology active = mm.getActiveOntology();
         Set<OWLOntology> scope = fromClosure
                 ? active.getImportsClosure()
                 : Collections.singleton(active);
-        Set<OWLAxiom> axioms = new LinkedHashSet<>();
-        for (OWLOntology o : scope) {
-            axioms.addAll(o.getAxioms());
-        }
-        OWLOntologyManager priv = OwlManagers.create();
         OWLOntology source;
         try {
-            source = priv.createOntology(axioms);
+            source = LocalityModuleExtractor.snapshotSource(scope);
         } catch (OWLOntologyCreationException e) {
             throw new ToolArgException("Could not prepare a module-extraction workspace: "
                     + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         }
+        Map<String, String> sourcePrefixes = copyPrefixes
+                ? LocalityModuleExtractor.collectSourcePrefixes(mm.getOWLOntologyManager(), active, scope)
+                : Map.of();
         Set<OWLEntity> signature = new LinkedHashSet<>();
         List<String> unresolved = new ArrayList<>();
         for (String ref : seeds) {
@@ -202,7 +159,7 @@ public final class ModuleTools {
                 signature.addAll(es);
             }
         }
-        return new Prep(source, signature, unresolved);
+        return new Prep(source, signature, unresolved, sourcePrefixes);
     }
 
     // ================================================================== phase 2 (off the EDT)
@@ -212,16 +169,15 @@ public final class ModuleTools {
      * Protégé types — so it runs safely off the model thread and is unit-tested directly.
      */
     static Set<OWLAxiom> extract(OWLOntology source, Set<OWLEntity> signature, ModuleType moduleType) {
-        SyntacticLocalityModuleExtractor extractor = new SyntacticLocalityModuleExtractor(
-                source.getOWLOntologyManager(), source, moduleType);
-        return extractor.extract(signature);
+        return LocalityModuleExtractor.extract(source, signature, moduleType);
     }
 
     // ================================================================== phase 3 (deliver)
 
     /** Save the extracted module to {@code path} via a private manager (Protégé-free, off the EDT). */
     private static CallToolResult saveModuleToFile(Set<OWLAxiom> moduleAxioms, IRI moduleIri, String path,
-            List<String> seeds, Prep prep, ModuleType moduleType, boolean fromClosure) {
+            List<String> seeds, Prep prep, ModuleType moduleType, boolean fromClosure,
+            boolean copyPrefixes) {
         OWLOntologyManager modMgr = OwlManagers.create();
         OWLOntology module;
         try {
@@ -238,28 +194,29 @@ public final class ModuleTools {
             return Tools.error("Cannot create directory: " + dir);
         }
         OWLDocumentFormat format = WriteTools.formatForPath(path, null);
+        int prefixesCopied = copyPrefixes
+                ? LocalityModuleExtractor.copyPrefixesToFormat(prep.sourcePrefixes, format)
+                : 0;
         try {
             modMgr.saveOntology(module, format, IRI.create(file));
         } catch (OWLOntologyStorageException e) {
             throw new ToolArgException("Could not save the module: "
                     + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         }
-        return result(moduleAxioms, moduleIri, seeds, prep, moduleType, fromClosure)
+        Tools.Json out = result(moduleAxioms, moduleIri, seeds, prep, moduleType, fromClosure)
                 .put("saved", true)
                 .put("path", file.toString())
-                .put("format", format.getClass().getSimpleName())
-                .result();
+                .put("format", format.getClass().getSimpleName());
+        if (copyPrefixes || prefixesCopied > 0) {
+            out.put("prefixes_copied", prefixesCopied);
+        }
+        return out.result();
     }
 
-    /**
-     * Create the module as a new ontology in Protégé's workspace (on the EDT). Uses
-     * {@link OWLModelManager#createNewOntology} so the ontology is registered with Protégé (it fires
-     * {@code ONTOLOGY_CREATED} and becomes active), then injects the extractor's axioms via the model
-     * manager's own {@link OWLOntologyManager} — the axioms are shared immutable objects, safe to add to
-     * a different manager's ontology.
-     */
+    /** Create the module as a new ontology in Protégé's workspace (on the EDT). */
     private static CallToolResult loadModule(OWLModelManager mm, Set<OWLAxiom> moduleAxioms, IRI moduleIri,
-            List<String> seeds, Prep prep, ModuleType moduleType, boolean fromClosure) {
+            List<String> seeds, Prep prep, ModuleType moduleType, boolean fromClosure,
+            boolean copyPrefixes) {
         OWLOntologyID id = moduleIri != null
                 ? new OWLOntologyID(Optional.of(moduleIri), Optional.<IRI>absent())
                 : new OWLOntologyID();
@@ -275,13 +232,20 @@ public final class ModuleTools {
             }
             throw new ToolArgException("Could not create the module ontology: " + msg);
         }
-        mm.getOWLOntologyManager().addAxioms(module, moduleAxioms);
-        return result(moduleAxioms, moduleIri, seeds, prep, moduleType, fromClosure)
+        OWLOntologyManager om = mm.getOWLOntologyManager();
+        om.addAxioms(module, moduleAxioms);
+        int prefixesCopied = copyPrefixes
+                ? LocalityModuleExtractor.applyPrefixesToOntology(om, module, prep.sourcePrefixes)
+                : 0;
+        Tools.Json out = result(moduleAxioms, moduleIri, seeds, prep, moduleType, fromClosure)
                 .put("loaded", "workspace")
                 .put("note", "The module was loaded as a new, now-active ontology in the workspace. "
                         + "Save it with save_ontology (pass 'path'), or export directly next time with "
-                        + "extract_module's 'path'.")
-                .result();
+                        + "extract_module's 'path'.");
+        if (copyPrefixes || prefixesCopied > 0) {
+            out.put("prefixes_copied", prefixesCopied);
+        }
+        return out.result();
     }
 
     /** The shared result skeleton: module coordinates, seed resolution, and axiom/entity counts. */
@@ -312,35 +276,18 @@ public final class ModuleTools {
     // ================================================================== argument parsing
 
     static ModuleType moduleType(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return ModuleType.STAR;
-        }
-        switch (raw.trim().toUpperCase(Locale.ROOT)) {
-            case "STAR":
-                return ModuleType.STAR;
-            case "BOT":
-            case "BOTTOM":
-                return ModuleType.BOT;
-            case "TOP":
-                return ModuleType.TOP;
-            default:
-                throw new ToolArgException("Unknown module_type '" + raw + "'. Use STAR (default), BOT, "
-                        + "or TOP.");
+        try {
+            return LocalityModuleExtractor.parseModuleType(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
     }
 
     private static boolean fromClosure(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return true;
+        try {
+            return LocalityModuleExtractor.parseFromClosure(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgException(e.getMessage());
         }
-        String s = raw.trim().toLowerCase(Locale.ROOT);
-        if (s.equals("active")) {
-            return false;
-        }
-        if (s.equals("imports_closure") || s.equals("closure") || s.equals("imports")) {
-            return true;
-        }
-        throw new ToolArgException("Unknown source '" + raw + "'. Use imports_closure (default) or "
-                + "active.");
     }
 }

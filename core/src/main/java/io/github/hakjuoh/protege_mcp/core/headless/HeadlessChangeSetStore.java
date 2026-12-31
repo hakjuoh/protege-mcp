@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLOntologyChange;
 import org.semanticweb.owlapi.model.OWLOntologyID;
 
 import io.github.hakjuoh.protege_mcp.contracts.ModelRevision;
@@ -30,6 +31,7 @@ final class HeadlessChangeSetStore {
     static final int MAX_ENTRIES = 64;
     static final String KIND_OPERATIONS = "operations";
     static final String KIND_TEMPLATE = "template";
+    static final String KIND_REFACTOR = "refactor";
 
     private final Clock clock;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
@@ -135,6 +137,7 @@ final class HeadlessChangeSetStore {
         final boolean requiresInconsistencyConfirmation;
         final List<OWLAxiom> addedAxioms;
         final List<OWLAxiom> removedAxioms;
+        final List<OWLOntologyChange> stagedChanges;
         final List<Map<String, Object>> replayOperations;
         final boolean strict;
         final List<String> requestedGates;
@@ -151,6 +154,7 @@ final class HeadlessChangeSetStore {
                 boolean committable, List<String> committableReasons,
                 boolean requiresInconsistencyConfirmation,
                 List<OWLAxiom> addedAxioms, List<OWLAxiom> removedAxioms,
+                List<OWLOntologyChange> stagedChanges,
                 List<Map<String, Object>> replayOperations, boolean strict,
                 List<String> requestedGates, Integer requestedTimeout, String includeImpact,
                 List<String> resolvedSignature, TemplateSourcePin templatePin,
@@ -168,6 +172,7 @@ final class HeadlessChangeSetStore {
             this.requiresInconsistencyConfirmation = requiresInconsistencyConfirmation;
             this.addedAxioms = List.copyOf(addedAxioms);
             this.removedAxioms = List.copyOf(removedAxioms);
+            this.stagedChanges = stagedChanges == null ? List.of() : List.copyOf(stagedChanges);
             this.replayOperations = List.copyOf(replayOperations);
             this.strict = strict;
             this.requestedGates = List.copyOf(requestedGates);
@@ -193,6 +198,21 @@ final class HeadlessChangeSetStore {
             List<String> requestedGates, Integer requestedTimeout, String includeImpact,
             List<String> resolvedSignature, TemplateSourcePin templatePin,
             Map<String, Object> extraTemplateFields) {
+        return store(kind, ttlSeconds, targetOntologyId, baseRevision, policyDigest, committable,
+                committableReasons, requiresInconsistencyConfirmation, addedAxioms, removedAxioms,
+                List.of(), replayOperations, strict, requestedGates, requestedTimeout,
+                includeImpact, resolvedSignature, templatePin, extraTemplateFields);
+    }
+
+    synchronized Entry store(String kind, int ttlSeconds, OWLOntologyID targetOntologyId,
+            ModelRevision baseRevision, String policyDigest, boolean committable,
+            List<String> committableReasons, boolean requiresInconsistencyConfirmation,
+            List<OWLAxiom> addedAxioms, List<OWLAxiom> removedAxioms,
+            List<OWLOntologyChange> stagedChanges,
+            List<Map<String, Object>> replayOperations, boolean strict,
+            List<String> requestedGates, Integer requestedTimeout, String includeImpact,
+            List<String> resolvedSignature, TemplateSourcePin templatePin,
+            Map<String, Object> extraTemplateFields) {
         Instant now = Instant.now(clock);
         purgeExpiredLocked(now);
         while (entries.size() >= MAX_ENTRIES) {
@@ -207,9 +227,9 @@ final class HeadlessChangeSetStore {
         String id = "headless-cs-" + UUID.randomUUID();
         Entry entry = new Entry(id, kind, now, now.plusSeconds(ttlSeconds), ttlSeconds,
                 targetOntologyId, baseRevision, policyDigest, committable, committableReasons,
-                requiresInconsistencyConfirmation, addedAxioms, removedAxioms, replayOperations,
-                strict, requestedGates, requestedTimeout, includeImpact, resolvedSignature,
-                templatePin, extraTemplateFields);
+                requiresInconsistencyConfirmation, addedAxioms, removedAxioms, stagedChanges,
+                replayOperations, strict, requestedGates, requestedTimeout, includeImpact,
+                resolvedSignature, templatePin, extraTemplateFields);
         entries.put(id, entry);
         return entry;
     }

@@ -207,6 +207,11 @@ public interface SssomToolApi {
                     description = "Optional explicit project policy path.")
             String policyPath,
 
+            @JsonProperty("entity_check_side")
+            @Param(enumValues = {"both", "target_only", "source_only", "none"},
+                    description = "Which mapping endpoints to verify against the captured ontology closure: both (default), target_only (skip missing/deprecated checks on external subject_ids), source_only, or none.")
+            String entityCheckSide,
+
             @Param(min = 1, max = 200,
                     description = "Maximum entries to return per page (1-200).")
             Integer limit,
@@ -768,6 +773,10 @@ public interface SssomToolApi {
             @JsonProperty("findings_truncated")
             @Param(required = true, description = "True when findings exceeded the internal cap.")
             boolean findingsTruncated,
+            @JsonProperty("entity_check_side")
+            @Param(enumValues = {"both", "target_only", "source_only", "none"},
+                    description = "Entity-closure validation side applied.")
+            String entityCheckSide,
             @Param(required = true, min = 0, max = 200, description = "Number of findings returned in this page.")
             int returned,
             @JsonProperty("next_cursor")
